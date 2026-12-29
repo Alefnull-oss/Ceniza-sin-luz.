@@ -406,7 +406,7 @@ export function GameOverModal({
               onClick={onEnterActTwo}
               className="font-display w-full py-3.5 text-xs font-semibold tracking-[0.2em] uppercase bg-[#1a2234] text-[#f2f6ff] border border-[#b8cff0]/65 hover:bg-[#25324d] transition-colors"
             >
-              Ascender a la Atalaya (Acto II)
+              Ascender a la Atalaya (Acto 1.5)
             </button>
           )}
           <button

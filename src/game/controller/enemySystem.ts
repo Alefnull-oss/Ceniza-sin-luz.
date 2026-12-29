@@ -606,94 +606,234 @@ export function spawnShockwavePair(ctx: ControllerContext, cx: number, y: number
   });
 }
 
+function spawnTollWave(
+  ctx: ControllerContext,
+  x: number,
+  floorY: number,
+  dir: -1 | 1,
+  speed: number,
+  id: string,
+  size = 1
+): void {
+  ctx.projectiles.push({
+    id: `${id}_${++ctx.projCounter}`,
+    x,
+    y: floorY - 30 * size,
+    vx: dir * speed,
+    vy: 0,
+    radius: 16,
+    fromBoss: true,
+    parryable: true,
+    life: 3.6,
+    maxLife: 3.6,
+    color: 'silver',
+    style: 'wave',
+    size,
+    floorY,
+  });
+}
+
+/** A sound pillar: a Seed-of-Life telegraph on the floor, then a resonant column erupts. */
+function spawnHymnPillar(ctx: ControllerContext, x: number, floorY: number, tell: number): void {
+  ctx.projectiles.push({
+    id: `pillar_${++ctx.projCounter}`,
+    x,
+    y: floorY - 110,
+    vx: 0,
+    vy: 0,
+    radius: 14,
+    fromBoss: true,
+    parryable: false,
+    life: tell + 0.7,
+    maxLife: tell + 0.7,
+    color: 'amber',
+    style: 'pillar',
+    tell,
+    size: 1,
+    floorY,
+  });
+}
+
+/** A pale cord drops from the ceiling; once it reaches the floor it sheds a falling spore. */
+function spawnSporeCord(ctx: ControllerContext, x: number, floorY: number): void {
+  ctx.projectiles.push({
+    id: `spore_${++ctx.projCounter}`,
+    x,
+    y: 70,
+    vx: 0,
+    vy: 0,
+    radius: 11,
+    fromBoss: true,
+    parryable: true,
+    life: 2.6,
+    maxLife: 2.6,
+    color: 'pale',
+    style: 'spore',
+    tell: 0.5,
+    size: 1,
+    floorY,
+  });
+}
+
+/** Rotating Seed-of-Life ring that drifts slowly — the hammer's "pendulum" echo. */
+function spawnSeedRing(
+  ctx: ControllerContext,
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  color: 'silver' | 'ivory' | 'amber' = 'silver',
+  life = 2.4
+): void {
+  ctx.projectiles.push({
+    id: `ring_${++ctx.projCounter}`,
+    x,
+    y,
+    vx,
+    vy,
+    radius: 13,
+    fromBoss: true,
+    parryable: true,
+    life,
+    maxLife: life,
+    color,
+    style: 'seedRing',
+    size: 1,
+  });
+}
+
+function spawnSeedRingBurst(ctx: ControllerContext, cx: number, cy: number, count: number, speed = 240): void {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count - Math.PI * 0.5 + 0.2;
+    spawnSeedRing(
+      ctx,
+      cx,
+      cy,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      i % 2 === 0 ? 'silver' : 'ivory',
+      2.2
+    );
+  }
+}
+
+/** Phase 2: slow homing echo of a crying child. */
+function spawnWail(ctx: ControllerContext, x: number, y: number, angle: number): void {
+  const spd = 120;
+  ctx.projectiles.push({
+    id: `wail_${++ctx.projCounter}`,
+    x,
+    y,
+    vx: Math.cos(angle) * spd,
+    vy: Math.sin(angle) * spd,
+    radius: 11,
+    fromBoss: true,
+    parryable: true,
+    life: 2.7,
+    maxLife: 2.7,
+    color: 'pale',
+    style: 'wail',
+    size: 1,
+    homing: 150,
+  });
+}
+
 export function updateProjectiles(ctx: ControllerContext, dt: number): void {
   const p = ctx.player;
+  const roomFloor = ctx.room.height;
   for (let i = ctx.projectiles.length - 1; i >= 0; i--) {
     const pr = ctx.projectiles[i];
     pr.life -= dt;
+
+    // Telegraph phase: harmless cue drawn on the floor / hanging from the ceiling
+    if (pr.tell !== undefined && pr.tell > 0) {
+      pr.tell = Math.max(0, pr.tell - dt);
+      if (pr.tell <= 0 && pr.style === 'spore') {
+        // The cord touches the floor: the spore detaches and falls toward the player
+        pr.vy = 330;
+        pr.vx = Math.sign(p.x + p.w / 2 - pr.x || 1) * 48;
+        pr.y = 90;
+        ctx.burstParticles(pr.x, 60, 6, '#f4f2ec', 70, 60, 'silk');
+      }
+      if (pr.life <= 0) ctx.projectiles.splice(i, 1);
+      continue;
+    }
+
+    // Homing wail: steer gently toward the player, capped speed
+    if (pr.style === 'wail' && pr.homing && pr.life > 0.8) {
+      const dx = p.x + p.w / 2 - pr.x;
+      const dy = p.y + p.h / 2 - pr.y;
+      const len = Math.hypot(dx, dy) || 1;
+      pr.vx += (dx / len) * pr.homing * dt;
+      pr.vy += (dy / len) * pr.homing * dt;
+      const spd = Math.hypot(pr.vx, pr.vy);
+      const cap = 175;
+      if (spd > cap) {
+        pr.vx = (pr.vx / spd) * cap;
+        pr.vy = (pr.vy / spd) * cap;
+      }
+    }
+
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
 
-    if (pr.life <= 0 || pr.x < -40 || pr.x > ctx.room.width + 40 || pr.y > ctx.room.height + 40) {
+    // Spores burst when they reach the floor
+    if (pr.style === 'spore' && pr.floorY !== undefined && pr.y >= pr.floorY - 8) {
+      ctx.burstParticles(pr.x, pr.floorY - 6, 10, '#f4f2ec', 120, 200, 'silk');
+      ctx.audio.playSporeBurst(0.8);
       ctx.projectiles.splice(i, 1);
       continue;
     }
 
-    const prRect = { x: pr.x - pr.radius, y: pr.y - pr.radius, w: pr.radius * 2, h: pr.radius * 2 };
+    if (pr.life <= 0 || pr.x < -60 || pr.x > ctx.room.width + 60 || pr.y > roomFloor + 40) {
+      ctx.projectiles.splice(i, 1);
+      continue;
+    }
+
+    // Style-specific hit boxes (waves and pillars are tall, not round)
+    let prRect: { x: number; y: number; w: number; h: number };
+    if (pr.style === 'wave' && pr.floorY !== undefined) {
+      const hgt = 66 * (pr.size ?? 1);
+      prRect = { x: pr.x - 12, y: pr.floorY - hgt, w: 24, h: hgt };
+    } else if (pr.style === 'pillar' && pr.floorY !== undefined) {
+      prRect = { x: pr.x - 20, y: pr.floorY - 230, w: 40, h: 230 };
+    } else {
+      prRect = { x: pr.x - pr.radius, y: pr.y - pr.radius, w: pr.radius * 2, h: pr.radius * 2 };
+    }
     if (rectsOverlap(p, prRect) && applyDamageToPlayer(p, 1)) {
       ctx.damageTaken++;
       ctx.audio.playPlayerHurt();
       ctx.shakeTrauma = 0.52;
       ctx.hitstopTimer = 0.045;
-      ctx.projectiles.splice(i, 1);
+      if (pr.style === 'orb' || pr.style === undefined) ctx.projectiles.splice(i, 1);
       ctx.handlePlayerPostHit();
     } else if (ctx.companion && ctx.companion.active) {
       const compRect = { x: ctx.companion.x - 16, y: ctx.companion.y - 54, w: 32, h: 54 };
       if (rectsOverlap(compRect, prRect) && damageCompanion(ctx, 1, pr.x)) {
-        ctx.projectiles.splice(i, 1);
+        if (pr.style === 'orb' || pr.style === undefined) ctx.projectiles.splice(i, 1);
       }
     }
   }
 }
 
-function spawnBellShockwaves(ctx: ControllerContext, cx: number, y: number, speed = 320, color: 'silver' | 'amber' = 'silver'): void {
-  [-1, 1].forEach((dir) => {
-    ctx.projectiles.push({
-      id: `bsw_${++ctx.projCounter}`,
-      x: cx + dir * 48,
-      y,
-      vx: dir * speed,
-      vy: 0,
-      radius: 12.5,
-      fromBoss: true,
-      parryable: true,
-      life: 2.8,
-      maxLife: 2.8,
-      color,
-    });
-  });
-}
-
-function spawnResonantRing(ctx: ControllerContext, cx: number, cy: number, count: number): void {
-  for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count - Math.PI * 0.5;
-    const spd = 250;
-    ctx.projectiles.push({
-      id: `ring_${++ctx.projCounter}`,
-      x: cx,
-      y: cy,
-      vx: Math.cos(angle) * spd,
-      vy: Math.sin(angle) * spd,
-      radius: 10.5,
-      fromBoss: true,
-      parryable: true,
-      life: 3.1,
-      maxLife: 3.1,
-      color: i % 2 === 0 ? 'silver' : 'ivory',
-    });
-  }
-}
-
-function spawnBellquake(ctx: ControllerContext, minX: number, maxX: number, count: number): void {
-  const span = maxX - minX - 120;
-  for (let i = 0; i < count; i++) {
-    const x = minX + 60 + (span / Math.max(1, count - 1)) * i + (Math.random() - 0.5) * 44;
-    ctx.projectiles.push({
-      id: `quake_${++ctx.projCounter}`,
-      x,
-      y: 70 + (i % 2) * 32,
-      vx: 0,
-      vy: 310 + Math.random() * 55,
-      radius: 11,
-      fromBoss: true,
-      parryable: true,
-      life: 3.0,
-      maxLife: 3.0,
-      color: 'amber',
-    });
-  }
-}
-
+/**
+ * CAMPANARIO DE LA ESTRELLA LEJANA — Act 1.5 boss.
+ *
+ * Every attack is a carillon gesture with its own counterplay:
+ *  - Doble Tañido (twinToll): two resonant floor waves close in from both arena
+ *    edges and burst where they meet — jump them, then get away from the middle.
+ *  - Himno Ascendente (hymnPillars): pillars erupt in sequence sweeping toward the
+ *    player, each tolling a higher note — keep moving ahead of the hymn.
+ *  - Llamada de la Estrella (sporeCall): pale cords drop from the ceiling where you
+ *    stood and shed falling spores — don't stand under the lines.
+ *  - Péndulo de Bronce (pendulumToll): a lunging hammer sweep that flings rotating
+ *    Seed-of-Life rings — slash the rings or dash through.
+ *  Phase 2 adds:
+ *  - Eco de Niño (childWail): the helm splits and slow homing echoes of a crying
+ *    child drift toward you — cut them down.
+ *  - Gran Carrillón (grandCarillon): the great bell tolls and two tall waves sweep
+ *    the whole floor — climb to the choir ledges, then dodge the ring burst.
+ */
 function updateBellKnightBoss(ctx: ControllerContext, b: ControllerContext['boss'], dt: number): void {
   if (!b) return;
   b.animTime += dt;
@@ -740,6 +880,7 @@ function updateBellKnightBoss(ctx: ControllerContext, b: ControllerContext['boss
       ctx.audio.setMood('tower');
       ctx.audio.playDiscovery();
       ctx.burstParticles(b.x + b.w / 2, b.y + b.h / 2, 42, '#eef4ff', 280, -40, 'spark');
+      ctx.burstParticles(b.x + b.w / 2, b.y + b.h / 2, 18, '#f4f2ec', 220, 80, 'silk');
       ctx.persistSave();
       ctx.emitHud();
     }
@@ -792,49 +933,64 @@ function updateBellKnightBoss(ctx: ControllerContext, b: ControllerContext['boss
         'spark'
       );
     }
+    // Waves and pillars already in flight keep moving, but the toll sequence stops
+    if (b.move !== 'phaseShift') {
+      b.move = 'stalk';
+      b.moveTimer = Math.max(b.moveTimer, 0.5);
+    }
     return;
   }
 
   b.legPhase += dt * (Math.abs(b.vx) > 25 ? 8.8 : 2.2);
   const bcx = b.x + b.w / 2;
-  const speedMult = b.phase === 2 ? 1.24 : 1.0;
+  const speedMult = b.phase === 2 ? 1.22 : 1.0;
+  const towardPlayer: 1 | -1 = pcx >= bcx ? 1 : -1;
 
   if (b.move === 'idle' || b.move === 'stalk') {
-    b.facing = pcx >= bcx ? 1 : -1;
-    b.vx = b.facing * 124 * speedMult;
+    b.facing = towardPlayer;
+    b.vx = b.facing * 118 * speedMult;
     b.x = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, b.x + b.vx * dt));
     b.hammerAngle = -0.45 + Math.sin(b.animTime * 4) * 0.08;
     b.moveTimer -= dt;
     if (b.moveTimer <= 0) {
       const pool: BossMove[] =
         b.phase === 2
-          ? ['bellCleave', 'leapToll', 'resonantRing', 'chainCombo', 'doubleToll', 'bellquake']
-          : ['bellCleave', 'leapToll', 'resonantRing', 'chainCombo'];
+          ? ['twinToll', 'hymnPillars', 'sporeCall', 'pendulumToll', 'childWail', 'grandCarillon']
+          : ['twinToll', 'hymnPillars', 'sporeCall', 'pendulumToll'];
       const options = pool.filter((m) => m !== b.lastMove);
       const next = options[Math.floor(Math.random() * options.length)];
       b.move = next;
       b.lastMove = next;
       b.moveStage = 'windup';
       b.comboStep = 0;
+      b.tollStep = 0;
+      b.tollAnchorX = pcx;
+      b.vx = 0;
 
-      if (next === 'bellCleave') {
-        b.moveTimer = 0.58 / speedMult;
-        b.hammerAngle = -1.65;
-        ctx.audio.playSacredBell(0.88, 0.55);
-      } else if (next === 'leapToll' || next === 'doubleToll') {
-        b.moveTimer = 0.52 / speedMult;
-        b.hammerAngle = -1.45;
-        b.moveTargetX = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, p.x - 36));
-      } else if (next === 'resonantRing') {
-        b.moveTimer = 0.72 / speedMult;
+      if (next === 'twinToll') {
+        b.moveTimer = 0.6 / speedMult;
         b.hammerAngle = -0.05;
-      } else if (next === 'chainCombo') {
-        b.moveTimer = 0.48 / speedMult;
-        b.hammerAngle = -1.7;
+        ctx.audio.playSacredBell(0.8, 0.6);
+      } else if (next === 'hymnPillars') {
+        b.moveTimer = 0.55 / speedMult;
+        b.hammerAngle = -1.3;
+        ctx.audio.playHammerClang(0.5);
+      } else if (next === 'sporeCall') {
+        b.moveTimer = 0.7 / speedMult;
+        b.hammerAngle = -2.2;
+        ctx.audio.playSacredBell(1.35, 0.55);
+      } else if (next === 'pendulumToll') {
+        b.moveTimer = 0.5 / speedMult;
+        b.hammerAngle = -1.5;
+      } else if (next === 'childWail') {
+        b.moveTimer = 0.85 / speedMult;
+        b.hammerAngle = 0.2;
+        ctx.audio.playInfantCry();
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.35);
       } else {
-        b.moveTimer = 0.75 / speedMult;
-        b.hammerAngle = 0.0;
-        ctx.audio.playSacredBell(0.66, 0.9);
+        b.moveTimer = 0.9 / speedMult;
+        b.hammerAngle = -1.8;
+        ctx.audio.playSacredBell(0.6, 1.0);
       }
     }
   } else if (b.move === 'phaseShift') {
@@ -842,73 +998,211 @@ function updateBellKnightBoss(ctx: ControllerContext, b: ControllerContext['boss
     b.hammerAngle = -0.1 + Math.sin(b.animTime * 24) * 0.14;
     b.moveTimer -= dt;
     if (b.moveTimer <= 0) {
+      // The helm splits: the bloom bursts out and the first tolls of Phase 2 ring
       ctx.audio.playHammerClang(1.0);
+      ctx.audio.playInfantCry();
       ctx.shakeTrauma = 0.85;
-      spawnResonantRing(ctx, bcx, b.y + 44, 8);
-      spawnBellShockwaves(ctx, bcx, b.floorY - 22, 360, 'amber');
+      spawnSeedRingBurst(ctx, bcx, b.y + 44, 8, 250);
+      spawnSporeCord(ctx, Math.max(b.arenaMinX + 40, Math.min(b.arenaMaxX - 40, pcx)), b.floorY);
       b.move = 'stalk';
       b.moveTimer = 0.65;
     }
-  } else if (b.move === 'bellCleave') {
+  } else if (b.move === 'twinToll') {
+    b.vx = 0;
     if (b.moveStage === 'windup') {
-      b.facing = pcx >= bcx ? 1 : -1;
-      b.vx = 0;
-      b.hammerAngle = -1.65;
+      b.facing = towardPlayer;
+      b.hammerAngle = -0.05 - Math.sin(b.animTime * 18) * 0.03;
       b.moveTimer -= dt;
       if (b.moveTimer <= 0) {
         b.moveStage = 'active';
-        b.moveTimer = 0.44;
-        b.vx = b.facing * 510 * speedMult;
+        b.moveTimer = 0.36;
+        b.tollStep = 1;
+        b.hammerAngle = 0.9;
+        ctx.audio.playHammerClang(0.9);
+        spawnTollWave(ctx, b.arenaMinX + 24, b.floorY, 1, 300 * speedMult, 'twin_l');
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.4);
+      }
+    } else if (b.moveStage === 'active') {
+      b.moveTimer -= dt;
+      if (b.tollStep === 1 && b.moveTimer <= 0) {
+        b.tollStep = 2;
+        b.moveTimer = 1.05;
+        b.hammerAngle = -0.05;
+        ctx.audio.playHammerClang(0.9);
+        spawnTollWave(ctx, b.arenaMaxX - 24, b.floorY, -1, 300 * speedMult, 'twin_r');
+      } else if (b.tollStep === 2 && b.moveTimer <= 0) {
+        // Where the two tolls meet they burst into a ring of seeds
+        let sum = 0;
+        let count = 0;
+        for (const pr of ctx.projectiles) {
+          if (pr.style === 'wave' && pr.id.startsWith('twin_')) {
+            sum += pr.x;
+            count++;
+          }
+        }
+        if (count > 0) {
+          const mid = sum / count;
+          ctx.burstParticles(mid, b.floorY - 36, 16, '#e8f2ff', 200, 40, 'spark');
+          spawnSeedRingBurst(ctx, mid, b.floorY - 44, b.phase === 2 ? 10 : 8, 240 * speedMult);
+          ctx.audio.playSacredBell(1.05, 0.9);
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.5);
+        }
+        for (let i = ctx.projectiles.length - 1; i >= 0; i--) {
+          if (ctx.projectiles[i].id.startsWith('twin_')) ctx.projectiles.splice(i, 1);
+        }
+        b.moveStage = 'recover';
+        b.moveTimer = 0.75 / speedMult;
+      }
+    } else {
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.move = 'stalk';
+        b.moveTimer = 0.8 / speedMult;
+      }
+    }
+  } else if (b.move === 'hymnPillars') {
+    b.vx = 0;
+    const hymnCount = b.phase === 2 ? 6 : 5;
+    if (b.moveStage === 'windup') {
+      b.facing = towardPlayer;
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.moveStage = 'active';
+        b.moveTimer = 0.22;
+        b.tollStep = 0;
+        // The hymn remembers where the player stood and marches there from the far side
+        b.tollDir = towardPlayer;
+        b.tollAnchorX = pcx;
+        b.hammerAngle = 1.0;
+      }
+    } else if (b.moveStage === 'active') {
+      // Strike the floor; each beat raises a pillar one step closer to the player's anchor
+      b.moveTimer -= dt;
+      b.hammerAngle = 0.6 + Math.sin(b.animTime * 30) * 0.15;
+      if (b.moveTimer <= 0 && (b.tollStep ?? 0) < hymnCount) {
+        const step = b.tollStep ?? 0;
+        const dir: 1 | -1 = b.tollDir ?? towardPlayer;
+        const anchor = b.tollAnchorX ?? pcx;
+        const farEdge = dir < 0 ? b.arenaMaxX - 80 : b.arenaMinX + 80;
+        const spacing = Math.min(150, Math.max(90, Math.abs(farEdge - anchor) / (hymnCount - 1)));
+        const px = Math.max(
+          b.arenaMinX + 60,
+          Math.min(b.arenaMaxX - 60, anchor - dir * (hymnCount - 1 - step) * spacing)
+        );
+        spawnHymnPillar(ctx, px, b.floorY, b.phase === 2 ? 0.4 : 0.5);
+        // Himno Ascendente: every pillar tolls a higher note
+        ctx.audio.playSacredBell(0.85 + step * 0.09, 0.55);
+        ctx.burstParticles(px, b.floorY - 4, 6, '#ffe2ab', 90, 100, 'spark');
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.22);
+        b.tollStep = step + 1;
+        b.moveTimer = 0.18 / speedMult;
+      } else if (b.moveTimer <= 0) {
+        b.moveStage = 'recover';
+        b.moveTimer = 0.85 / speedMult;
+      }
+    } else {
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.move = 'stalk';
+        b.moveTimer = 0.75 / speedMult;
+      }
+    }
+  } else if (b.move === 'sporeCall') {
+    b.vx = 0;
+    if (b.moveStage === 'windup') {
+      // Hammer raised to the ceiling, calling the Star
+      b.hammerAngle = -2.2 - Math.sin(b.animTime * 6) * 0.05;
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.moveStage = 'active';
+        b.moveTimer = 0.3;
+        const clampX = (v: number) => Math.max(b.arenaMinX + 50, Math.min(b.arenaMaxX - 50, v));
+        spawnSporeCord(ctx, clampX(pcx), b.floorY);
+        spawnSporeCord(ctx, clampX(pcx - 230), b.floorY);
+        spawnSporeCord(ctx, clampX(pcx + 230), b.floorY);
+        if (b.phase === 2) {
+          spawnSporeCord(ctx, clampX(pcx - 460), b.floorY);
+          spawnSporeCord(ctx, clampX(pcx + 460), b.floorY);
+        }
+        ctx.audio.playSacredBell(1.45, 0.7);
+      }
+    } else if (b.moveStage === 'active') {
+      b.hammerAngle = -2.5;
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.moveStage = 'recover';
+        b.moveTimer = 0.8 / speedMult;
+      }
+    } else {
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.move = 'stalk';
+        b.moveTimer = 0.7 / speedMult;
+      }
+    }
+  } else if (b.move === 'pendulumToll') {
+    if (b.moveStage === 'windup') {
+      b.facing = towardPlayer;
+      b.vx = 0;
+      b.hammerAngle = -1.5;
+      b.moveTimer -= dt;
+      if (b.moveTimer <= 0) {
+        b.moveStage = 'active';
+        b.moveTimer = 0.42;
+        b.vx = b.facing * 540 * speedMult;
         b.hammerAngle = 1.12;
         ctx.audio.playHammerClang(0.95);
-        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.55);
-        spawnBellShockwaves(ctx, bcx + b.facing * 42, b.floorY - 22, 330 * speedMult, b.phase === 2 ? 'amber' : 'silver');
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.45);
+        for (let k = -1; k <= 1; k++) {
+          spawnSeedRing(ctx, bcx + b.facing * 50, b.y + 60 + k * 14, b.facing * (190 + Math.abs(k) * 40), k * 70, 'silver', 2.2);
+        }
       }
     } else if (b.moveStage === 'active') {
       b.x = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, b.x + b.vx * dt));
+      b.pendulumTime = (b.pendulumTime ?? 0) + dt;
+      b.hammerAngle = 1.12 + Math.sin(b.pendulumTime * 26) * 0.35;
       b.moveTimer -= dt;
       if (b.moveTimer <= 0 || b.x <= b.arenaMinX + 4 || b.x >= b.arenaMaxX - b.w - 4) {
         b.moveStage = 'recover';
-        b.moveTimer = 0.62 / speedMult;
+        b.moveTimer = 0.68 / speedMult;
         b.vx = 0;
       }
     } else {
       b.moveTimer -= dt;
       if (b.moveTimer <= 0) {
         b.move = 'stalk';
-        b.moveTimer = 0.82 / speedMult;
+        b.moveTimer = 0.78 / speedMult;
       }
     }
-  } else if (b.move === 'chainCombo') {
+  } else if (b.move === 'childWail') {
+    b.vx = 0;
     if (b.moveStage === 'windup') {
-      b.facing = pcx >= bcx ? 1 : -1;
-      b.vx = 0;
-      b.hammerAngle = -1.7;
+      // The helm splits; something inside starts to cry
+      b.hammerAngle = 0.2;
       b.moveTimer -= dt;
       if (b.moveTimer <= 0) {
         b.moveStage = 'active';
-        b.moveTimer = 0.36;
-        b.vx = b.facing * 540 * speedMult;
-        b.hammerAngle = 1.18;
-        ctx.audio.playHammerClang(0.9);
+        b.moveTimer = 1.25;
+        b.tollStep = 0;
+        ctx.audio.playInfantCry();
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.4);
       }
     } else if (b.moveStage === 'active') {
-      b.x = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, b.x + b.vx * dt));
       b.moveTimer -= dt;
+      b.hammerAngle = 0.2 + Math.sin(b.animTime * 20) * 0.04;
+      // Three sobs, each a homing echo from the helm
+      if ((b.tollStep ?? 0) < 3 && b.moveTimer < 1.25 - (b.tollStep ?? 0) * 0.4 - 0.4) {
+        const helmX = b.x + b.w / 2 + b.facing * 6;
+        const helmY = b.y + 22;
+        const base = Math.atan2(p.y + p.h / 2 - helmY, pcx - helmX);
+        spawnWail(ctx, helmX, helmY, base + ((b.tollStep ?? 0) - 1) * 0.35);
+        ctx.audio.playSacredBell(1.6 + (b.tollStep ?? 0) * 0.1, 0.3);
+        ctx.burstParticles(helmX, helmY, 8, '#f6f3ec', 90, 0, 'silk');
+        b.tollStep = (b.tollStep ?? 0) + 1;
+      }
       if (b.moveTimer <= 0) {
-        if ((b.comboStep ?? 0) === 0) {
-          b.comboStep = 1;
-          b.facing = pcx >= bcx ? 1 : -1;
-          b.moveStage = 'windup';
-          b.moveTimer = 0.34 / speedMult;
-          b.hammerAngle = -1.65;
-        } else {
-          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.58);
-          spawnBellShockwaves(ctx, bcx, b.floorY - 22, 340 * speedMult, 'silver');
-          b.moveStage = 'recover';
-          b.moveTimer = 0.72 / speedMult;
-          b.vx = 0;
-        }
+        b.moveStage = 'recover';
+        b.moveTimer = 0.9 / speedMult;
       }
     } else {
       b.moveTimer -= dt;
@@ -917,74 +1211,36 @@ function updateBellKnightBoss(ctx: ControllerContext, b: ControllerContext['boss
         b.moveTimer = 0.8 / speedMult;
       }
     }
-  } else if (b.move === 'leapToll' || b.move === 'doubleToll') {
+  } else if (b.move === 'grandCarillon') {
+    b.vx = 0;
     if (b.moveStage === 'windup') {
-      b.vx = 0;
+      b.hammerAngle = -1.8 - Math.sin(b.animTime * 5) * 0.05;
       b.moveTimer -= dt;
       if (b.moveTimer <= 0) {
         b.moveStage = 'active';
-        b.vy = -820;
-        b.hammerAngle = -0.35;
-      }
-    } else if (b.moveStage === 'active') {
-      b.moveTargetX = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, b.moveTargetX + (p.x - 36 - b.moveTargetX) * dt * 2.4));
-      b.x += (b.moveTargetX - b.x) * Math.min(1, dt * 4.5);
-      b.vy += 1960 * dt;
-      b.y += b.vy * dt;
-      if (b.y + b.h >= b.floorY) {
-        b.y = b.floorY - b.h;
-        b.vy = 0;
+        b.moveTimer = 0.7;
+        b.tollStep = 0;
         b.hammerAngle = 1.25;
         ctx.audio.playHammerClang(1.0);
         ctx.audio.playBossSlam();
-        ctx.shakeTrauma = 0.72;
-        ctx.burstParticles(bcx, b.floorY - 6, 22, '#dce8ff', 280, 240, 'spark');
-        spawnBellShockwaves(ctx, bcx, b.floorY - 22, 345 * speedMult, b.phase === 2 ? 'amber' : 'silver');
-        if (b.move === 'doubleToll' && (b.comboStep ?? 0) === 0) {
-          b.comboStep = 1;
-          b.moveStage = 'windup';
-          b.moveTimer = 0.28;
-          b.moveTargetX = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, p.x - 36));
-        } else {
-          b.moveStage = 'recover';
-          b.moveTimer = 0.7 / speedMult;
-        }
+        ctx.shakeTrauma = 0.8;
+        ctx.burstParticles(bcx, b.floorY - 6, 24, '#dce8ff', 300, 240, 'spark');
+        // Two tall tolls sweep the entire floor: get to the choir ledges!
+        spawnTollWave(ctx, b.arenaMinX + 24, b.floorY, 1, 320, 'car_l', 1.7);
+        spawnTollWave(ctx, b.arenaMaxX - 24, b.floorY, -1, 320, 'car_r', 1.7);
       }
-    } else {
+    } else if (b.moveStage === 'active') {
       b.moveTimer -= dt;
-      if (b.moveTimer <= 0) {
-        b.move = 'stalk';
-        b.moveTimer = 0.8 / speedMult;
+      b.hammerAngle = 1.25;
+      if (b.tollStep === 0 && b.moveTimer <= 0.15) {
+        b.tollStep = 1;
+        // The knight answers its own bell with a burst of seeds from its breastplate
+        spawnSeedRingBurst(ctx, bcx, b.y + 50, 10, 230);
+        ctx.audio.playSacredBell(0.95, 0.9);
       }
-    }
-  } else if (b.move === 'resonantRing') {
-    b.vx = 0;
-    if (b.moveStage === 'windup') {
-      b.moveTimer -= dt;
-      if (b.moveTimer <= 0) {
-        b.moveStage = 'active';
-        b.moveTimer = 0.65;
-        ctx.audio.playSacredBell(0.75, 0.9);
-        ctx.shakeTrauma = 0.5;
-        spawnResonantRing(ctx, bcx, b.y + 42, b.phase === 2 ? 8 : 5);
-      }
-    } else {
-      b.moveTimer -= dt;
-      if (b.moveTimer <= 0) {
-        b.move = 'stalk';
-        b.moveTimer = 0.82 / speedMult;
-      }
-    }
-  } else if (b.move === 'bellquake') {
-    b.vx = 0;
-    if (b.moveStage === 'windup') {
-      b.moveTimer -= dt;
-      if (b.moveTimer <= 0) {
-        b.moveStage = 'active';
-        b.moveTimer = 0.95;
-        ctx.audio.playHammerClang(1.0);
-        ctx.shakeTrauma = 0.78;
-        spawnBellquake(ctx, b.arenaMinX, b.arenaMaxX, 7);
+      if (b.moveTimer <= -0.45) {
+        b.moveStage = 'recover';
+        b.moveTimer = 0.95 / speedMult;
       }
     } else {
       b.moveTimer -= dt;

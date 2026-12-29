@@ -89,6 +89,48 @@ export function playLandSfx(ctx: AudioContext, sfxGain: GainNode): void {
   osc.stop(now + 0.1);
 }
 
+/** Act 1.5 — a pale cordyceps spore bursting on the floor: soft airy hiss with a wet pop. */
+export function playSporeBurstSfx(ctx: AudioContext, sfxGain: GainNode, intensity = 1): void {
+  const now = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * 0.22);
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.2);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2600 * jitter(), now);
+  bp.frequency.exponentialRampToValueAtTime(900, now + 0.2);
+  bp.Q.value = 1.4;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.11 * intensity, now + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+  noise.connect(bp);
+  bp.connect(g);
+  g.connect(sfxGain);
+  noise.start(now);
+  noise.stop(now + 0.24);
+
+  // Wet little pop at the onset
+  const osc = ctx.createOscillator();
+  const og = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(240 * jitter(), now);
+  osc.frequency.exponentialRampToValueAtTime(70, now + 0.09);
+  og.gain.setValueAtTime(0.0001, now);
+  og.gain.linearRampToValueAtTime(0.09 * intensity, now + 0.004);
+  og.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+  osc.connect(og);
+  og.connect(sfxGain);
+  osc.start(now);
+  osc.stop(now + 0.12);
+}
+
 export function playDashSfx(ctx: AudioContext, sfxGain: GainNode): void {
   const now = ctx.currentTime;
   const len = Math.floor(ctx.sampleRate * 0.18);

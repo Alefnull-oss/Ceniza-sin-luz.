@@ -42,6 +42,9 @@ export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossSt
       comboStep: 0,
       bellRingCooldown: 0,
       hammerAngle: -0.45,
+      tollStep: 0,
+      tollAnchorX: s.x,
+      pendulumTime: 0,
     };
   }
   return {
@@ -152,6 +155,7 @@ export function parseSaveData(raw: string | null): SaveData | null {
       relicsSpent: typeof parsed.relicsSpent === 'number' ? Math.max(0, Math.floor(parsed.relicsSpent)) : 0,
       towerBossDefeated: Boolean(parsed.towerBossDefeated),
       towerBossIntroSeen: Boolean(parsed.towerBossIntroSeen),
+      towerGateIntroSeen: Boolean(parsed.towerGateIntroSeen),
       domeNpcMet: Boolean(parsed.domeNpcMet),
     };
   } catch {

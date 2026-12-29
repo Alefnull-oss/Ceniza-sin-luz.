@@ -1,5 +1,5 @@
 import { ArtTextureLibrary, fbm } from '../artTextures';
-import type { PickupItem, PropDeco } from '../types';
+import type { PickupItem, PropDeco, ShortcutGate } from '../types';
 import { drawFungalWatcherEyes, drawSeedOfLife, drawSpecialProp, type WatchTarget } from './fungalRenderer';
 import { drawTowerProp } from './towerRenderer';
 import { drawTownProp } from './townRenderer';
@@ -336,6 +336,114 @@ export function drawPlatforms(
       ctx.moveTo(p.x, p.y + 2);
       ctx.quadraticCurveTo(p.x + p.w / 2, p.y + 7, p.x + p.w, p.y + 2);
       ctx.stroke();
+    } else if (p.kind === 'silverstone') {
+      // LA ATALAYA's own floor: darkened silver-slate ashlar with a silvered edge,
+      // rivets and engraved Seed-of-Life medallions. The bloom creeps along it.
+      ctx.save();
+      ctx.fillStyle = '#141926';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      if (p.h >= 60) {
+        ctx.strokeStyle = 'rgba(172, 184, 208, 0.09)';
+        ctx.lineWidth = 1;
+        let row = 0;
+        for (let y = p.y + 46; y < p.y + p.h; y += 46, row++) {
+          ctx.beginPath();
+          ctx.moveTo(p.x, y);
+          ctx.lineTo(p.x + p.w, y);
+          ctx.stroke();
+          if (p.w >= 120) {
+            const off = (row % 2) * 46;
+            for (let x = p.x + 24 + off; x < p.x + p.w - 12; x += 92) {
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(x, Math.min(y + 46, p.y + p.h));
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      if (p.h >= 24 && p.y > 0) {
+        // Silvered edge band
+        ctx.fillStyle = '#262d3d';
+        ctx.fillRect(p.x, p.y, p.w, 16);
+        ctx.fillStyle = '#8d9ab4';
+        ctx.fillRect(p.x, p.y, p.w, 6);
+        ctx.fillStyle = '#eef3fb';
+        ctx.fillRect(p.x, p.y, p.w, 2);
+        // Rivets
+        ctx.fillStyle = '#5b6480';
+        for (let x = p.x + 12; x < p.x + p.w - 8; x += 48) {
+          ctx.fillRect(x, p.y + 8, 3, 3);
+        }
+        // Engraved Seed-of-Life medallions on wide faces
+        if (p.h >= 80 && p.w >= 120) {
+          for (let x = p.x + 70; x < p.x + p.w - 40; x += 190) {
+            ctx.save();
+            ctx.translate(x, p.y + 38);
+            ctx.scale(1, 0.72);
+            drawSeedOfLife(ctx, 0, 0, 11, 'rgba(214, 224, 242, 0.5)', 1.1, 0, 1);
+            ctx.restore();
+          }
+        }
+        // Ivory hyphae creeping along the silvered edge (the bloom is inside the spire)
+        if (state.room.biome === 'tower') {
+          ctx.strokeStyle = 'rgba(240, 236, 228, 0.4)';
+          ctx.lineWidth = 1.3;
+          ctx.lineCap = 'round';
+          for (let fx = p.x + 90; fx < p.x + p.w - 60; fx += 150) {
+            const lean = Math.sin(state.time * 1.1 + fx * 0.04) * 3;
+            ctx.beginPath();
+            ctx.moveTo(fx, p.y + 1);
+            ctx.quadraticCurveTo(fx + lean * 0.5, p.y - 9, fx + lean, p.y - 15);
+            ctx.stroke();
+            ctx.fillStyle = '#f2efe6';
+            ctx.beginPath();
+            ctx.arc(fx + lean, p.y - 15, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    } else if (p.kind === 'silverledge') {
+      // Suspended silver shelf hung by two chains, engraved with a flattened Seed of Life
+      ctx.save();
+      const sway = Math.sin(state.time * 0.8 + p.x * 0.01) * 1.5;
+      ctx.strokeStyle = 'rgba(205, 214, 232, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 14, p.y);
+      ctx.lineTo(p.x + 14 + sway, p.y - 54);
+      ctx.moveTo(p.x + p.w - 14, p.y);
+      ctx.lineTo(p.x + p.w - 14 + sway, p.y - 54);
+      ctx.stroke();
+      // Hook rings at the ends of the chains
+      ctx.beginPath();
+      ctx.arc(p.x + 14 + sway, p.y - 54, 3, 0, Math.PI * 2);
+      ctx.arc(p.x + p.w - 14 + sway, p.y - 54, 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const pg = ctx.createLinearGradient(0, p.y, 0, p.y + 8);
+      pg.addColorStop(0, '#f0f4fc');
+      pg.addColorStop(0.4, '#a6b3cb');
+      pg.addColorStop(1, '#3a4256');
+      ctx.fillStyle = pg;
+      ctx.fillRect(p.x, p.y, p.w, 7);
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.fillRect(p.x + 2, p.y + 7, p.w - 4, 3);
+      // End caps
+      ctx.fillStyle = '#dfe6f3';
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 9);
+      ctx.fillRect(p.x + p.w - 2, p.y - 2, 4, 9);
+      if (p.w >= 120) {
+        ctx.save();
+        ctx.translate(p.x + p.w / 2, p.y + 4);
+        ctx.scale(1, 0.32);
+        drawSeedOfLife(ctx, 0, 0, 11, 'rgba(36, 42, 58, 0.75)', 1.1, 0, 1);
+        ctx.restore();
+      }
+      ctx.restore();
     } else {
       ctx.fillStyle = patterns.basalt ?? '#24232d';
       ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -534,7 +642,9 @@ export function drawBreakableWalls(ctx: CanvasRenderingContext2D, state: RenderS
 export function drawGates(ctx: CanvasRenderingContext2D, state: RenderState): void {
   for (const gate of state.room.gates) {
     const opened = state.openedGates.has(gate.id);
-    if (!opened) {
+    if (gate.variant === 'seedDoor') {
+      drawSeedDoor(ctx, gate, opened, state.time);
+    } else if (!opened) {
       ctx.fillStyle = '#332c31';
       ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
       ctx.strokeStyle = '#c9bfae';
@@ -548,20 +658,172 @@ export function drawGates(ctx: CanvasRenderingContext2D, state: RenderState): vo
     }
     ctx.save();
     ctx.translate(gate.leverX, gate.leverY);
-    ctx.fillStyle = '#3e3f4e';
-    ctx.fillRect(-11, -8, 22, 8);
-    ctx.strokeStyle = opened ? '#a8c7d8' : '#d89a56';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(opened ? 13 : -13, -32);
-    ctx.stroke();
-    ctx.fillStyle = opened ? '#efe7d6' : '#d89a56';
-    ctx.beginPath();
-    ctx.arc(opened ? 13 : -13, -32, 3.8, 0, Math.PI * 2);
-    ctx.fill();
+    if (gate.variant === 'seedDoor') {
+      // The door's campanilla: a small silver bell on a bracket, glowing until it is rung
+      const pulse = opened ? 0.12 : 0.3 + Math.sin(state.time * 2.4) * 0.1;
+      ctx.fillStyle = '#3e4658';
+      ctx.fillRect(-3, -86, 6, 86);
+      ctx.fillStyle = '#aeb6c8';
+      ctx.fillRect(-16, -88, 32, 6);
+      const sway = Math.sin(state.time * 1.7) * (opened ? 1.2 : 2.4);
+      ctx.strokeStyle = 'rgba(205, 214, 232, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -82);
+      ctx.lineTo(sway, -70);
+      ctx.stroke();
+      drawGlowSeedBell(ctx, sway, -58, pulse);
+      ctx.fillStyle = opened ? '#8a93a8' : '#eef3fb';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sway - 8, -66);
+      ctx.quadraticCurveTo(sway, -72, sway + 8, -66);
+      ctx.lineTo(sway + 11, -52);
+      ctx.quadraticCurveTo(sway, -48, sway - 11, -52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe3b2';
+      ctx.beginPath();
+      ctx.arc(sway, -47, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      // Pull cord
+      ctx.strokeStyle = 'rgba(239, 231, 214, 0.6)';
+      ctx.beginPath();
+      ctx.moveTo(sway, -46);
+      ctx.lineTo(sway + 2, -24);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#3e3f4e';
+      ctx.fillRect(-11, -8, 22, 8);
+      ctx.strokeStyle = opened ? '#a8c7d8' : '#d89a56';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(opened ? 13 : -13, -32);
+      ctx.stroke();
+      ctx.fillStyle = opened ? '#efe7d6' : '#d89a56';
+      ctx.beginPath();
+      ctx.arc(opened ? 13 : -13, -32, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
+}
+
+/** Pale glow behind the door bell (drawn inline because drawGates has no DrawGlowFn). */
+function drawGlowSeedBell(ctx: CanvasRenderingContext2D, x: number, y: number, alpha: number): void {
+  const g = ctx.createRadialGradient(x, y, 2, x, y, 34);
+  g.addColorStop(0, `rgba(168, 199, 216, ${alpha})`);
+  g.addColorStop(1, 'rgba(168, 199, 216, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, 34, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * LA ATALAYA's Great Seed Door: two silvered leaves locked by the Seed of Life.
+ * When the campanilla is rung the leaves slide apart and the emblem splits in half.
+ */
+function drawSeedDoor(
+  ctx: CanvasRenderingContext2D,
+  gate: ShortcutGate,
+  opened: boolean,
+  time: number
+): void {
+  const { x, y, w, h } = gate;
+  const leafW = opened ? 12 : w / 2;
+  const seamX = x + w / 2;
+
+  // Pointed-arch frame above the doorway
+  ctx.save();
+  ctx.strokeStyle = '#c9d2e4';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y + h);
+  ctx.lineTo(x - 6, y + 10);
+  ctx.quadraticCurveTo(seamX, y - 52, x + w + 6, y + 10);
+  ctx.lineTo(x + w + 6, y + h);
+  ctx.stroke();
+  ctx.strokeStyle = '#eef3fb';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  if (opened) {
+    // Pale light spilling out of the open doorway toward the atrium
+    const lg = ctx.createLinearGradient(x, 0, x - 110, 0);
+    lg.addColorStop(0, `rgba(214, 228, 248, ${0.34 + Math.sin(time * 1.6) * 0.06})`);
+    lg.addColorStop(1, 'rgba(214, 228, 248, 0)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(x - 110, y + 6, 110, h - 12);
+    // Darkness of the vestibule beyond
+    ctx.fillStyle = 'rgba(6, 8, 14, 0.9)';
+    ctx.fillRect(x, y, w, h);
+  }
+
+  // The two silvered leaves (full width when closed, slid to the jambs when open)
+  for (const side of [-1, 1]) {
+    const leafX = side < 0 ? x : opened ? x + w - leafW : seamX;
+    const leafRect = { x: leafX, w: leafW };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(leafRect.x, y, leafRect.w, h);
+    ctx.clip();
+    const g = ctx.createLinearGradient(leafRect.x, 0, leafRect.x + leafRect.w, 0);
+    g.addColorStop(0, '#2f3648');
+    g.addColorStop(0.5, '#a9b4ca');
+    g.addColorStop(1, '#4a5468');
+    ctx.fillStyle = g;
+    ctx.fillRect(leafRect.x, y, leafRect.w, h);
+    // Plank seams
+    ctx.strokeStyle = 'rgba(20, 24, 36, 0.5)';
+    ctx.lineWidth = 1;
+    for (let py = y + 26; py < y + h; py += 36) {
+      ctx.beginPath();
+      ctx.moveTo(leafRect.x, py);
+      ctx.lineTo(leafRect.x + leafRect.w, py);
+      ctx.stroke();
+    }
+    // Rivets along the seam
+    ctx.fillStyle = '#e8eef8';
+    for (let py = y + 18; py < y + h; py += 36) {
+      ctx.beginPath();
+      ctx.arc(side < 0 ? x + w - 8 : x + 8, py, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Half of the Seed of Life emblem on each leaf (narrowed to fit the door)
+    ctx.save();
+    ctx.translate(seamX, y + h * 0.42);
+    ctx.scale(0.62, 1);
+    drawSeedOfLife(
+      ctx,
+      0,
+      0,
+      46,
+      opened ? 'rgba(190, 200, 220, 0.6)' : `rgba(246, 249, 255, ${0.85 + Math.sin(time * 2.2) * 0.12})`,
+      2.2,
+      0,
+      1
+    );
+    ctx.restore();
+    // Pale hyphae creeping over the leaves from the top
+    ctx.strokeStyle = 'rgba(238, 234, 226, 0.3)';
+    ctx.lineWidth = 1.1;
+    for (let k = 0; k < 3; k++) {
+      const hx = leafRect.x + 6 + k * 10;
+      ctx.beginPath();
+      ctx.moveTo(hx, y);
+      ctx.quadraticCurveTo(hx + 4, y + 40 + k * 20, hx - 3 + k * 4, y + 70 + k * 26);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Keystone medallion
+  drawSeedOfLife(ctx, seamX, y - 18, 9, 'rgba(238, 243, 252, 0.8)', 1.1, 0, 1);
+  ctx.restore();
 }
 
 export function drawSpikes(ctx: CanvasRenderingContext2D, state: RenderState): void {

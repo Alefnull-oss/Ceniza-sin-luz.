@@ -7,6 +7,7 @@ import { RelicsModal } from './components/RelicsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TowerBossIntro } from './components/TowerBossIntro';
 import { TowerDomeSceneOverlay } from './components/TowerDomeScene';
+import { TowerGateIntro } from './components/TowerGateIntro';
 import { WorldMapModal } from './components/WorldMapModal';
 import { GameController } from './game/controller';
 import type { HudSnapshot } from './game/types';
@@ -110,11 +111,19 @@ export default function App() {
         />
       )}
 
+      {hud?.activeGateIntro && (
+        <TowerGateIntro
+          onBellToll={(pitch) => controllerRef.current?.audio.playSacredBell(pitch, 0.8)}
+          onComplete={() => controllerRef.current?.finishTowerGateIntro()}
+        />
+      )}
+
       {hud?.activeBossIntro && (
         <TowerBossIntro
           onBellToll={(pitch) => controllerRef.current?.audio.playSacredBell(pitch, 0.9)}
           onHammerSlam={() => controllerRef.current?.audio.playHammerClang(1.0)}
           onComplete={() => controllerRef.current?.finishTowerBossIntro()}
+          onInfantCry={() => controllerRef.current?.audio.playInfantCry()}
         />
       )}
 

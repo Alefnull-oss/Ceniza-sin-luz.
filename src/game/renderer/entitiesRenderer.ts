@@ -651,6 +651,181 @@ export function drawProjectiles(
   drawGlow: DrawGlowFn
 ): void {
   for (const pr of list) {
+    // ---- Act 1.5 carillon projectile styles ----------------------------------
+    if (pr.style === 'wave' && pr.floorY !== undefined) {
+      const size = pr.size ?? 1;
+      const hgt = 66 * size;
+      const fade = Math.min(1, pr.life * 2.5);
+      ctx.save();
+      ctx.translate(pr.x, pr.floorY);
+      ctx.globalAlpha = fade;
+      drawGlow(ctx, 'silver', 0, -hgt * 0.5, hgt * 0.9, 0.7);
+      // Tall resonant crescent sweeping along the floor
+      ctx.strokeStyle = 'rgba(226, 236, 252, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(14, -hgt * 0.5, 0, -hgt);
+      ctx.quadraticCurveTo(-14, -hgt * 0.5, 0, 0);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(168, 199, 216, 0.55)';
+      ctx.lineWidth = 9;
+      ctx.globalAlpha = fade * 0.45;
+      ctx.stroke();
+      ctx.globalAlpha = fade;
+      // Inner harmonic overtones
+      ctx.strokeStyle = 'rgba(246, 249, 255, 0.6)';
+      ctx.lineWidth = 1.3;
+      for (let k = 1; k <= 3; k++) {
+        const u = k / 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -hgt * u);
+        ctx.lineTo(pr.vx > 0 ? 10 * u : -10 * u, -hgt * (u + 0.12));
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(0, -hgt * 0.5);
+      ctx.scale(0.6, 1);
+      drawSeedOfLife(ctx, 0, 0, hgt * 0.3, '#f2f6ff', 1.5, time * 2.4 * (pr.vx > 0 ? 1 : -1), 0.9);
+      ctx.restore();
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'pillar' && pr.floorY !== undefined) {
+      ctx.save();
+      if ((pr.tell ?? 0) > 0) {
+        // Telegraph: a Seed of Life carved on the floor lights up and tightens
+        const prog = 1 - (pr.tell ?? 0) / ((pr.maxLife - 0.7) || 0.5);
+        ctx.translate(pr.x, pr.floorY);
+        ctx.scale(1, 0.3);
+        const r = 44 - prog * 14;
+        drawSeedOfLife(ctx, 0, 0, r, `rgba(255, 214, 150, ${0.35 + prog * 0.5})`, 2.2, 0, 1);
+        ctx.strokeStyle = `rgba(255, 226, 171, ${0.3 + prog * 0.4})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Eruption: a resonant column of sound climbing to the vault
+        const active = Math.min(1, pr.life / 0.7);
+        const hgt = 230 * Math.min(1, (0.7 - pr.life) * 8 + 0.2);
+        ctx.translate(pr.x, pr.floorY);
+        ctx.globalAlpha = active * 0.9;
+        drawGlow(ctx, 'amber', 0, -hgt * 0.5, hgt * 0.7, 0.6);
+        const pg = ctx.createLinearGradient(-22, 0, 22, 0);
+        pg.addColorStop(0, 'rgba(255, 226, 171, 0)');
+        pg.addColorStop(0.5, 'rgba(255, 238, 204, 0.9)');
+        pg.addColorStop(1, 'rgba(255, 226, 171, 0)');
+        ctx.fillStyle = pg;
+        ctx.fillRect(-22, -hgt, 44, hgt);
+        for (let k = 0; k < 3; k++) {
+          const u = ((time * 1.6 + k / 3) % 1);
+          ctx.save();
+          ctx.translate(0, -u * hgt);
+          ctx.scale(1, 0.5);
+          drawSeedOfLife(ctx, 0, 0, 16, `rgba(255, 244, 220, ${0.7 * (1 - u)})`, 1.3, time * 3, 1);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'seedRing') {
+      const fade = Math.min(1, pr.life * 3);
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.globalAlpha = fade;
+      drawGlow(ctx, pr.color === 'amber' ? 'amber' : 'silver', 0, 0, 30, 0.6);
+      const spin = Math.atan2(pr.vy, pr.vx) * 1.4 + time * 4;
+      drawSeedOfLife(ctx, 0, 0, 14, pr.color === 'ivory' ? '#f6f9ff' : '#e2ecfa', 1.6, spin, 0.95);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'spore' && pr.floorY !== undefined) {
+      ctx.save();
+      if ((pr.tell ?? 0) > 0) {
+        // Cord dropping from the ceiling where the spore will fall
+        const drop = 1 - (pr.tell ?? 0) / 0.5;
+        const endY = 60 + drop * (pr.floorY - 80);
+        ctx.strokeStyle = `rgba(240, 236, 228, ${0.35 + drop * 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pr.x, 40);
+        ctx.lineTo(pr.x + Math.sin(time * 9) * 2, endY);
+        ctx.stroke();
+        drawGlow(ctx, 'ivory', pr.x, 60, 24, 0.35);
+        drawSeedOfLife(ctx, pr.x, 60, 9, '#f6f3ec', 1.2, time * 2, 0.8);
+      } else {
+        // Falling club-shaped spore, wobbling, trailing pale dust
+        const wobble = Math.sin(time * 11 + pr.x) * 0.25;
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(wobble);
+        drawGlow(ctx, 'ivory', 0, 0, 28, 0.55);
+        ctx.fillStyle = '#f6f3ec';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(244, 240, 232, 0.6)';
+        ctx.beginPath();
+        ctx.moveTo(-4, 8);
+        ctx.quadraticCurveTo(-10, 14, -12, 22);
+        ctx.moveTo(4, 8);
+        ctx.quadraticCurveTo(9, 15, 10, 23);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(246, 243, 236, ${0.2 + Math.sin(time * 9) * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(0, -16, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'wail') {
+      // Echo of a crying child: a pale orb with a faint, sorrowful little face
+      const fade = Math.min(1, pr.life * 1.6) * 0.85;
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.globalAlpha = fade;
+      drawGlow(ctx, 'ivory', 0, 0, 34, 0.5);
+      ctx.fillStyle = '#f8f6f2';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(70, 72, 84, 0.75)';
+      ctx.beginPath();
+      ctx.arc(-3.6, -2.4, 1.5, 0, Math.PI * 2);
+      ctx.arc(3.6, -2.4, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(70, 72, 84, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 4.2 + Math.sin(time * 14) * 0.6, 2.4, 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Tear tracks
+      ctx.strokeStyle = 'rgba(168, 199, 216, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-3.6, -1);
+      ctx.lineTo(-4.4, 5 + (time * 20) % 6);
+      ctx.moveTo(3.6, -1);
+      ctx.lineTo(4.2, 4 + (time * 17) % 6);
+      ctx.stroke();
+      drawSeedOfLife(ctx, 0, 0, 15, 'rgba(240, 246, 255, 0.5)', 1, time * 1.5, 1);
+      ctx.restore();
+      continue;
+    }
+
     ctx.save();
     ctx.translate(pr.x, pr.y);
     const color =
@@ -660,8 +835,10 @@ export function drawProjectiles(
           ? '#e2964e'
           : pr.color === 'silver'
             ? '#a8c7d8'
-            : '#efe7d6';
-    const glowKey = pr.color === 'scarlet' ? 'crimson' : pr.color;
+            : pr.color === 'pale'
+              ? '#f6f3ec'
+              : '#efe7d6';
+    const glowKey = pr.color === 'scarlet' ? 'crimson' : pr.color === 'pale' ? 'ivory' : pr.color;
     drawGlow(ctx, glowKey, 0, 0, pr.radius * 3.1, 0.85);
 
     ctx.fillStyle = color;

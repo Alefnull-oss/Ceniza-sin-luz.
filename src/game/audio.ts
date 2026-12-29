@@ -18,6 +18,7 @@ import {
   playInfantCrySfx,
   playJumpSfx,
   playLandSfx,
+  playSporeBurstSfx,
   playNpcVoiceSfx,
   playPlayerHurtSfx,
   playSacredBellSfx,
@@ -226,6 +227,11 @@ export class SoundEngine {
   public playLand(): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     playLandSfx(this.ctx, this.sfxGain);
+  }
+
+  public playSporeBurst(intensity = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playSporeBurstSfx(this.ctx, this.sfxGain, intensity);
   }
 
   public playDash(): void {

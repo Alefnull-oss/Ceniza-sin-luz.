@@ -1,9 +1,146 @@
 import type { RoomDef } from '../types';
 
+/**
+ * LA ATALAYA DE LA ESTRELLA LEJANA — Acto 1.5
+ *
+ * Five rooms climbing the silver spire that sings toward the Distant Star:
+ *   Atrio de la Gran Puerta  → Vestíbulo del Eco Plateado → Nave del Carrillón
+ *   → Santuario del Campanario (boss) → Cúpula de la Voz Lejana (Vigía)
+ *
+ * Every floor uses La Atalaya's own platform kinds ('silverstone' / 'silverledge'),
+ * the white cordyceps that created the false stars has already reached the spire,
+ * and the Seed of Life is engraved wherever the eye lands.
+ */
 export const TOWER_ROOMS: Pick<
-  Record<'atalaya_vestibulo' | 'atalaya_ascenso' | 'atalaya_trono' | 'atalaya_cupula', RoomDef>,
-  'atalaya_vestibulo' | 'atalaya_ascenso' | 'atalaya_trono' | 'atalaya_cupula'
+  Record<
+    'atalaya_portal' | 'atalaya_vestibulo' | 'atalaya_ascenso' | 'atalaya_trono' | 'atalaya_cupula',
+    RoomDef
+  >,
+  'atalaya_portal' | 'atalaya_vestibulo' | 'atalaya_ascenso' | 'atalaya_trono' | 'atalaya_cupula'
 > = {
+  atalaya_portal: {
+    id: 'atalaya_portal',
+    name: 'Atrio de la Gran Puerta',
+    subtitle: 'Donde la Estrella Lejana escucha por primera vez',
+    biome: 'tower',
+    width: 1920,
+    height: 960,
+    mapX: 11,
+    mapY: -1,
+    mapW: 2,
+    mapH: 1,
+    ambientLight: 0.5,
+    starDensity: 1.6,
+    music: 'tower',
+    platforms: [
+      // Left boundary
+      { x: -40, y: 0, w: 60, h: 980, kind: 'silverstone' },
+      // Atrium floor with the descent oculus x=760..1040 back to the Bóveda de los Falsos Astros
+      { x: -40, y: 740, w: 800, h: 280, kind: 'silverstone' },
+      { x: 1040, y: 740, w: 920, h: 280, kind: 'silverstone' },
+      { x: 760, y: 736, w: 280, h: 20, kind: 'silverledge', oneWay: true },
+      // Optional acolyte stair to a high keepsake (single-jump friendly, 110px steps)
+      { x: 430, y: 630, w: 150, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 250, y: 520, w: 150, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 120, y: 410, w: 150, h: 20, kind: 'silverledge', oneWay: true },
+      // Right boundary with the Great Seed Door opening y=440..700
+      { x: 1900, y: 0, w: 60, h: 440, kind: 'silverstone' },
+      { x: 1900, y: 700, w: 60, h: 280, kind: 'silverstone' },
+      // Ceiling
+      { x: -40, y: -40, w: 2000, h: 80, kind: 'silverstone' },
+    ],
+    breakableWalls: [],
+    spikes: [],
+    exits: [
+      {
+        id: 'exit_portal_to_nido',
+        x: 760,
+        y: 855,
+        w: 280,
+        h: 55,
+        targetRoom: 'nido_estelar',
+        targetX: 880,
+        targetY: 110,
+        direction: 'down',
+      },
+      {
+        id: 'exit_portal_to_vestibulo',
+        x: 1885,
+        y: 440,
+        w: 45,
+        h: 260,
+        targetRoom: 'atalaya_vestibulo',
+        targetX: 120,
+        targetY: 645,
+        direction: 'right',
+        gateId: 'gate_gran_puerta',
+      },
+    ],
+    loreTablets: [
+      {
+        id: 'lore_portal_puerta',
+        x: 1490,
+        y: 740,
+        title: 'La Gran Puerta de la Semilla',
+        subtitle: 'Campanilla de plata y bronce',
+        kind: 'bellAltar',
+        lines: [
+          '«Siete círculos tiene la Puerta, siete veces el nombre de la Estrella. Quien llegue cantando, que toque la campanilla: la Puerta conoce a los suyos.»',
+          '«Los porteros no volvieron a abrir la boca. El brote blanco les subió por la nuca mientras entonaban la tercera nota.»',
+          '«No temáis a los porteros: ya no ven. Solo escuchan. Caminad despacio y no dejéis de tararear.»',
+        ],
+      },
+    ],
+    braziers: [{ id: 'brazier_portal', x: 390, y: 740, name: 'Brasero del Atrio' }],
+    bells: [],
+    pickups: [
+      {
+        id: 'pickup_vessel_portal',
+        x: 190,
+        y: 352,
+        kind: 'vesselShard',
+        name: 'Cáliz del Portero Ciego',
+        description: 'Tu reserva de Lucidez aumenta permanentemente. Aún huele a bronce y a nana.',
+        lore: ['Quien lo portaba contaba las notas en voz alta para saber cuándo dejaba de ver.'],
+      },
+    ],
+    gates: [
+      {
+        id: 'gate_gran_puerta',
+        x: 1860,
+        y: 440,
+        w: 60,
+        h: 260,
+        leverX: 1790,
+        leverY: 700,
+        label: 'Campanilla de la Gran Puerta',
+        variant: 'seedDoor',
+      },
+    ],
+    enemies: [],
+    props: [
+      { x: 900, y: 300, kind: 'seedRoseWindow', scale: 1.4 },
+      { x: 185, y: 740, kind: 'silverPillar', scale: 1.25 },
+      { x: 700, y: 740, kind: 'silverBellArch', scale: 1.2 },
+      { x: 1100, y: 740, kind: 'silverBellArch', scale: 1.2, flip: true },
+      { x: 560, y: 740, kind: 'kneelingReliquary', scale: 1.05 },
+      { x: 1660, y: 740, kind: 'kneelingReliquary', scale: 1.0, flip: true },
+      // The blind doorkeepers: choristers the white bloom took mid-note
+      { x: 1310, y: 740, kind: 'infectedHusk', scale: 1.05 },
+      { x: 1740, y: 740, kind: 'infectedHusk', scale: 1.0, flip: true },
+      { x: 1300, y: 740, kind: 'wallHyphae', scale: 1.0 },
+      { x: 240, y: 740, kind: 'wallHyphae', scale: 0.8 },
+      { x: 760, y: 740, kind: 'seedInlay', scale: 1.2, flip: true },
+      { x: 1180, y: 740, kind: 'seedBanner', scale: 1.05 },
+      { x: 1825, y: 740, kind: 'seedBanner', scale: 1.05, flip: true },
+      { x: 640, y: 40, kind: 'hangingChain', scale: 1.0 },
+      { x: 1160, y: 40, kind: 'hangingChain', scale: 0.85, flip: true },
+      { x: 300, y: 120, kind: 'silverCenser', scale: 1.0 },
+      { x: 1000, y: 110, kind: 'silverCenser', scale: 1.15 },
+      { x: 1600, y: 125, kind: 'silverCenser', scale: 0.95 },
+    ],
+  },
+
   atalaya_vestibulo: {
     id: 'atalaya_vestibulo',
     name: 'Vestíbulo del Eco Plateado',
@@ -12,42 +149,54 @@ export const TOWER_ROOMS: Pick<
     width: 1920,
     height: 960,
     mapX: 11,
-    mapY: -1,
+    mapY: -2,
     mapW: 2,
     mapH: 1,
     ambientLight: 0.52,
     starDensity: 1.75,
     music: 'tower',
     platforms: [
-      // Left wall
-      { x: -40, y: 0, w: 60, h: 980, kind: 'obsidian' },
-      // Floor with descent oculus x=760..1040 back to Bóveda de los Falsos Astros
-      { x: -40, y: 700, w: 800, h: 280, kind: 'bone' },
-      { x: 1040, y: 700, w: 920, h: 280, kind: 'bone' },
-      { x: 760, y: 696, w: 280, h: 20, kind: 'silk', oneWay: true },
+      // Left boundary with the Great Door opening y=440..700 (from the Atrio)
+      { x: -40, y: 0, w: 60, h: 440, kind: 'silverstone' },
+      { x: -40, y: 700, w: 60, h: 280, kind: 'silverstone' },
+      // Floor with descent oculus x=760..1040 back to the Atrio
+      { x: -40, y: 700, w: 800, h: 280, kind: 'silverstone' },
+      { x: 1040, y: 700, w: 920, h: 280, kind: 'silverstone' },
+      { x: 760, y: 696, w: 280, h: 20, kind: 'silverledge', oneWay: true },
       // Nave balconies for vertical grace & bell access
-      { x: 520, y: 560, w: 190, h: 22, kind: 'bone', oneWay: true },
-      { x: 1165, y: 550, w: 220, h: 22, kind: 'bone', oneWay: true },
-      { x: 1455, y: 470, w: 195, h: 22, kind: 'silk', oneWay: true },
+      { x: 520, y: 560, w: 190, h: 22, kind: 'silverledge', oneWay: true },
+      { x: 1165, y: 550, w: 220, h: 22, kind: 'silverledge', oneWay: true },
+      { x: 1455, y: 470, w: 195, h: 22, kind: 'silverledge', oneWay: true },
       // Ceiling
-      { x: -40, y: -40, w: 2000, h: 80, kind: 'obsidian' },
+      { x: -40, y: -40, w: 2000, h: 80, kind: 'silverstone' },
       // Right boundary with archway exit y=440..700 to Nave del Carrillón
-      { x: 1900, y: 0, w: 60, h: 440, kind: 'obsidian' },
-      { x: 1900, y: 700, w: 60, h: 280, kind: 'obsidian' },
+      { x: 1900, y: 0, w: 60, h: 440, kind: 'silverstone' },
+      { x: 1900, y: 700, w: 60, h: 280, kind: 'silverstone' },
     ],
     breakableWalls: [],
     spikes: [],
     exits: [
       {
-        id: 'exit_vestibulo_to_nido',
+        id: 'exit_vestibulo_to_portal',
         x: 760,
         y: 890,
         w: 280,
         h: 55,
-        targetRoom: 'nido_estelar',
+        targetRoom: 'atalaya_portal',
         targetX: 880,
-        targetY: 110,
+        targetY: 645,
         direction: 'down',
+      },
+      {
+        id: 'exit_vestibulo_to_portal_side',
+        x: -20,
+        y: 440,
+        w: 45,
+        h: 260,
+        targetRoom: 'atalaya_portal',
+        targetX: 1800,
+        targetY: 645,
+        direction: 'left',
       },
       {
         id: 'exit_vestibulo_to_ascenso',
@@ -76,9 +225,7 @@ export const TOWER_ROOMS: Pick<
         ],
       },
     ],
-    braziers: [
-      { id: 'brazier_atalaya_atrio', x: 390, y: 700, name: 'Brasero del Atrio Plateado' },
-    ],
+    braziers: [{ id: 'brazier_atalaya_atrio', x: 390, y: 700, name: 'Brasero del Atrio Plateado' }],
     bells: [
       {
         id: 'bell_vestibulo_1',
@@ -112,62 +259,73 @@ export const TOWER_ROOMS: Pick<
       { x: 1650, y: 125, kind: 'silverCenser', scale: 0.95 },
       { x: 250, y: 700, kind: 'seedBanner', scale: 1.05 },
       { x: 1825, y: 700, kind: 'seedBanner', scale: 1.05, flip: true },
+      { x: 1040, y: 700, kind: 'seedInlay', scale: 1.0 },
+      { x: 1420, y: 700, kind: 'wallHyphae', scale: 0.9 },
+      { x: 1200, y: 700, kind: 'infectedHusk', scale: 0.9, flip: true },
     ],
   },
 
   atalaya_ascenso: {
     id: 'atalaya_ascenso',
     name: 'Nave del Carrillón',
-    subtitle: 'Coros suspendidos, campanas sacras y senderos de salto',
+    subtitle: 'Coros suspendidos, campanas sacras y el pozo del carrillón',
     biome: 'tower',
     width: 2580,
     height: 1120,
     mapX: 11,
-    mapY: -2,
+    mapY: -3,
     mapW: 2,
     mapH: 1,
     ambientLight: 0.48,
     starDensity: 1.85,
     music: 'tower',
     platforms: [
-      // Left wall with entry y=650..880
-      { x: -40, y: 0, w: 60, h: 650, kind: 'obsidian' },
-      { x: -40, y: 880, w: 60, h: 280, kind: 'obsidian' },
+      // Left boundary with entry y=650..880
+      { x: -40, y: 0, w: 60, h: 650, kind: 'silverstone' },
+      { x: -40, y: 880, w: 60, h: 280, kind: 'silverstone' },
       // Entry landing ledge
-      { x: -40, y: 880, w: 420, h: 280, kind: 'bone' },
-      // Spike pit floor basin 1 (pogoable silver spikes!)
-      { x: 380, y: 985, w: 500, h: 175, kind: 'obsidian' },
-      // Parkour Stepping Platforms 1 (lower + optional high bell route)
-      { x: 455, y: 785, w: 130, h: 20, kind: 'bone', oneWay: true },
-      { x: 675, y: 690, w: 140, h: 20, kind: 'silk', oneWay: true },
+      { x: -40, y: 880, w: 420, h: 280, kind: 'silverstone' },
+      // Spike pit basin 1 (pogoable silver spikes!)
+      { x: 380, y: 985, w: 500, h: 175, kind: 'silverstone' },
+      // Parkour stepping ledges 1 (lower + optional high bell route)
+      { x: 455, y: 785, w: 130, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 675, y: 690, w: 140, h: 20, kind: 'silverledge', oneWay: true },
       // Mid-nave choir pier
-      { x: 880, y: 740, w: 310, h: 420, kind: 'bone' },
-      // Upper left secret balcony leading to Mask Shard
-      { x: 560, y: 490, w: 165, h: 20, kind: 'silk', oneWay: true },
-      { x: 245, y: 405, w: 235, h: 24, kind: 'bone', oneWay: true },
+      { x: 880, y: 740, w: 310, h: 420, kind: 'silverstone' },
+      // Upper left secret balcony leading to a Vessel Shard
+      { x: 560, y: 490, w: 165, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 245, y: 405, w: 235, h: 24, kind: 'silverledge', oneWay: true },
       // Spike chasm 2
-      { x: 1190, y: 985, w: 560, h: 175, kind: 'obsidian' },
+      { x: 1190, y: 985, w: 490, h: 175, kind: 'silverstone' },
       // Floating parkour stones & silk swings across chasm 2
-      { x: 1275, y: 640, w: 130, h: 20, kind: 'bone', oneWay: true },
-      { x: 1485, y: 550, w: 125, h: 20, kind: 'silk', oneWay: true },
-      { x: 1495, y: 780, w: 145, h: 20, kind: 'bone', oneWay: true },
+      { x: 1275, y: 640, w: 130, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 1485, y: 550, w: 125, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 1495, y: 780, w: 145, h: 20, kind: 'silverledge', oneWay: true },
       // High central bell gallery holding a Relic
-      { x: 1170, y: 380, w: 210, h: 22, kind: 'bone', oneWay: true },
-      // Vertical climb wall-pillar (great for wall jumps + double jump!)
-      { x: 1750, y: 640, w: 68, h: 520, kind: 'obsidian' },
+      { x: 1170, y: 380, w: 210, h: 22, kind: 'silverledge', oneWay: true },
+      // Ledge before the carillon well
+      { x: 1680, y: 700, w: 200, h: 420, kind: 'silverstone' },
+      // THE CARRILLON WELL: a 140px-wide wall-jump shaft with a safe pocket floor
+      { x: 1880, y: 860, w: 220, h: 260, kind: 'silverstone' },
+      { x: 1880, y: 300, w: 40, h: 560, kind: 'silverstone' },
+      // Right wall with a 160px-high window (y=440..600) to step out onto the terrace
+      { x: 2060, y: 300, w: 40, h: 140, kind: 'silverstone' },
+      { x: 2060, y: 600, w: 40, h: 260, kind: 'silverstone' },
+      // Secret crown ledge at the very top of the well (Mask Shard)
+      { x: 1920, y: 280, w: 140, h: 18, kind: 'silverledge', oneWay: true },
       // Final upper nave terrace & checkpoint before boss
-      { x: 1818, y: 740, w: 800, h: 420, kind: 'bone' },
-      { x: 1890, y: 565, w: 195, h: 22, kind: 'silk', oneWay: true },
+      { x: 2100, y: 740, w: 560, h: 420, kind: 'silverstone' },
+      { x: 2360, y: 565, w: 195, h: 22, kind: 'silverledge', oneWay: true },
       // Ceiling
-      { x: -40, y: -40, w: 2660, h: 80, kind: 'obsidian' },
+      { x: -40, y: -40, w: 2660, h: 80, kind: 'silverstone' },
       // Right boundary with Boss Nave exit y=480..740
-      { x: 2560, y: 0, w: 60, h: 480, kind: 'obsidian' },
-      { x: 2560, y: 740, w: 60, h: 420, kind: 'obsidian' },
+      { x: 2560, y: 0, w: 60, h: 480, kind: 'silverstone' },
+      { x: 2560, y: 740, w: 60, h: 420, kind: 'silverstone' },
     ],
     breakableWalls: [],
     spikes: [
       { x: 385, y: 965, w: 490, h: 20, orientation: 'up', pogoable: true },
-      { x: 1195, y: 965, w: 550, h: 20, orientation: 'up', pogoable: true },
+      { x: 1195, y: 965, w: 480, h: 20, orientation: 'up', pogoable: true },
     ],
     exits: [
       {
@@ -207,10 +365,21 @@ export const TOWER_ROOMS: Pick<
           '«Sellamos los escalones altos con púas de plata. Nadie debe volver a despertar la melodía.»',
         ],
       },
+      {
+        id: 'lore_atalaya_campanero',
+        x: 2380,
+        y: 740,
+        title: 'El Portador del Martillo',
+        subtitle: 'Salterio de plata grabada',
+        kind: 'bellAltar',
+        lines: [
+          '«El que vela el Santuario no era un caballero. Fue el primero en subir cuando la campana mayor sonó sola.»',
+          '«Bajó con el yelmo soldado al cuello y un martillo hecho de la campana que respondió. Desde entonces no habla: solo tañe.»',
+          '«Si al golpearlo oyes un llanto de niño, no vaciles. Ya no queda nadie dentro del hierro.»',
+        ],
+      },
     ],
-    braziers: [
-      { id: 'brazier_atalaya_trono', x: 2320, y: 740, name: 'Brasero del Umbral del Campanario' },
-    ],
+    braziers: [{ id: 'brazier_atalaya_trono', x: 2320, y: 740, name: 'Brasero del Umbral del Campanario' }],
     bells: [
       {
         id: 'bell_ascenso_1',
@@ -238,7 +407,7 @@ export const TOWER_ROOMS: Pick<
       },
       {
         id: 'bell_ascenso_3',
-        x: 1990,
+        x: 2300,
         y: 455,
         radius: 36,
         stunRadius: 480,
@@ -251,12 +420,12 @@ export const TOWER_ROOMS: Pick<
     ],
     pickups: [
       {
-        id: 'pickup_mask_atalaya',
+        id: 'pickup_vessel_coro',
         x: 360,
         y: 348,
-        kind: 'maskShard',
-        name: 'Máscara de la Semilla Plateada',
-        description: 'Grabada con siete círculos sagrados. Tu vitalidad máxima aumenta (+1 HP).',
+        kind: 'vesselShard',
+        name: 'Cáliz del Coro Ciego',
+        description: 'Tu reserva de Lucidez aumenta permanentemente. Guarda todavía una nota muy alta.',
         lore: ['Quienes velaban la atalaya ofrecían su sueño para sostener las notas altas.'],
       },
       {
@@ -268,6 +437,15 @@ export const TOWER_ROOMS: Pick<
         description: 'Reliquia religiosa de la Atalaya. Aun en reposo vibra con una nota diminuta.',
         lore: ['Se partió la noche en que la estrella lejana devolvió el eco por primera vez.'],
       },
+      {
+        id: 'pickup_mask_atalaya',
+        x: 1985,
+        y: 223,
+        kind: 'maskShard',
+        name: 'Máscara de la Semilla Plateada',
+        description: 'Grabada con siete círculos sagrados. Tu vitalidad máxima aumenta (+1 HP).',
+        lore: ['El brote blanco de la corona del pozo no es una raíz: es la nota que nadie cantó.'],
+      },
     ],
     gates: [],
     enemies: [
@@ -275,7 +453,8 @@ export const TOWER_ROOMS: Pick<
       { id: 'e_asc_2', kind: 'acolyte', x: 960, y: 672, patrolMinX: 895, patrolMaxX: 1140 },
       { id: 'e_asc_3', kind: 'chimeWisp', x: 1380, y: 580 },
       { id: 'e_asc_4', kind: 'chimeWisp', x: 1580, y: 450 },
-      { id: 'e_asc_5', kind: 'acolyte', x: 2040, y: 672, patrolMinX: 1850, patrolMaxX: 2220 },
+      { id: 'e_asc_5', kind: 'chimeWisp', x: 1780, y: 540 },
+      { id: 'e_asc_6', kind: 'acolyte', x: 2250, y: 672, patrolMinX: 2130, patrolMaxX: 2500 },
     ],
     props: [
       { x: 1035, y: 310, kind: 'seedRoseWindow', scale: 1.4 },
@@ -291,7 +470,13 @@ export const TOWER_ROOMS: Pick<
       { x: 2280, y: 115, kind: 'silverCenser', scale: 1.15 },
       { x: 110, y: 880, kind: 'seedBanner', scale: 1.0 },
       { x: 2495, y: 740, kind: 'seedBanner', scale: 1.1, flip: true },
-      { x: 1880, y: 740, kind: 'kneelingReliquary', scale: 1.0 },
+      { x: 1750, y: 700, kind: 'kneelingReliquary', scale: 1.0 },
+      { x: 1700, y: 700, kind: 'infectedHusk', scale: 0.95, flip: true },
+      { x: 900, y: 740, kind: 'wallHyphae', scale: 1.0 },
+      { x: 2210, y: 740, kind: 'wallHyphae', scale: 0.85 },
+      { x: 1985, y: 860, kind: 'seedInlay', scale: 0.9 },
+      { x: 1960, y: 40, kind: 'hangingChain', scale: 1.2 },
+      { x: 760, y: 40, kind: 'hangingChain', scale: 0.9, flip: true },
     ],
   },
 
@@ -303,7 +488,7 @@ export const TOWER_ROOMS: Pick<
     width: 1760,
     height: 940,
     mapX: 11,
-    mapY: -3,
+    mapY: -4,
     mapW: 2,
     mapH: 1,
     isBossRoom: true,
@@ -312,23 +497,23 @@ export const TOWER_ROOMS: Pick<
     starDensity: 2.0,
     music: 'towerBoss',
     platforms: [
-      // Left wall (entrance y=480..740)
-      { x: -40, y: 0, w: 60, h: 480, kind: 'obsidian' },
-      { x: -40, y: 740, w: 60, h: 220, kind: 'obsidian' },
-      // Right wall
-      { x: 1740, y: 0, w: 60, h: 960, kind: 'obsidian' },
+      // Left boundary (entrance y=480..740)
+      { x: -40, y: 0, w: 60, h: 480, kind: 'silverstone' },
+      { x: -40, y: 740, w: 60, h: 220, kind: 'silverstone' },
+      // Right boundary
+      { x: 1740, y: 0, w: 60, h: 960, kind: 'silverstone' },
       // Grand arena floor
-      { x: -40, y: 740, w: 1840, h: 220, kind: 'bone' },
-      // Tactical elevated choir silk ledges to dodge shockwaves & reach the tactical bells!
-      { x: 215, y: 555, w: 205, h: 22, kind: 'silk', oneWay: true },
-      { x: 1340, y: 555, w: 205, h: 22, kind: 'silk', oneWay: true },
-      { x: 750, y: 455, w: 260, h: 20, kind: 'silk', oneWay: true },
-      { x: 780, y: 315, w: 200, h: 20, kind: 'silk', oneWay: true },
+      { x: -40, y: 740, w: 1840, h: 220, kind: 'silverstone' },
+      // Tactical elevated choir ledges: Grand Carillon forces you to climb!
+      { x: 215, y: 555, w: 205, h: 22, kind: 'silverledge', oneWay: true },
+      { x: 1340, y: 555, w: 205, h: 22, kind: 'silverledge', oneWay: true },
+      { x: 750, y: 455, w: 260, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 780, y: 315, w: 200, h: 20, kind: 'silverledge', oneWay: true },
       // Ceiling with central oculus exit x=730..1030 up to Cúpula de la Voz Lejana (unlocked after boss!)
-      { x: -40, y: -40, w: 770, h: 80, kind: 'obsidian' },
-      { x: 1030, y: -40, w: 770, h: 80, kind: 'obsidian' },
+      { x: -40, y: -40, w: 770, h: 80, kind: 'silverstone' },
+      { x: 1030, y: -40, w: 770, h: 80, kind: 'silverstone' },
       // Upper balcony framing the oculus ascent
-      { x: 730, y: 175, w: 300, h: 20, kind: 'bone', oneWay: true },
+      { x: 730, y: 175, w: 300, h: 20, kind: 'silverledge', oneWay: true },
     ],
     breakableWalls: [],
     spikes: [],
@@ -357,7 +542,21 @@ export const TOWER_ROOMS: Pick<
         requiresTowerBossDefeated: true,
       },
     ],
-    loreTablets: [],
+    loreTablets: [
+      {
+        id: 'lore_trono_juramento',
+        x: 200,
+        y: 740,
+        title: 'Juramento del Campanero',
+        subtitle: 'Lápida de plata junto al umbral',
+        kind: 'bellAltar',
+        lines: [
+          '«Juró no dormir mientras la Estrella callara. Siete siglos caben dentro de un yelmo si nadie lo abre.»',
+          '«Cuando la campana respondió, el yelmo se cerró solo. Nadie ha vuelto a ver su rostro: solo el brillo de un eco de niño.»',
+          '«Las púas de plata de la Cúpula se alzaron para que nadie subiera a oír la respuesta. El Campanero la oyó igual.»',
+        ],
+      },
+    ],
     braziers: [],
     bells: [
       {
@@ -408,6 +607,12 @@ export const TOWER_ROOMS: Pick<
       { x: 1200, y: 115, kind: 'silverCenser', scale: 1.2 },
       { x: 240, y: 740, kind: 'seedBanner', scale: 1.2 },
       { x: 1520, y: 740, kind: 'seedBanner', scale: 1.2, flip: true },
+      // The colossal chain that once held the great bell, snapped and dangling
+      { x: 880, y: 40, kind: 'greatChain', scale: 1.0 },
+      { x: 880, y: 740, kind: 'seedInlay', scale: 1.6 },
+      { x: 640, y: 740, kind: 'wallHyphae', scale: 1.1 },
+      { x: 1120, y: 740, kind: 'wallHyphae', scale: 1.1, flip: true },
+      { x: 1640, y: 740, kind: 'infectedHusk', scale: 1.0, flip: true },
     ],
     bossSpawn: {
       x: 1180,
@@ -421,28 +626,32 @@ export const TOWER_ROOMS: Pick<
   atalaya_cupula: {
     id: 'atalaya_cupula',
     name: 'Cúpula de la Voz Lejana',
-    subtitle: 'Donde las raíces blancas se alzan bajo la bóveda de plata',
+    subtitle: 'Donde los tentáculos blancos beben de la Estrella Lejana',
     biome: 'tower',
     width: 1640,
     height: 920,
     mapX: 11,
-    mapY: -4,
+    mapY: -5,
     mapW: 2,
     mapH: 1,
-    ambientLight: 0.62,
+    ambientLight: 0.6,
     starDensity: 2.35,
     music: 'tower',
     platforms: [
-      { x: -40, y: 0, w: 60, h: 940, kind: 'obsidian' },
-      { x: 1620, y: 0, w: 60, h: 940, kind: 'obsidian' },
+      { x: -40, y: 0, w: 60, h: 940, kind: 'silverstone' },
+      { x: 1620, y: 0, w: 60, h: 940, kind: 'silverstone' },
       // Continuous dome sanctuary floor with oculus descent x=660..920
-      { x: -40, y: 740, w: 700, h: 200, kind: 'bone' },
-      { x: 920, y: 740, w: 760, h: 200, kind: 'bone' },
-      { x: 660, y: 736, w: 260, h: 20, kind: 'silk', oneWay: true },
-      // Elevated central altar dais for the madman NPC
-      { x: 620, y: 690, w: 400, h: 50, kind: 'bone' },
+      { x: -40, y: 740, w: 700, h: 200, kind: 'silverstone' },
+      { x: 920, y: 740, w: 760, h: 200, kind: 'silverstone' },
+      { x: 660, y: 736, w: 260, h: 20, kind: 'silverledge', oneWay: true },
+      // Elevated central altar dais for El Vigía de la Cúpula
+      { x: 560, y: 690, w: 460, h: 50, kind: 'silverstone' },
+      // Curved choir balconies that follow the dome's ribs (2.5D depth cues)
+      { x: 140, y: 540, w: 220, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 1280, y: 540, w: 220, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 700, y: 470, w: 240, h: 18, kind: 'silverledge', oneWay: true },
       // Ceiling dome apex
-      { x: -40, y: -40, w: 1720, h: 75, kind: 'obsidian' },
+      { x: -40, y: -40, w: 1720, h: 75, kind: 'silverstone' },
     ],
     breakableWalls: [],
     spikes: [],
@@ -459,16 +668,28 @@ export const TOWER_ROOMS: Pick<
         direction: 'down',
       },
     ],
-    loreTablets: [],
-    braziers: [
-      { id: 'brazier_cupula', x: 355, y: 740, name: 'Brasero de la Cúpula' },
+    loreTablets: [
+      {
+        id: 'lore_cupula_vigia',
+        x: 1380,
+        y: 740,
+        title: 'Última Anotación del Vigía',
+        subtitle: 'Cuaderno de latón',
+        kind: 'brassLog',
+        lines: [
+          'Día 1.047: las raíces blancas han atravesado la cúpula. No vienen a devorar: vienen a escuchar.',
+          'Día 1.048: canté la melodía completa. Las raíces se inclinaron. Por primera vez en siete siglos, algo respondió con dulzura.',
+          'Día 1.049: si sube alguien con un mandoble, que no corte las raíces. La Estrella solo quiere que la escuchen.',
+        ],
+      },
     ],
+    braziers: [{ id: 'brazier_cupula', x: 355, y: 740, name: 'Brasero de la Cúpula' }],
     npcs: [
       {
         id: 'npc_vigia_cupula',
         name: 'El Vigía de la Cúpula',
         title: 'Cantor febril de la Estrella Lejana',
-        x: 1020,
+        x: 960,
         y: 690,
         facing: -1,
         visual: 'towerMadman',
@@ -497,7 +718,12 @@ export const TOWER_ROOMS: Pick<
     gates: [],
     enemies: [],
     props: [
-      { x: 820, y: 310, kind: 'distantFungalRoots', scale: 1.55 },
+      // Tentacles that have breached the dome — visibly drinking from the Distant Star
+      { x: 820, y: 300, kind: 'distantFungalRoots', scale: 1.55 },
+      { x: 300, y: 230, kind: 'domeTendril', scale: 1.3 },
+      { x: 1340, y: 230, kind: 'domeTendril', scale: 1.3, flip: true },
+      { x: 560, y: 120, kind: 'domeTendril', scale: 1.0, flip: true },
+      { x: 1090, y: 120, kind: 'domeTendril', scale: 1.0 },
       { x: 820, y: 295, kind: 'seedRoseWindow', scale: 2.05 },
       { x: 240, y: 740, kind: 'silverPillar', scale: 1.35 },
       { x: 1400, y: 740, kind: 'silverPillar', scale: 1.35 },
@@ -505,6 +731,11 @@ export const TOWER_ROOMS: Pick<
       { x: 1200, y: 740, kind: 'kneelingReliquary', scale: 1.08, flip: true },
       { x: 520, y: 110, kind: 'silverCenser', scale: 1.05 },
       { x: 1120, y: 110, kind: 'silverCenser', scale: 1.05 },
+      { x: 790, y: 40, kind: 'greatChain', scale: 0.8 },
+      { x: 1090, y: 740, kind: 'seedInlay', scale: 1.2 },
+      { x: 200, y: 740, kind: 'wallHyphae', scale: 1.1 },
+      { x: 1440, y: 740, kind: 'wallHyphae', scale: 1.1, flip: true },
+      { x: 1560, y: 740, kind: 'infectedHusk', scale: 1.0, flip: true },
     ],
   },
 };

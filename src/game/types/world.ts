@@ -41,6 +41,7 @@ export type RoomId =
   | 'nido_estelar'
   | 'osario_cordyceps'
   | 'invernadero_micelio'
+  | 'atalaya_portal'
   | 'atalaya_vestibulo'
   | 'atalaya_ascenso'
   | 'atalaya_trono'
@@ -68,7 +69,11 @@ export interface Rect {
 }
 
 export interface Platform extends Rect {
-  kind: 'obsidian' | 'basalt' | 'bone' | 'bridge' | 'silk';
+  /**
+   * 'silverstone' / 'silverledge' are La Atalaya's own floors: darkened silver
+   * plates engraved with the Seed of Life (solid blocks & one-way ledges).
+   */
+  kind: 'obsidian' | 'basalt' | 'bone' | 'bridge' | 'silk' | 'silverstone' | 'silverledge';
   oneWay?: boolean;
   /** Optional cracked appearance hinting at hidden paths */
   hintGlow?: boolean;
@@ -146,6 +151,8 @@ export interface ShortcutGate extends Rect {
   leverX: number;
   leverY: number;
   label: string;
+  /** 'seedDoor' renders La Atalaya's great silver Seed-of-Life door instead of a portcullis */
+  variant?: 'portcullis' | 'seedDoor';
 }
 
 export interface EnemySpawn {
@@ -279,7 +286,14 @@ export interface PropDeco {
     | 'kneelingReliquary'
     | 'silverBellArch'
     | 'seedBanner'
-    | 'distantFungalRoots';
+    | 'distantFungalRoots'
+    | 'domeTendril'
+    | 'seedInlay'
+    | 'wallHyphae'
+    | 'hangingChain'
+    | 'bellRack'
+    | 'infectedHusk'
+    | 'greatChain';
   scale?: number;
   flip?: boolean;
 }

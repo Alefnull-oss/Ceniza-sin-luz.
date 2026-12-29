@@ -105,12 +105,13 @@ export type BossMove =
   | 'silkBarrage'
   | 'ceilingDrop'
   | 'phaseShift'
-  | 'bellCleave'
-  | 'leapToll'
-  | 'resonantRing'
-  | 'chainCombo'
-  | 'doubleToll'
-  | 'bellquake'
+  // Campanario de la Estrella Lejana — signature carillon attacks (Act 1.5)
+  | 'twinToll'
+  | 'hymnPillars'
+  | 'sporeCall'
+  | 'pendulumToll'
+  | 'childWail'
+  | 'grandCarillon'
   | 'ko';
 
 export interface BossState {
@@ -151,6 +152,14 @@ export interface BossState {
   comboStep?: number;
   bellRingCooldown?: number;
   hammerAngle?: number;
+  /** Carillon attack bookkeeping: index of the current sub-strike / pillar / wail */
+  tollStep?: number;
+  /** Anchor x captured at the start of a toll sequence (player position or arena center) */
+  tollAnchorX?: number;
+  /** Sweep direction (toward the player) for sequenced tolls like Himno Ascendente */
+  tollDir?: 1 | -1;
+  /** Seconds the hammer chain has been swinging during pendulumToll */
+  pendulumTime?: number;
 }
 
 export type CompanionAction =
@@ -196,6 +205,18 @@ export interface CompanionState {
   breathPuffTimer: number;
 }
 
+/**
+ * style: visual/behaviour class of the projectile.
+ *  - 'orb'      plain glowing orb (silk, scarlet, generic boss shots)
+ *  - 'wave'     low resonant floor wave (jump over it)
+ *  - 'pillar'   stationary sound pillar; harmless while tell > 0
+ *  - 'seedRing' slow rotating Seed-of-Life ring
+ *  - 'spore'   falling pale cordyceps spore (drifts toward the player)
+ *  - 'wail'    slow homing echo of a crying child (phase 2)
+ * tell: seconds of harmless telegraph remaining (pillar / spore landing cue)
+ * size: style-specific scale multiplier
+ * homing: max steering acceleration (px/s^2) toward the player; 0 = ballistic
+ */
 export interface ProjectileState {
   id: string;
   x: number;
@@ -207,7 +228,12 @@ export interface ProjectileState {
   parryable: boolean;
   life: number;
   maxLife: number;
-  color: 'ivory' | 'amber' | 'silver' | 'scarlet';
+  color: 'ivory' | 'amber' | 'silver' | 'scarlet' | 'pale';
+  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail';
+  tell?: number;
+  size?: number;
+  homing?: number;
+  floorY?: number;
 }
 
 export interface Particle {

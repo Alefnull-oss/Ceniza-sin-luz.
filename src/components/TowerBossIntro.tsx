@@ -8,32 +8,43 @@ interface TowerBossIntroProps {
   onBellToll: (pitch: number) => void;
   onHammerSlam: () => void;
   onComplete: () => void;
+  onInfantCry?: () => void;
 }
 
 export function TowerBossIntro({
   onBellToll,
   onHammerSlam,
   onComplete,
+  onInfantCry,
 }: TowerBossIntroProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<TowerBossIntroScene | null>(null);
   const [caption, setCaption] = useState<TowerBossCaption | null>(null);
   const [fadeAlpha, setFadeAlpha] = useState(1);
 
-  const cbRef = useRef({ onBellToll, onHammerSlam, onComplete });
-  cbRef.current = { onBellToll, onHammerSlam, onComplete };
+  const cbRef = useRef({ onBellToll, onHammerSlam, onComplete, onInfantCry });
+  cbRef.current = { onBellToll, onHammerSlam, onComplete, onInfantCry };
 
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
 
-    const scene = new TowerBossIntroScene(el, {
-      onCaptionChange: (c) => setCaption(c),
-      onFadeChange: (a) => setFadeAlpha(a),
-      onBellToll: (pitch) => cbRef.current.onBellToll(pitch),
-      onHammerSlam: () => cbRef.current.onHammerSlam(),
-      onComplete: () => cbRef.current.onComplete(),
-    });
+    let scene: TowerBossIntroScene | null = null;
+    try {
+      scene = new TowerBossIntroScene(el, {
+        onCaptionChange: (c) => setCaption(c),
+        onFadeChange: (a) => setFadeAlpha(a),
+        onBellToll: (pitch) => cbRef.current.onBellToll(pitch),
+        onHammerSlam: () => cbRef.current.onHammerSlam(),
+        onComplete: () => cbRef.current.onComplete(),
+        onInfantCry: () => cbRef.current.onInfantCry?.(),
+      });
+    } catch (err) {
+      // WebGL unavailable: never trap the player before the boss
+      console.warn('[TowerBossIntro] WebGL unavailable, starting the fight directly:', err);
+      cbRef.current.onComplete();
+      return;
+    }
     sceneRef.current = scene;
 
     const onKey = (e: KeyboardEvent) => {
