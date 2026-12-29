@@ -467,13 +467,22 @@ export function updateInteractables(ctx: ControllerContext): void {
   if (!found) {
     for (const g of ctx.room.gates) {
       if (!ctx.openedGates.has(g.id) && Math.hypot(px - g.leverX, py - (g.leverY - 20)) < 72) {
+        const isSeedDoor = g.variant === 'seedDoor';
         found = {
           x: g.leverX,
           y: g.leverY,
-          label: 'Abrir atajo',
+          // La Atalaya's Great Seed Door is rung open with its campanilla, not levered
+          label: isSeedDoor ? 'Tañer campanilla' : 'Abrir atajo',
           action: () => {
             ctx.openedGates.add(g.id);
-            ctx.audio.playWallCrack(true);
+            if (isSeedDoor) {
+              ctx.audio.playSacredBell(0.85, 1.0);
+              ctx.audio.playSacredBell(1.12, 0.7);
+              ctx.audio.playBossSlam();
+              ctx.burstParticles(g.x + g.w * 0.5, g.y + g.h * 0.5, 26, '#eef4ff', 220, 40, 'seed');
+            } else {
+              ctx.audio.playWallCrack(true);
+            }
             ctx.shakeTrauma = 0.45;
             ctx.persistSave();
             ctx.emitHud();

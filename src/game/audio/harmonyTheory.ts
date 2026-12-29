@@ -354,11 +354,14 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         droneLevel: 0.092,
         reverbWet: 0.72,
         delayWet: 0.36,
-        // Sacred silver-bell cathedral hymn in 6/8 ascending toward the Distant Star
+        // Sacred silver-bell cathedral hymn in 6/8 ascending toward the Distant Star.
+        // Phrase B is built on the fungal zones' ascending minor-arpeggio figure
+        // (degrees 0-2-4-7-… = the white bloom's "coronation" rise) — the Star's melody
+        // has entered the spire.
         progressionA: ['Em9', 'Fmaj7#11', 'Dm9/E', 'E7sus4'],
         progressionB: ['Cmaj7#11', 'Fmaj9', 'Bm7b5', 'E7b9'],
         melodyA: [0, null, 4, 7, null, 6, 4, null, 1, 2, 4, null],
-        melodyB: [7, 8, 7, 4, null, 5, 4, 2, 1, null, 0, null],
+        melodyB: [0, 2, 4, 7, 4, 2, 0, 4, 7, 4, 2, null],
         chimePattern: [7, null, null, 11, null, null, 8, null, null, 12, null, null],
         harpPulse: getPattern(5, 12),
         drumPulse: getPattern(2, 12),
@@ -377,11 +380,13 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         droneLevel: 0.135,
         reverbWet: 0.56,
         delayWet: 0.28,
-        // Relentless bell-hammer battle carillon — Act II's first demanding boss theme
+        // Relentless bell-hammer battle carillon — Act 1.5's demanding boss theme.
+        // Phrase B quotes the fungal zones' ascending figure; Phase 2 adds the full
+        // ostinato beneath the armor as the bloom bursts out of the Campanario.
         progressionA: ['Cm', 'Abmaj7/C', 'G7/B', 'Cm'],
         progressionB: ['Fm9', 'Ddim7', 'G7b9', 'Cm'],
         melodyA: [0, 4, 7, 6, 7, 4, 3, 2, 4, 7, 6, 4],
-        melodyB: [7, 8, 7, 5, 4, 6, 7, 9, 8, 7, 6, 4],
+        melodyB: [0, 2, 4, 7, 4, 2, 0, 4, 7, 4, 2, null],
         chimePattern: [7, null, 11, 12, null, 7, 8, null, 11, 14, 12, 11],
         harpPulse: getPattern(7, 12),
         drumPulse: getPattern(7, 12),

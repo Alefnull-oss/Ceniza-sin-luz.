@@ -45,8 +45,11 @@ export interface ControllerContext {
   towerBossDefeated: boolean;
   towerBossIntroSeen: boolean;
   domeNpcMet: boolean;
+  /** Persisted: the Act 1.5 gate intro cinematic has already played once */
+  towerGateIntroSeen: boolean;
   activeBossIntro: boolean;
   activeDomeScene: boolean;
+  activeGateIntro: boolean;
   bellStates: Record<string, BellRuntimeState>;
   endingReached: boolean;
   elapsedSeconds: number;
@@ -104,6 +107,8 @@ export interface ControllerContext {
   handlePlayerPostHit: () => void;
   triggerTowerBossIntro: () => void;
   finishTowerBossIntro: () => void;
+  triggerTowerGateIntro: () => void;
+  finishTowerGateIntro: () => void;
   openDomeScene: () => void;
   closeDomeScene: () => void;
   enterActTwo: () => void;

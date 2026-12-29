@@ -89,9 +89,11 @@ export class GameController implements ControllerContext {
   public bossDefeated = false;
   public towerBossDefeated = false;
   public towerBossIntroSeen = false;
+  public towerGateIntroSeen = false;
   public domeNpcMet = false;
   public activeBossIntro = false;
   public activeDomeScene = false;
+  public activeGateIntro = false;
   public bellStates: Record<string, BellRuntimeState> = {};
   public endingReached = false;
 
@@ -263,9 +265,11 @@ export class GameController implements ControllerContext {
     this.bossDefeated = false;
     this.towerBossDefeated = false;
     this.towerBossIntroSeen = false;
+    this.towerGateIntroSeen = false;
     this.domeNpcMet = false;
     this.activeBossIntro = false;
     this.activeDomeScene = false;
+    this.activeGateIntro = false;
     this.endingReached = false;
     this.elapsedSeconds = 0;
     this.relicsFound = 0;
@@ -354,9 +358,11 @@ export class GameController implements ControllerContext {
     this.bossDefeated = save.bossDefeated;
     this.towerBossDefeated = Boolean(save.towerBossDefeated);
     this.towerBossIntroSeen = Boolean(save.towerBossIntroSeen);
+    this.towerGateIntroSeen = Boolean(save.towerGateIntroSeen);
     this.domeNpcMet = Boolean(save.domeNpcMet);
     this.activeBossIntro = false;
     this.activeDomeScene = false;
+    this.activeGateIntro = false;
     this.endingReached = save.endingReached;
     this.elapsedSeconds = save.elapsedSeconds;
     this.relicsFound = save.relicsFound;
@@ -437,6 +443,7 @@ export class GameController implements ControllerContext {
     this.activeDiscovery = null;
     this.activeBossIntro = false;
     this.activeDomeScene = false;
+    this.activeGateIntro = false;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -668,7 +675,7 @@ export class GameController implements ControllerContext {
     const dt = Math.min(rawDt, 0.05);
     this.time += dt;
 
-    if (this.phase === 'intro' || this.activeBossIntro || this.activeDomeScene) {
+    if (this.phase === 'intro' || this.activeBossIntro || this.activeDomeScene || this.activeGateIntro) {
       this.rafId = requestAnimationFrame(this.loop);
       return;
     }
@@ -789,6 +796,14 @@ export class GameController implements ControllerContext {
           this.loadRoom(this.transition.targetRoom, this.transition.targetX, this.transition.targetY, true);
           this.persistSave();
           this.transition.stage = 'in';
+          // Act 1.5 — first footsteps inside La Atalaya get a proper 3D entrance, not a plain teleport
+          if (
+            this.transition.targetRoom === 'atalaya_portal' &&
+            !this.towerGateIntroSeen &&
+            this.phase === 'playing'
+          ) {
+            this.triggerTowerGateIntro();
+          }
         }
       } else {
         this.fadeAlpha -= dt * 3.8;
@@ -894,6 +909,36 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
+  /** Act 1.5 — plays the 3D "Ascent to La Atalaya" gate cinematic the first time the player arrives */
+  public triggerTowerGateIntro = (): void => {
+    if (this.activeGateIntro || this.towerGateIntroSeen || this.phase !== 'playing') return;
+    this.clearInputs();
+    this.activeGateIntro = true;
+    this.fadeAlpha = 1;
+    this.audio.setDialogueDuck(true);
+    this.emitHud();
+  };
+
+  public finishTowerGateIntro = (): void => {
+    if (!this.activeGateIntro) return;
+    this.activeGateIntro = false;
+    this.towerGateIntroSeen = true;
+    this.fadeAlpha = 1;
+    this.audio.setDialogueDuck(false);
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public skipTowerGateIntro = (): void => {
+    if (!this.activeGateIntro) return;
+    this.finishTowerGateIntro();
+  };
+
+  /**
+   * Act 1.5 — "Ascender a la Atalaya" no longer teleports into the vestibule:
+   * the player arrives at the Atrio de la Gran Puerta through a short 3D ascent cinematic
+   * and must ring the door bell to open the Seed-of-Life gate on foot.
+   */
   public enterActTwo = (): void => {
     this.audio.unlock();
     this.clearInputs();
@@ -904,15 +949,16 @@ export class GameController implements ControllerContext {
     this.player.hasDash = true;
     this.player.hasDoubleJump = true;
     this.player.hp = this.player.maxHp;
-    this.player.checkpointRoom = 'atalaya_vestibulo';
-    this.player.checkpointX = 390;
-    this.player.checkpointY = 640;
-    this.litBraziers.add('brazier_atalaya_atrio');
-    this.loadRoom('atalaya_vestibulo', 390, 640, true);
+    this.player.checkpointRoom = 'atalaya_portal';
+    this.player.checkpointX = 150;
+    this.player.checkpointY = 690;
+    this.litBraziers.add('brazier_portal');
+    this.loadRoom('atalaya_portal', 150, 690, true);
     this.phase = 'playing';
     this.syncBodyState();
     this.audio.setMood('tower');
     this.persistSave();
+    this.triggerTowerGateIntro();
     this.emitHud();
   };
 

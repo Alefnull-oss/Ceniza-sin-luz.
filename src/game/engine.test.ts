@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { updateProjectiles } from './controller/enemySystem';
+import type { ControllerContext } from './controller/types';
 import { WORLD_ROOMS, TOTAL_RELICS, TOTAL_TABLETS } from './world';
 import type { RoomId } from './types';
 import {
@@ -21,9 +23,9 @@ import {
   serializeSaveData,
 } from './physics';
 
-test('world graph has 13 interconnected rooms all reachable from aldea_ceniza', () => {
+test('world graph has 18 interconnected rooms all reachable from aldea_ceniza', () => {
   const roomIds = Object.keys(WORLD_ROOMS) as RoomId[];
-  assert.equal(roomIds.length, 13);
+  assert.equal(roomIds.length, 18);
 
   const visited = new Set<RoomId>(['aldea_ceniza']);
   const queue: RoomId[] = ['aldea_ceniza'];
@@ -439,3 +441,194 @@ test('spider companion initializes vitality, stamina, spring-jump fields, and po
 
 
 
+
+const ATALAYA_ROOMS: RoomId[] = [
+  'atalaya_portal',
+  'atalaya_vestibulo',
+  'atalaya_ascenso',
+  'atalaya_trono',
+  'atalaya_cupula',
+];
+
+test('La Atalaya (Acto 1.5) has its own floors, a real Seed Door entrance and lore in every room', () => {
+  for (const id of ATALAYA_ROOMS) {
+    const room = WORLD_ROOMS[id];
+    assert.equal(room.biome, 'tower', `${id} must be a tower room`);
+    for (const p of room.platforms) {
+      assert.ok(
+        p.kind === 'silverstone' || p.kind === 'silverledge',
+        `${id} must only use La Atalaya's own floor kinds, found '${p.kind}'`
+      );
+      if (p.kind === 'silverledge') assert.ok(p.oneWay, 'silverledge is always a one-way shelf');
+    }
+    assert.ok(room.loreTablets.length >= 1, `${id} needs at least one lore tablet`);
+  }
+
+  // Entrance: the Great Seed Door is a solid gate opened by its campanilla, not a teleport
+  const portal = WORLD_ROOMS.atalaya_portal;
+  assert.equal(portal.gates.length, 1);
+  assert.equal(portal.gates[0].variant, 'seedDoor');
+  assert.equal(portal.gates[0].id, 'gate_gran_puerta');
+  const doorExit = portal.exits.find((e) => e.id === 'exit_portal_to_vestibulo');
+  assert.ok(doorExit);
+  assert.equal(doorExit.gateId, 'gate_gran_puerta');
+  assert.equal(doorExit.targetRoom, 'atalaya_vestibulo');
+  // The physical route from the Bóveda de los Falsos Astros now lands in the Atrio
+  const climb = WORLD_ROOMS.nido_estelar.exits.find((e) => e.id === 'exit_nido_to_atalaya');
+  assert.ok(climb);
+  assert.equal(climb.targetRoom, 'atalaya_portal');
+  // The gate is solid until opened (so the player really has to ring the bell)
+  const door = portal.gates[0];
+  assert.ok(
+    Math.abs(door.x + door.w - doorExit.x) < 60 && door.h >= doorExit.h - 10,
+    'the seed door must block the vestibule exit'
+  );
+  // The vestibule's Great Door leads back to the Atrio
+  assert.ok(WORLD_ROOMS.atalaya_vestibulo.exits.some((e) => e.targetRoom === 'atalaya_portal'));
+  // A brazier checkpoint at the entrance and one before the boss
+  assert.ok(portal.braziers.some((b) => b.id === 'brazier_portal'));
+  assert.ok(WORLD_ROOMS.atalaya_ascenso.braziers.length >= 1);
+  // The apex holds El Vigía and his last brass log
+  assert.ok(WORLD_ROOMS.atalaya_cupula.npcs?.some((n) => n.id === 'npc_vigia_cupula' && n.opensDomeScene));
+  assert.ok(WORLD_ROOMS.atalaya_cupula.loreTablets.some((t) => t.kind === 'brassLog'));
+  // The Campanario arena keeps its tactical bells and the nail seal behind the boss
+  assert.equal(WORLD_ROOMS.atalaya_trono.bells?.length, 2);
+  assert.ok(WORLD_ROOMS.atalaya_trono.pickups.some((p) => p.id === 'pickup_nail_atalaya'));
+  // Every tower enemy is an infected acolyte or chimeWisp
+  for (const id of ATALAYA_ROOMS) {
+    for (const e of WORLD_ROOMS[id].enemies) {
+      assert.ok(e.kind === 'acolyte' || e.kind === 'chimeWisp');
+    }
+  }
+});
+
+test('the wall-jump well in the Nave del Carrillón is climbable with the Act 1.5 kit', () => {
+  const room = WORLD_ROOMS.atalaya_ascenso;
+  // Shaft walls: left inner face x=1920, right inner face x=2060 → 140px gap (wall-jump friendly)
+  const leftWall = room.platforms.find((p) => p.x === 1880 && p.y === 300);
+  const rightWallA = room.platforms.find((p) => p.x === 2060 && p.y === 300);
+  const rightWallB = room.platforms.find((p) => p.x === 2060 && p.y === 600);
+  assert.ok(leftWall && rightWallA && rightWallB);
+  assert.equal(rightWallA.x - (leftWall.x + leftWall.w), 140);
+  // Window out of the well is tall enough for the player (48px) to pass
+  assert.ok(rightWallB.y - (rightWallA.y + rightWallA.h) >= 120);
+  // The well floor is a safe pocket (no spikes inside it)
+  for (const sp of room.spikes) {
+    assert.equal(
+      rectsOverlap(sp, { x: 1880, y: 860, w: 220, h: 260 }),
+      false,
+      'never place spikes at the bottom of the well'
+    );
+  }
+  // The secret crown ledge sits above the well's walls and is one-way (drop back down)
+  const crown = room.platforms.find((p) => p.y === 280);
+  assert.ok(crown && crown.oneWay);
+  assert.ok(room.pickups.some((p) => p.id === 'pickup_mask_atalaya' && p.y < 280));
+});
+
+test('Campanario signature attacks: waves are tall, pillars and spores telegraph, wails home', () => {
+  const room = WORLD_ROOMS.atalaya_trono;
+  const baseCtx = {
+    room,
+    companion: null as unknown as ControllerContext['companion'],
+    damageTaken: 0,
+    shakeTrauma: 0,
+    hitstopTimer: 0,
+    handlePlayerPostHit: () => {},
+    burstParticles: () => {},
+    audio: {
+      playPlayerHurt: () => {},
+      playSporeBurst: () => {},
+    },
+  } as unknown as ControllerContext;
+
+  // A resonant floor wave hits a grounded player but passes under one standing on a ledge
+  {
+    const ctx = { ...baseCtx, player: createInitialPlayer(500, 692), projectiles: [] } as unknown as ControllerContext;
+    ctx.projectiles.push({
+      id: 'w', x: 500, y: 710, vx: 300, vy: 0, radius: 16, fromBoss: true, parryable: true,
+      life: 3, maxLife: 3, color: 'silver', style: 'wave', size: 1, floorY: 740,
+    });
+    updateProjectiles(ctx, 1 / 60);
+    assert.equal(ctx.damageTaken, 1, 'grounded player is struck by the wave');
+    const lifted = { ...baseCtx, player: createInitialPlayer(500, 560), projectiles: [] } as unknown as ControllerContext;
+    lifted.projectiles.push({
+      id: 'w2', x: 500, y: 710, vx: 300, vy: 0, radius: 16, fromBoss: true, parryable: true,
+      life: 3, maxLife: 3, color: 'silver', style: 'wave', size: 1, floorY: 740,
+    });
+    updateProjectiles(lifted, 1 / 60);
+    assert.equal(lifted.damageTaken, 0, 'a player above the wave is safe');
+  }
+
+  // A hymn pillar is harmless while telling, then erupts in place
+  {
+    const ctx = { ...baseCtx, player: createInitialPlayer(600, 692), projectiles: [] } as unknown as ControllerContext;
+    ctx.projectiles.push({
+      id: 'p', x: 600, y: 630, vx: 0, vy: 0, radius: 14, fromBoss: true, parryable: false,
+      life: 1.2, maxLife: 1.2, color: 'amber', style: 'pillar', tell: 0.5, size: 1, floorY: 740,
+    });
+    updateProjectiles(ctx, 1 / 60);
+    assert.equal(ctx.damageTaken, 0, 'pillar telegraph is harmless');
+    ctx.projectiles[0].tell = 0;
+    updateProjectiles(ctx, 1 / 60);
+    assert.equal(ctx.damageTaken, 1, 'erupted pillar strikes the player');
+  }
+
+  // A spore hangs as a cord while telling, then detaches and falls toward the player
+  {
+    const ctx = { ...baseCtx, player: createInitialPlayer(700, 692), projectiles: [] } as unknown as ControllerContext;
+    ctx.projectiles.push({
+      id: 's', x: 400, y: 70, vx: 0, vy: 0, radius: 11, fromBoss: true, parryable: true,
+      life: 2.6, maxLife: 2.6, color: 'pale', style: 'spore', tell: 0.5, size: 1, floorY: 740,
+    });
+    for (let i = 0; i < 10; i++) updateProjectiles(ctx, 1 / 60);
+    assert.equal(ctx.projectiles[0].vy, 0, 'still a cord');
+    for (let i = 0; i < 30; i++) updateProjectiles(ctx, 1 / 60);
+    assert.ok(ctx.projectiles[0].vy > 300, 'spore is falling');
+    assert.ok(ctx.projectiles[0].vx > 0, 'spore drifts toward the player');
+  }
+
+  // A wail steers toward the player
+  {
+    const ctx = { ...baseCtx, player: createInitialPlayer(1200, 692), projectiles: [] } as unknown as ControllerContext;
+    ctx.projectiles.push({
+      id: 'wl', x: 300, y: 600, vx: 0, vy: 0, radius: 11, fromBoss: true, parryable: true,
+      life: 2.7, maxLife: 2.7, color: 'pale', style: 'wail', size: 1, homing: 150,
+    });
+    for (let i = 0; i < 30; i++) updateProjectiles(ctx, 1 / 60);
+    assert.ok(ctx.projectiles[0].vx > 40, 'wail accelerates toward the player');
+  }
+});
+
+test('save data round-trips the Act 1.5 gate intro flag', () => {
+  const parsed = parseSaveData(
+    serializeSaveData({
+      version: 1,
+      roomId: 'atalaya_portal',
+      checkpointRoom: 'atalaya_portal',
+      checkpointX: 150,
+      checkpointY: 690,
+      maxHp: 6,
+      maxLucidez: 132,
+      nailDamage: 18,
+      hasDash: true,
+      hasDoubleJump: true,
+      visitedRooms: ['atalaya_portal'],
+      brokenWalls: [],
+      collectedPickups: [],
+      openedGates: ['gate_gran_puerta'],
+      readTablets: [],
+      litBraziers: ['brazier_portal'],
+      bossDefeated: true,
+      elapsedSeconds: 400,
+      relicsFound: 2,
+      damageTaken: 3,
+      endingReached: false,
+      towerGateIntroSeen: true,
+    })
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.towerGateIntroSeen, true);
+  assert.deepEqual(parsed.openedGates, ['gate_gran_puerta']);
+  assert.equal(parseSaveData(serializeSaveData({ ...(parsed as object), towerGateIntroSeen: undefined } as never))?.towerGateIntroSeen, false);
+});

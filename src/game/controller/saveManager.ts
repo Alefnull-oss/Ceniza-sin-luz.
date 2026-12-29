@@ -39,6 +39,7 @@ export function persistGameSave(ctx: ControllerContext): boolean {
       bossDefeated: ctx.bossDefeated,
       towerBossDefeated: ctx.towerBossDefeated,
       towerBossIntroSeen: ctx.towerBossIntroSeen,
+      towerGateIntroSeen: ctx.towerGateIntroSeen,
       domeNpcMet: ctx.domeNpcMet,
       elapsedSeconds: Math.round(ctx.elapsedSeconds),
       relicsFound: ctx.relicsFound,
@@ -96,6 +97,7 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     towerBossDefeated: ctx.towerBossDefeated,
     activeBossIntro: ctx.activeBossIntro,
     activeDomeScene: ctx.activeDomeScene,
+    activeGateIntro: ctx.activeGateIntro,
     bossHud: {
       visible: Boolean(ctx.boss && ctx.boss.active && !ctx.boss.defeated && ctx.room.isBossRoom),
       name: ctx.boss?.name ?? '',

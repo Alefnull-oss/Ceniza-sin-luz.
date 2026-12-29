@@ -293,6 +293,7 @@ export function tickAtmosphericMusic(
     }
   } else if (mood === 'tower' || mood === 'towerBoss') {
     const isFight = mood === 'towerBoss';
+    // Act 1.5: the hymn's own figures…
     const motif = isFight
       ? [72, 75, 79, 78, 79, 75, 74, 72, 75, 79, 78, 75]
       : [64, null, 71, 76, null, 75, 71, null, 65, 67, 71, null];
@@ -302,8 +303,25 @@ export function tickAtmosphericMusic(
     const b = bass[idx];
     if (n !== null) playMusicBoxNote(ctx, musicGain, n, isFight ? (bossPhase === 2 ? 0.16 : 0.13) : 0.11, isFight ? 1.5 : 3.2);
     if (b !== null) playCelloPulse(ctx, musicGain, b, isFight ? 0.18 : 0.12, isFight ? 0.38 : 1.1);
+    // …and beneath them, the fungal zones' ascending ritual figure transposed into
+    // the spire's mode — the white bloom's melody has entered La Atalaya.
+    const quote = FUNGAL_QUOTE[mood];
+    const q = quote[step % quote.length];
+    if (step % 2 === 1 || (isFight && bossPhase === 2)) {
+      playCelloPulse(ctx, musicGain, q, 0.09, 0.5);
+    }
   }
 }
+
+/**
+ * The fungal zones' ascending ostinato (C#–E–G#–C# with its mode-mixture third),
+ * transposed into La Atalaya's modes: E phrygian for the hymn, C harmonic minor for the boss.
+ * Offsets from the root: 0, 3, 7, 12, 7, 4, 0, 7, 0, 4, 7, 12, 15, 12, 7, 4.
+ */
+export const FUNGAL_QUOTE: Record<'tower' | 'towerBoss', number[]> = {
+  tower: [52, 55, 59, 64, 59, 56, 52, 59, 52, 56, 59, 64, 67, 64, 59, 56],
+  towerBoss: [48, 51, 55, 60, 55, 52, 48, 55, 48, 52, 55, 60, 63, 60, 55, 52],
+};
 
 function pickScaleNote(scalePool: string[], degree: number): string {
   const octLen = Math.max(1, Math.floor(scalePool.length / 2));
@@ -627,6 +645,30 @@ export class AtmosphericMusicDirector {
           humanizeVelocity(sectionB ? 0.86 : 0.65, step, bar, 0.06)
         );
       }
+    } else if (this.mood === 'tower' || this.mood === 'towerBoss') {
+      // Act 1.5: the fungal zones' ascending ritual figure, transposed into the spire's
+      // mode, pulses beneath the hymn — the Distant Star's melody has entered the tower.
+      const isFight = this.mood === 'towerBoss';
+      const quote = FUNGAL_QUOTE[this.mood];
+      const globalStep = bar * profile.stepsPerBar + step;
+      const q = quote[globalStep % quote.length];
+      if (q !== undefined && Note.fromMidi(q)) {
+        const quoteActive = isFight ? sectionB || isPhase2 : sectionB || bar % 8 >= 4;
+        // Even steps belong to the cello in the fight; the reed answers on odd steps
+        const playQuote = quoteActive && (isFight ? step % 2 === 1 : true);
+        if (playQuote) {
+          this.rack.playReedPulse(
+            Note.fromMidi(q) ?? 'E3',
+            stepSec * 1.35,
+            time,
+            humanizeVelocity(isPhase2 ? 0.6 : isFight ? 0.42 : 0.5, step, bar, 0.07)
+          );
+        }
+        // The fungal chime (a lone high bell every 8 notes) is quoted too
+        if (quoteActive && globalStep % 16 === 0) {
+          this.rack.playMusicBox(Note.fromMidi(q + 24) ?? 'E5', stepSec * 2.6, time + 0.01, 0.42);
+        }
+      }
     }
 
     // 3. Felt Piano Lead Theme (alternating Phrase A and Phrase B every 4 bars)
@@ -711,6 +753,12 @@ export class AtmosphericMusicDirector {
             time,
             humanizeVelocity(this.mood === 'towerBoss' ? 0.62 : 0.52, step, bar, 0.06)
           );
+        }
+        // Phase 2: the fungal zone's own valve-click and its C# bell ring inside the carillon —
+        // the white bloom is out of the armour and its key is in the room.
+        if (this.mood === 'towerBoss' && isPhase2 && step % 4 === 2) {
+          this.rack.playSandBrush(0.055, time, humanizeVelocity(0.32, step, bar, 0.05));
+          this.rack.playShimmerBell('C#5', stepSec * 0.85, time, humanizeVelocity(0.36, step, bar, 0.05));
         }
       } else if (bar % 2 === 1) {
         this.rack.playShimmerBell(

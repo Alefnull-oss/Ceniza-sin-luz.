@@ -28,6 +28,7 @@ export interface SaveData {
   relicsSpent?: number;
   towerBossDefeated?: boolean;
   towerBossIntroSeen?: boolean;
+  towerGateIntroSeen?: boolean;
   domeNpcMet?: boolean;
 }
 
@@ -96,4 +97,6 @@ export interface HudSnapshot {
   towerBossDefeated: boolean;
   activeBossIntro: boolean;
   activeDomeScene: boolean;
+  /** True while the Act 1.5 "Ascent to La Atalaya" 3D gate intro is playing */
+  activeGateIntro: boolean;
 }
