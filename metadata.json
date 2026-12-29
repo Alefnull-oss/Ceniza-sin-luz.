@@ -1,0 +1,6 @@
+{
+  "name": "Ceniza Sin Cielo",
+  "description": "Metroidvania 2D atmosférico en un desierto negro bajo falsas estrellas. Combate fluido, secretos ocultos, historia melancólica y la araña cara de niño.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

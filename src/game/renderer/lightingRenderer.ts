@@ -1,0 +1,141 @@
+import type { RenderState } from './types';
+
+export class DynamicLightingPass {
+  private cachedVignette: { w: number; h: number; lowHp: boolean; grad: CanvasGradient } | null = null;
+  private lightCanvas: HTMLCanvasElement | null = null;
+  private lightCtx: CanvasRenderingContext2D | null = null;
+
+  public drawDynamicLighting(ctx: CanvasRenderingContext2D, w: number, h: number, state: RenderState): void {
+    const lw = Math.max(160, Math.round(w * 0.25));
+    const lh = Math.max(90, Math.round(h * 0.25));
+    if (!this.lightCanvas || this.lightCanvas.width !== lw || this.lightCanvas.height !== lh) {
+      this.lightCanvas = document.createElement('canvas');
+      this.lightCanvas.width = lw;
+      this.lightCanvas.height = lh;
+      this.lightCtx = this.lightCanvas.getContext('2d');
+    }
+    const lctx = this.lightCtx;
+    if (!lctx || !this.lightCanvas) return;
+
+    const sx = lw / w;
+    const sy = lh / h;
+
+    const gloom =
+      state.room.biome === 'depths'
+        ? 0.34
+        : state.room.biome === 'nest'
+          ? 0.28
+          : state.room.biome === 'tower'
+            ? 0.22
+            : 0.16;
+    lctx.globalCompositeOperation = 'source-over';
+    lctx.fillStyle = `rgb(${Math.round(255 - gloom * 160)},${Math.round(255 - gloom * 165)},${Math.round(255 - gloom * 135)})`;
+    lctx.fillRect(0, 0, lw, lh);
+
+    lctx.globalCompositeOperation = 'lighter';
+    const addLight = (wx: number, wy: number, radius: number, color: string) => {
+      const px = (wx - state.cameraX) * sx;
+      const py = (wy - state.cameraY) * sy;
+      const r = radius * sx;
+      const g = lctx.createRadialGradient(px, py, 1, px, py, r);
+      g.addColorStop(0, color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      lctx.fillStyle = g;
+      lctx.fillRect(px - r, py - r, r * 2, r * 2);
+    };
+
+    addLight(state.player.x + state.player.w / 2, state.player.y + 20, 260, 'rgba(255,212,200,0.48)');
+    for (const b of state.room.braziers) {
+      if (state.litBraziers.has(b.id)) {
+        const flick = 1 + Math.sin(state.time * 8 + b.x) * 0.08;
+        addLight(b.x, b.y - 46, 360 * flick, 'rgba(255,198,132,0.85)');
+      }
+    }
+    for (const p of state.room.pickups) {
+      if (!state.collectedPickups.has(p.id)) {
+        addLight(p.x, p.y, 190, 'rgba(210,224,255,0.52)');
+      }
+    }
+    for (const h of state.room.houses ?? []) {
+      if (h.variant === 'cathedral') {
+        const pulse = 1 + Math.sin(state.time * 1.45) * 0.06;
+        addLight(h.x + h.w * 0.5, h.y - h.h * 0.62, 540 * pulse, 'rgba(255,204,126,0.72)');
+      } else if (h.hasWarmLight) {
+        const flick = 1 + Math.sin(state.time * 5 + h.x) * 0.06;
+        addLight(h.x + h.w * 0.5, h.y - h.h * 0.4, 290 * flick, 'rgba(255,186,112,0.52)');
+      }
+    }
+    for (const n of state.room.npcs ?? []) {
+      if (n.special) {
+        addLight(n.x, n.y - 62, 230, state.starmakerChoice === 'yes' ? 'rgba(180,76,82,0.28)' : 'rgba(210,224,250,0.52)');
+      } else if (n.visual === 'firstPilgrim') {
+        addLight(n.x, n.y - 62, 210, 'rgba(255,196,120,0.46)');
+      }
+    }
+    if (state.room.biome === 'fungal') {
+      for (const prop of state.room.props) {
+        if (prop.kind === 'cordycepsHusk' || prop.kind === 'brokenIncubator') {
+          const pulse = 0.92 + Math.sin(state.time * 1.8 + prop.x * 0.02) * 0.08;
+          addLight(prop.x, prop.y - 68, 230 * pulse, 'rgba(232,236,246,0.44)');
+        } else if (prop.kind === 'hangingCordyceps') {
+          const pulse = 0.9 + Math.sin(state.time * 1.5 + prop.x * 0.03) * 0.1;
+          addLight(prop.x, prop.y + 38, 210 * pulse, 'rgba(236,240,248,0.42)');
+        }
+      }
+    }
+    if (state.room.biome === 'tower') {
+      for (const bell of state.room.bells ?? []) {
+        const rt = state.bellStates?.[bell.id];
+        const ringBoost = rt && rt.ringTimer > 0 ? 1.55 : 1.0;
+        addLight(bell.x, bell.y, 240 * ringBoost, 'rgba(208,226,255,0.62)');
+      }
+      for (const prop of state.room.props) {
+        if (prop.kind === 'seedRoseWindow') {
+          addLight(prop.x, prop.y, 440, 'rgba(202,220,250,0.52)');
+        }
+      }
+    }
+    if (state.boss && !state.boss.defeated) {
+      if (state.boss.kind === 'bellKnight') {
+        const isP2 = state.boss.phase === 2;
+        addLight(
+          state.boss.x + state.boss.w / 2,
+          state.boss.y + 58,
+          isP2 ? 380 : 320,
+          isP2 ? 'rgba(255,222,164,0.62)' : 'rgba(210,228,255,0.56)'
+        );
+      } else {
+        addLight(state.boss.x + state.boss.w / 2, state.boss.y + 44, 300, 'rgba(255,232,208,0.48)');
+      }
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(this.lightCanvas, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  public drawVignette(ctx: CanvasRenderingContext2D, width: number, height: number, lowHp: boolean): void {
+    if (
+      !this.cachedVignette ||
+      this.cachedVignette.w !== width ||
+      this.cachedVignette.h !== height ||
+      this.cachedVignette.lowHp !== lowHp
+    ) {
+      const vig = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.5,
+        Math.min(width, height) * 0.34,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.78
+      );
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(0.75, lowHp ? 'rgba(65,12,18,0.28)' : 'rgba(5,4,9,0.26)');
+      vig.addColorStop(1, lowHp ? 'rgba(92,14,20,0.68)' : 'rgba(3,3,6,0.7)');
+      this.cachedVignette = { w: width, h: height, lowHp, grad: vig };
+    }
+    ctx.fillStyle = this.cachedVignette.grad;
+    ctx.fillRect(0, 0, width, height);
+  }
+}

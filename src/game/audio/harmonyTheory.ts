@@ -1,0 +1,413 @@
+import { getPattern } from 'euclidean-rhythms';
+import { createNoise2D } from 'simplex-noise';
+import { Chord, Note, Scale } from 'tonal';
+import type { MusicMood } from '../types';
+
+export interface BarHarmony {
+  chordSymbol: string;
+  bassNote: string;
+  padVoicing: string[];
+  arpNotes: string[];
+  scaleNotes: string[];
+}
+
+export interface MoodScoreProfile {
+  bpm: number;
+  bpmPhase2?: number;
+  stepsPerBar: number;
+  subdivision: '8n' | '8t' | '16n';
+  scaleName: string;
+  droneMidis: number[];
+  windLevel: number;
+  droneLevel: number;
+  reverbWet: number;
+  delayWet: number;
+  progressionA: string[];
+  progressionB: string[];
+  /** Melodic contour degrees (0-indexed into scale, null = rest) */
+  melodyA: (number | null)[];
+  melodyB: (number | null)[];
+  /** Eerie music-box / celesta counter-melody degrees */
+  chimePattern: (number | null)[];
+  /** Euclidean pulse masks for harp, tomb drum, brushed metal, and sand */
+  harpPulse: number[];
+  drumPulse: number[];
+  drumPulsePhase2?: number[];
+  metalPulse: number[];
+}
+
+const noise2D = createNoise2D();
+
+/**
+ * Smoothly voice-leads a chord symbol around a target MIDI center using Tonal's chord theory.
+ */
+export function buildVoicedChord(
+  chordSymbol: string,
+  centerMidi = 60,
+  prevVoicing?: string[]
+): string[] {
+  const chord = Chord.get(chordSymbol);
+  const pitchClasses = chord.notes.length > 0 ? chord.notes : ['D', 'F', 'A'];
+  const prevMidis = (prevVoicing ?? [])
+    .map((n) => Note.midi(n))
+    .filter((m): m is number => m !== null);
+
+  const voicedMidis: number[] = [];
+  for (let i = 0; i < pitchClasses.length; i++) {
+    const pc = pitchClasses[i];
+    const baseMidi = Note.midi(`${pc}4`) ?? centerMidi;
+    const anchor = prevMidis[i] ?? centerMidi + (i - 1) * 4;
+
+    let bestMidi = baseMidi;
+    let bestDist = Infinity;
+    for (let oct = 2; oct <= 6; oct++) {
+      const candidate = Note.midi(`${pc}${oct}`);
+      if (candidate === null) continue;
+      if (candidate < centerMidi - 14 || candidate > centerMidi + 14) continue;
+      const dist = Math.abs(candidate - anchor);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestMidi = candidate;
+      }
+    }
+    voicedMidis.push(bestMidi);
+  }
+
+  // Sort low-to-high and prevent unison collisions
+  voicedMidis.sort((a, b) => a - b);
+  for (let i = 1; i < voicedMidis.length; i++) {
+    if (voicedMidis[i] - voicedMidis[i - 1] < 2) {
+      voicedMidis[i] += 12;
+    }
+  }
+  voicedMidis.sort((a, b) => a - b);
+
+  return voicedMidis.map((m) => Note.fromMidi(m)).filter(Boolean);
+}
+
+/**
+ * Resolves the root bass note for a chord symbol (handles slash chords like Gm/D or A7/C#).
+ */
+export function resolveBassNote(chordSymbol: string, octave = 2): string {
+  const chord = Chord.get(chordSymbol);
+  const bassPc = chord.bass || chord.tonic || 'D';
+  const candidate = `${bassPc}${octave}`;
+  const midi = Note.midi(candidate);
+  if (midi !== null && midi < 36) {
+    return `${bassPc}${octave + 1}`;
+  }
+  if (midi !== null && midi > 52) {
+    return `${bassPc}${octave - 1}`;
+  }
+  return candidate;
+}
+
+/**
+ * Computes a two-octave scale note pool using Tonal's modal system.
+ */
+export function buildScalePool(scaleName: string, lowOctave = 4, octaves = 2): string[] {
+  const scale = Scale.get(scaleName);
+  const pcs = scale.notes.length > 0 ? scale.notes : ['D', 'E', 'F', 'G', 'A', 'B', 'C'];
+  const pool: string[] = [];
+  for (let o = 0; o < octaves; o++) {
+    for (const pc of pcs) {
+      pool.push(`${pc}${lowOctave + o}`);
+    }
+  }
+  return pool;
+}
+
+/**
+ * Builds rich harmonic context for a given bar inside a mood's A/B phrase cycle.
+ */
+export function buildBarHarmony(
+  profile: MoodScoreProfile,
+  barIndex: number,
+  prevVoicing?: string[]
+): BarHarmony {
+  const totalCycle = profile.progressionA.length + profile.progressionB.length;
+  const cyclePos = barIndex % totalCycle;
+  const chordSymbol =
+    cyclePos < profile.progressionA.length
+      ? profile.progressionA[cyclePos]
+      : profile.progressionB[cyclePos - profile.progressionA.length];
+
+  const padVoicing = buildVoicedChord(chordSymbol, 60, prevVoicing);
+  const bassNote = resolveBassNote(chordSymbol, 2);
+  const scaleNotes = buildScalePool(profile.scaleName, 4, 2);
+
+  // Build expressive arpeggio notes from chord tones + upper color extensions
+  const chordTones = Chord.get(chordSymbol).notes;
+  const arpBase = chordTones.length > 0 ? chordTones : ['D', 'F', 'A'];
+  const arpNotes = [
+    `${arpBase[0]}4`,
+    `${arpBase[1 % arpBase.length]}4`,
+    `${arpBase[2 % arpBase.length]}4`,
+    `${arpBase[0]}5`,
+    `${arpBase[3 % arpBase.length]}5`,
+    `${arpBase[2 % arpBase.length]}5`,
+  ];
+
+  return {
+    chordSymbol,
+    bassNote,
+    padVoicing,
+    arpNotes,
+    scaleNotes,
+  };
+}
+
+/**
+ * Smooth organic velocity humanization using 2D simplex noise so phrases breathe naturally.
+ */
+export function humanizeVelocity(base: number, step: number, bar: number, spread = 0.14): number {
+  const n = noise2D(step * 0.23, bar * 0.41);
+  const val = base + n * spread;
+  return Math.max(0.08, Math.min(0.98, val));
+}
+
+export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
+  switch (mood) {
+    case 'title':
+      return {
+        bpm: 64,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D dorian',
+        droneMidis: [38, 38, 45],
+        windLevel: 0.085,
+        droneLevel: 0.075,
+        reverbWet: 0.56,
+        delayWet: 0.26,
+        progressionA: ['Dm9', 'Bbmaj7', 'Gm11', 'A7sus4'],
+        progressionB: ['Dm9', 'Fmaj7', 'Em7b5', 'A7'],
+        melodyA: [0, null, 4, null, 2, null, 3, 2, 0, null, null, 5, 4, null, 2, null],
+        melodyB: [4, null, 6, 5, 4, null, 2, null, 3, null, 2, 1, 0, null, null, null],
+        chimePattern: [null, null, null, 7, null, null, 9, null, null, null, 11, null, null, 9, null, null],
+        harpPulse: getPattern(5, 16),
+        drumPulse: getPattern(2, 16),
+        metalPulse: getPattern(3, 16),
+      };
+
+    case 'town':
+      return {
+        bpm: 60,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'G dorian',
+        droneMidis: [43, 43, 50],
+        windLevel: 0.032,
+        droneLevel: 0.042,
+        reverbWet: 0.58,
+        delayWet: 0.22,
+        progressionA: ['Gm9', 'Cmaj7', 'Ebmaj7', 'Dsus4'],
+        progressionB: ['Gm9', 'F6', 'Dm7', 'Cm9'],
+        // Quiet fragile village lullaby with warm harp arpeggios and sparse pulse
+        melodyA: [4, null, 2, 3, null, 4, 6, null, 5, null, 4, 2, 0, null, null, null],
+        melodyB: [2, null, 4, null, 5, 4, 2, null, 3, null, 2, 1, 0, null, 2, null],
+        chimePattern: [null, null, null, null, 7, null, null, null, null, 9, null, null, 11, null, null, null],
+        harpPulse: getPattern(7, 16),
+        drumPulse: getPattern(1, 16),
+        metalPulse: getPattern(2, 16),
+      };
+
+    case 'desert':
+      return {
+        bpm: 68,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D aeolian',
+        droneMidis: [38, 38, 45],
+        windLevel: 0.11,
+        droneLevel: 0.065,
+        reverbWet: 0.52,
+        delayWet: 0.30,
+        progressionA: ['Dm9', 'C6', 'Bbmaj7', 'Asus4'],
+        progressionB: ['Gm9', 'Fmaj7', 'Em7b5', 'A7sus4'],
+        melodyA: [0, null, 4, 3, null, 2, null, 0, -1, null, 4, null, 3, null, 2, null],
+        melodyB: [5, null, 4, null, 2, 3, 4, null, 1, null, 2, null, 0, null, null, null],
+        chimePattern: [null, null, 9, null, null, null, null, 7, null, null, 11, null, null, 10, null, null],
+        harpPulse: getPattern(5, 16),
+        drumPulse: getPattern(3, 16),
+        metalPulse: getPattern(2, 16),
+      };
+
+    case 'depths':
+      return {
+        bpm: 58,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'A phrygian',
+        droneMidis: [33, 33, 40],
+        windLevel: 0.045,
+        droneLevel: 0.105,
+        reverbWet: 0.68,
+        delayWet: 0.34,
+        progressionA: ['Am7', 'Bbmaj7', 'Gm6', 'E7sus4'],
+        progressionB: ['Am7', 'Fmaj7', 'Dm9', 'E7b9'],
+        melodyA: [0, null, null, 1, null, null, 4, null, 3, null, null, 1, null, 0, null, null],
+        melodyB: [4, null, null, 5, null, 3, null, 1, 2, null, null, 1, 0, null, null, null],
+        chimePattern: [null, 8, null, null, null, 10, null, null, null, null, 7, null, null, 11, null, null],
+        harpPulse: getPattern(3, 16),
+        drumPulse: getPattern(3, 16),
+        metalPulse: getPattern(2, 16),
+      };
+
+    case 'sanctuary':
+      return {
+        bpm: 72,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D lydian',
+        droneMidis: [38, 38, 50],
+        windLevel: 0.055,
+        droneLevel: 0.07,
+        reverbWet: 0.62,
+        delayWet: 0.28,
+        progressionA: ['Dmaj9', 'E6', 'C#m7', 'F#m9'],
+        progressionB: ['Bm11', 'Gmaj7#11', 'Em9', 'A13sus4'],
+        melodyA: [0, 4, 6, null, 5, 4, 3, null, 2, 4, 6, null, 7, null, 6, null],
+        melodyB: [7, null, 6, 4, 3, null, 4, 5, 6, null, 4, 2, 4, null, null, null],
+        chimePattern: [7, null, null, null, 9, null, null, null, 11, null, null, null, 9, null, 10, null],
+        harpPulse: getPattern(6, 16),
+        drumPulse: getPattern(2, 16),
+        metalPulse: getPattern(4, 16),
+      };
+
+    case 'observatory':
+      return {
+        bpm: 68,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'F# lydian',
+        droneMidis: [42, 42, 49],
+        windLevel: 0.042,
+        droneLevel: 0.068,
+        reverbWet: 0.68,
+        delayWet: 0.34,
+        // Celestial brass-and-glass harmonic progression
+        progressionA: ['F#maj9', 'G#6/F#', 'D#m9', 'C#maj7'],
+        progressionB: ['Bmaj7#11', 'A#m7', 'G#m9', 'C#13sus4'],
+        melodyA: [0, null, 4, 6, null, 7, 6, null, 4, 3, 2, null, 4, null, 6, null],
+        melodyB: [7, 6, null, 4, 5, 6, 7, null, 8, null, 6, 4, 3, null, 2, null],
+        chimePattern: [null, 9, null, null, 11, null, null, 10, null, 12, null, null, 11, null, 9, null],
+        harpPulse: getPattern(7, 16),
+        drumPulse: getPattern(2, 16),
+        metalPulse: getPattern(5, 16),
+      };
+
+    case 'fungal':
+      return {
+        bpm: 104,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C# mixolydian',
+        droneMidis: [37, 37, 44],
+        windLevel: 0.025,
+        droneLevel: 0.11,
+        reverbWet: 0.64,
+        delayWet: 0.28,
+        // Inspired by Colin Stetson's "Reborn" (Hereditary): C# center shifting from brooding
+        // stasis into an unsettlingly majestic, triumphant, ascending coronation
+        progressionA: ['C#m9', 'Amaj7/C#', 'F#m9', 'C#'],
+        progressionB: ['C#', 'F#maj7/C#', 'Amaj7', 'G#sus4'],
+        melodyA: [0, null, 2, 4, 7, null, 4, 2, 0, null, 4, 5, 7, null, 8, null],
+        melodyB: [4, 5, 7, 8, 7, 5, 4, 2, 0, 2, 4, 7, 9, 8, 7, 4],
+        chimePattern: [7, null, null, null, null, null, null, null, 11, null, null, null, 14, null, null, null],
+        harpPulse: getPattern(8, 16),
+        drumPulse: getPattern(5, 16),
+        metalPulse: getPattern(7, 16),
+      };
+
+    case 'boss':
+      return {
+        bpm: 116,
+        bpmPhase2: 136,
+        stepsPerBar: 12,
+        subdivision: '8n',
+        scaleName: 'D harmonic minor',
+        droneMidis: [38, 38, 46],
+        windLevel: 0.03,
+        droneLevel: 0.115,
+        reverbWet: 0.42,
+        delayWet: 0.22,
+        progressionA: ['Dm', 'Gm/D', 'A7/C#', 'Dm'],
+        progressionB: ['Bbmaj7', 'Edim7', 'A7b9', 'Dm'],
+        // Macabre 6/8 & 3/4 waltz of La Araña Cara de Niño
+        melodyA: [4, 5, 4, 3, 4, 0, 1, 4, 2, 0, -1, 0],
+        melodyB: [7, 6, 5, 4, 5, 6, 4, 3, 2, 1, 0, 4],
+        chimePattern: [7, 8, 7, 6, 7, 4, 5, 7, 6, 4, 3, 4],
+        harpPulse: getPattern(5, 12),
+        drumPulse: getPattern(5, 12),
+        drumPulsePhase2: getPattern(7, 12),
+        metalPulse: getPattern(4, 12),
+      };
+
+    case 'tower':
+      return {
+        bpm: 78,
+        stepsPerBar: 12,
+        subdivision: '8n',
+        scaleName: 'E phrygian',
+        droneMidis: [40, 40, 47],
+        windLevel: 0.068,
+        droneLevel: 0.092,
+        reverbWet: 0.72,
+        delayWet: 0.36,
+        // Sacred silver-bell cathedral hymn in 6/8 ascending toward the Distant Star
+        progressionA: ['Em9', 'Fmaj7#11', 'Dm9/E', 'E7sus4'],
+        progressionB: ['Cmaj7#11', 'Fmaj9', 'Bm7b5', 'E7b9'],
+        melodyA: [0, null, 4, 7, null, 6, 4, null, 1, 2, 4, null],
+        melodyB: [7, 8, 7, 4, null, 5, 4, 2, 1, null, 0, null],
+        chimePattern: [7, null, null, 11, null, null, 8, null, null, 12, null, null],
+        harpPulse: getPattern(5, 12),
+        drumPulse: getPattern(2, 12),
+        metalPulse: getPattern(6, 12),
+      };
+
+    case 'towerBoss':
+      return {
+        bpm: 132,
+        bpmPhase2: 148,
+        stepsPerBar: 12,
+        subdivision: '8n',
+        scaleName: 'C harmonic minor',
+        droneMidis: [36, 36, 43],
+        windLevel: 0.045,
+        droneLevel: 0.135,
+        reverbWet: 0.56,
+        delayWet: 0.28,
+        // Relentless bell-hammer battle carillon — Act II's first demanding boss theme
+        progressionA: ['Cm', 'Abmaj7/C', 'G7/B', 'Cm'],
+        progressionB: ['Fm9', 'Ddim7', 'G7b9', 'Cm'],
+        melodyA: [0, 4, 7, 6, 7, 4, 3, 2, 4, 7, 6, 4],
+        melodyB: [7, 8, 7, 5, 4, 6, 7, 9, 8, 7, 6, 4],
+        chimePattern: [7, null, 11, 12, null, 7, 8, null, 11, 14, 12, 11],
+        harpPulse: getPattern(7, 12),
+        drumPulse: getPattern(7, 12),
+        drumPulsePhase2: getPattern(9, 12),
+        metalPulse: getPattern(6, 12),
+      };
+
+    case 'victory':
+      return {
+        bpm: 76,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D major',
+        droneMidis: [38, 38, 50],
+        windLevel: 0.05,
+        droneLevel: 0.06,
+        reverbWet: 0.64,
+        delayWet: 0.25,
+        progressionA: ['Dmaj9', 'A/C#', 'Bm9', 'Gmaj9'],
+        progressionB: ['Em9', 'A13sus4', 'Dmaj9', 'Gmaj9'],
+        melodyA: [0, 4, 7, null, 6, 4, 2, null, 0, 3, 7, null, 5, 4, 2, null],
+        melodyB: [4, 5, 6, null, 7, null, 6, 4, 2, 4, 5, null, 7, null, null, null],
+        chimePattern: [7, null, 9, null, 11, null, 9, null, 7, null, 11, null, 14, null, null, null],
+        harpPulse: getPattern(6, 16),
+        drumPulse: getPattern(2, 16),
+        metalPulse: getPattern(4, 16),
+      };
+  }
+}

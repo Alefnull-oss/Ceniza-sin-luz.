@@ -1,0 +1,225 @@
+import type { Direction, EnemyKind, RoomId } from './world';
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  grounded: boolean;
+  onWall: -1 | 0 | 1;
+  coyoteTimer: number;
+  wallCoyoteTimer: number;
+  lastWallDir: -1 | 0 | 1;
+  wallSlide: boolean;
+  wallJumpLockTimer: number;
+  jumpBufferTimer: number;
+  dashBufferTimer: number;
+  slashBufferTimer: number;
+  diveBufferTimer: number;
+  dashTimer: number;
+  dashCooldown: number;
+  dashDir: 1 | -1;
+  rollTimer: number;
+  rollCooldown: number;
+  rollDir: 1 | -1;
+  diveActive: boolean;
+  diveCooldown: number;
+  moveInputX: number;
+  airDashesUsed: number;
+  doubleJumpUsed: boolean;
+  invulnTimer: number;
+  hitFlashTimer: number;
+  slashTimer: number;
+  slashCooldown: number;
+  slashDir: Direction;
+  slashHitIds: Set<string>;
+  healTimer: number;
+  healing: boolean;
+  hp: number;
+  maxHp: number;
+  lucidez: number;
+  maxLucidez: number;
+  nailDamage: number;
+  hasDash: boolean;
+  hasDoubleJump: boolean;
+  squashX: number;
+  squashY: number;
+  walkDistance: number;
+  stepTimer: number;
+  cloakPhase: number;
+  cloakPoints: { x: number; y: number }[];
+  checkpointRoom: RoomId;
+  checkpointX: number;
+  checkpointY: number;
+  pogoBounceCount: number;
+  // Enhanced expressive animation fields
+  landRollTimer: number;
+  landRollDir: 1 | -1;
+  doubleJumpSpinTimer: number;
+  skidTimer: number;
+  attackCombo: 0 | 1;
+  idleTime: number;
+  idleLookDir: -1 | 0 | 1;
+  crouching: boolean;
+  maxAirFallSpeed: number;
+  airPeakY: number;
+  lastFacing: 1 | -1;
+}
+
+export interface EnemyState {
+  id: string;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  originX: number;
+  originY: number;
+  patrolMinX: number;
+  patrolMaxX: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  state: 'idle' | 'patrol' | 'telegraph' | 'attack' | 'recover' | 'ko';
+  stateTimer: number;
+  hitFlashTimer: number;
+  animTime: number;
+  knockVx: number;
+  knockVy: number;
+  koTimer: number;
+  burnTimer: number;
+  burnTickTimer: number;
+  stunTimer?: number;
+}
+
+export type BossMove =
+  | 'idle'
+  | 'stalk'
+  | 'lunge'
+  | 'vaultSlam'
+  | 'silkBarrage'
+  | 'ceilingDrop'
+  | 'phaseShift'
+  | 'bellCleave'
+  | 'leapToll'
+  | 'resonantRing'
+  | 'chainCombo'
+  | 'doubleToll'
+  | 'bellquake'
+  | 'ko';
+
+export interface BossState {
+  active: boolean;
+  defeated: boolean;
+  kind?: 'spider' | 'bellKnight';
+  name: string;
+  title: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  h: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  displayHp: number; // Trailing ghost bar
+  phase: 1 | 2;
+  move: BossMove;
+  moveStage: 'windup' | 'active' | 'recover';
+  moveTimer: number;
+  moveTargetX: number;
+  arenaMinX: number;
+  arenaMaxX: number;
+  floorY: number;
+  hitFlashTimer: number;
+  animTime: number;
+  legPhase: number;
+  eyeGlow: number;
+  mouthOpen: number;
+  crackLevel: 0 | 1 | 2;
+  lastMove: BossMove;
+  koTimer: number;
+  burnTimer: number;
+  burnTickTimer: number;
+  stunTimer?: number;
+  comboStep?: number;
+  bellRingCooldown?: number;
+  hammerAngle?: number;
+}
+
+export type CompanionAction =
+  | 'idle'
+  | 'walk'
+  | 'coil'
+  | 'springJump'
+  | 'land'
+  | 'attack'
+  | 'hurt'
+  | 'tired'
+  | 'ko'
+  | 'talk';
+
+export interface CompanionState {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  legPhase: number;
+  attackTimer: number;
+  attackDuration: number;
+  attackCooldown: number;
+  attackHitIds: Set<string>;
+  animTime: number;
+  grounded: boolean;
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  maxStamina: number;
+  action: CompanionAction;
+  actionTimer: number;
+  invulnTimer: number;
+  hitFlashTimer: number;
+  springStretch: number;
+  jumpTargetX: number;
+  jumpTargetY: number;
+  squashX: number;
+  squashY: number;
+  idleFidgetTimer: number;
+  breathPuffTimer: number;
+}
+
+export interface ProjectileState {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  fromBoss: boolean;
+  parryable: boolean;
+  life: number;
+  maxLife: number;
+  color: 'ivory' | 'amber' | 'silver' | 'scarlet';
+}
+
+export interface Particle {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  gravity: number;
+  kind: 'dust' | 'spark' | 'ash' | 'silk' | 'soul' | 'crack' | 'ring' | 'flame' | 'seed';
+}

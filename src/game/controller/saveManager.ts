@@ -1,0 +1,124 @@
+import {
+  PHYSICS,
+  SAVE_STORAGE_KEY,
+  computeStarTruthLevel,
+  parseSaveData,
+  serializeSaveData,
+} from '../physics';
+import type { HudSnapshot, SaveData } from '../types';
+import { TOTAL_RELICS, TOTAL_ROOMS, TOTAL_TABLETS, WORLD_ROOMS } from '../world';
+import type { ControllerContext } from './types';
+
+export function peekSavedGame(): SaveData | null {
+  try {
+    return parseSaveData(window.localStorage.getItem(SAVE_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function persistGameSave(ctx: ControllerContext): boolean {
+  try {
+    const data: SaveData = {
+      version: 1,
+      roomId: ctx.room.id,
+      checkpointRoom: ctx.player.checkpointRoom,
+      checkpointX: ctx.player.checkpointX,
+      checkpointY: ctx.player.checkpointY,
+      maxHp: ctx.player.maxHp,
+      maxLucidez: ctx.player.maxLucidez,
+      nailDamage: ctx.player.nailDamage,
+      hasDash: ctx.player.hasDash,
+      hasDoubleJump: ctx.player.hasDoubleJump,
+      visitedRooms: Array.from(ctx.visitedRooms),
+      brokenWalls: Array.from(ctx.brokenWalls),
+      collectedPickups: Array.from(ctx.collectedPickups),
+      openedGates: Array.from(ctx.openedGates),
+      readTablets: Array.from(ctx.readTablets),
+      litBraziers: Array.from(ctx.litBraziers),
+      bossDefeated: ctx.bossDefeated,
+      towerBossDefeated: ctx.towerBossDefeated,
+      towerBossIntroSeen: ctx.towerBossIntroSeen,
+      domeNpcMet: ctx.domeNpcMet,
+      elapsedSeconds: Math.round(ctx.elapsedSeconds),
+      relicsFound: ctx.relicsFound,
+      relicsSpent: ctx.relicsSpent,
+      explorerRecruited: ctx.explorerRecruited,
+      damageTaken: ctx.damageTaken,
+      endingReached: ctx.endingReached,
+      starmakerChoice: ctx.starmakerChoice,
+      talkedNpcs: Array.from(ctx.talkedNpcs),
+    };
+    window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveData(data));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
+  const secretCount = Array.from(ctx.visitedRooms).filter((id) => WORLD_ROOMS[id].isSecret).length;
+  return {
+    phase: ctx.phase,
+    endReason: ctx.endReason,
+    hp: Math.round(ctx.player.hp),
+    maxHp: Math.round(ctx.player.maxHp),
+    lucidez: Math.round(ctx.player.lucidez),
+    maxLucidez: Math.round(ctx.player.maxLucidez),
+    nailDamage: ctx.player.nailDamage,
+    hasDash: ctx.player.hasDash,
+    hasDoubleJump: ctx.player.hasDoubleJump,
+    healingProgress: ctx.player.healing ? ctx.player.healTimer / PHYSICS.healDuration : 0,
+    isGrounded: ctx.player.grounded,
+    isWallSliding: ctx.player.wallSlide,
+    isDiving: ctx.player.diveActive,
+    isRolling: ctx.player.rollTimer > 0,
+    dashCooldownPct: ctx.player.hasDash
+      ? Math.max(0, Math.min(1, ctx.player.dashCooldown / PHYSICS.dashCooldown))
+      : Math.max(0, Math.min(1, ctx.player.rollCooldown / PHYSICS.rollCooldown)),
+    roomId: ctx.room.id,
+    roomName: ctx.room.name,
+    roomSubtitle: ctx.room.subtitle,
+    isSecretRoom: Boolean(ctx.room.isSecret),
+    visitedRooms: Array.from(ctx.visitedRooms),
+    totalRooms: TOTAL_ROOMS,
+    litBraziers: Array.from(ctx.litBraziers),
+    collectedPickups: Array.from(ctx.collectedPickups),
+    readTablets: Array.from(ctx.readTablets),
+    relicsFound: ctx.relicsFound,
+    relicsSpent: ctx.relicsSpent,
+    availableRelics: Math.max(0, ctx.relicsFound - ctx.relicsSpent),
+    explorerRecruited: ctx.explorerRecruited,
+    totalRelics: TOTAL_RELICS,
+    tabletsReadCount: ctx.readTablets.size,
+    totalTablets: TOTAL_TABLETS,
+    bossDefeated: ctx.bossDefeated,
+    towerBossDefeated: ctx.towerBossDefeated,
+    activeBossIntro: ctx.activeBossIntro,
+    activeDomeScene: ctx.activeDomeScene,
+    bossHud: {
+      visible: Boolean(ctx.boss && ctx.boss.active && !ctx.boss.defeated && ctx.room.isBossRoom),
+      name: ctx.boss?.name ?? '',
+      title: ctx.boss?.title ?? '',
+      hp: Math.round(ctx.boss?.hp ?? 0),
+      maxHp: Math.round(ctx.boss?.maxHp ?? 380),
+      displayHp: Math.round(ctx.boss?.displayHp ?? 0),
+      phase: ctx.boss?.phase ?? 1,
+    },
+    interactPrompt: ctx.nearbyInteractable?.label ?? null,
+    activeLore: ctx.activeLore,
+    activeDialogue: ctx.activeDialogue,
+    activeDiscovery: ctx.activeDiscovery,
+    zoneBannerKey: ctx.zoneBannerKey,
+    elapsedSeconds: Math.round(ctx.elapsedSeconds),
+    damageTaken: ctx.damageTaken,
+    muted: ctx.audio.isMuted(),
+    mapOpen: ctx.mapOpen,
+    inventoryOpen: ctx.inventoryOpen,
+    hasSave: ctx.hasSavedGame,
+    deathMessage: ctx.deathMessage,
+    starTruthLevel: computeStarTruthLevel(ctx.readTablets, ctx.visitedRooms, ctx.bossDefeated),
+    secretCount,
+    starmakerChoice: ctx.starmakerChoice,
+  };
+}

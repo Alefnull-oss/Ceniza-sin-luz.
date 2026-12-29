@@ -1,0 +1,734 @@
+import { Note } from 'tonal';
+import type { MusicMood } from '../types';
+import {
+  type BarHarmony,
+  type MoodScoreProfile,
+  buildBarHarmony,
+  getMoodScoreProfile,
+  humanizeVelocity,
+} from './harmonyTheory';
+import { type MusicInstrumentRack, createMusicInstrumentRack } from './instruments';
+
+export function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+export function createReverbBuffer(ctx: BaseAudioContext, duration: number, decay: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const length = Math.max(1, Math.floor(rate * duration));
+  const fadeInSamples = Math.max(1, Math.floor(rate * 0.035));
+  const buffer = ctx.createBuffer(2, length, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    let prev = 0;
+    for (let i = 0; i < length; i++) {
+      const fadeIn = i < fadeInSamples ? i / fadeInSamples : 1;
+      const env = Math.pow(1 - i / length, decay) * fadeIn;
+      const white = Math.random() * 2 - 1;
+      prev = prev * 0.4 + white * 0.6;
+      data[i] = prev * env * 0.38;
+    }
+  }
+  return buffer;
+}
+
+export function setupWindBed(ctx: BaseAudioContext, musicGain: GainNode): GainNode {
+  const size = Math.max(1, Math.floor(ctx.sampleRate * 4));
+  const buffer = ctx.createBuffer(1, size, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < size; i++) {
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.025 * white) / 1.025;
+    data[i] = last * 3.0;
+  }
+  // Equal-power crossfade at the loop seam so looping never clicks
+  const xfade = Math.min(Math.floor(size * 0.25), Math.floor(ctx.sampleRate * 0.22));
+  for (let i = 0; i < xfade; i++) {
+    const t = i / xfade;
+    const wHead = Math.sin(t * Math.PI * 0.5);
+    const wTail = Math.cos(t * Math.PI * 0.5);
+    const tailIdx = size - xfade + i;
+    const headVal = data[i];
+    const tailVal = data[tailIdx];
+    data[i] = headVal * wHead + tailVal * wTail;
+    data[tailIdx] = tailVal * wHead + headVal * wTail;
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+  noise.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 260;
+  filter.Q.value = 2.4;
+
+  const windGain = ctx.createGain();
+  windGain.gain.value = 0.06;
+
+  const lfo = ctx.createOscillator();
+  const lfoGain = ctx.createGain();
+  lfo.frequency.value = 0.08;
+  lfoGain.gain.value = 110;
+  lfo.connect(lfoGain);
+  lfoGain.connect(filter.frequency);
+  lfo.start();
+
+  noise.connect(filter);
+  filter.connect(windGain);
+  windGain.connect(musicGain);
+  noise.start();
+  return windGain;
+}
+
+export function setupDroneBed(
+  ctx: BaseAudioContext,
+  musicGain: GainNode
+): { droneGain: GainNode; droneOscs: OscillatorNode[] } {
+  const droneGain = ctx.createGain();
+  droneGain.gain.value = 0.055;
+
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 280;
+  lp.connect(droneGain);
+  droneGain.connect(musicGain);
+
+  const freqs = [midiToFreq(38), midiToFreq(38) * 1.004, midiToFreq(45)];
+  const droneOscs = freqs.map((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = idx === 2 ? 'triangle' : 'sawtooth';
+    osc.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.value = idx === 2 ? 0.26 : 0.2;
+    osc.connect(g);
+    g.connect(lp);
+    osc.start();
+    return osc;
+  });
+
+  return { droneGain, droneOscs };
+}
+
+export function applyMoodMix(
+  ctx: BaseAudioContext,
+  mood: MusicMood,
+  droneGain: GainNode,
+  windGain: GainNode,
+  droneOscs: OscillatorNode[]
+): void {
+  const now = ctx.currentTime;
+  const profile = getMoodScoreProfile(mood);
+  const retune = (midis: number[]) => {
+    droneOscs.forEach((osc, i) => {
+      const target = midiToFreq(midis[i] ?? 38) * (i === 1 ? 1.004 : 1);
+      osc.frequency.setTargetAtTime(target, now, 1.1);
+    });
+  };
+
+  droneGain.gain.setTargetAtTime(profile.droneLevel, now, 0.85);
+  windGain.gain.setTargetAtTime(profile.windLevel, now, 0.85);
+  retune(profile.droneMidis);
+}
+
+export function playPianoNote(
+  ctx: BaseAudioContext,
+  targetGain: GainNode,
+  midi: number,
+  vol: number,
+  duration: number
+): void {
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const gain = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+
+  osc.type = 'triangle';
+  osc.frequency.value = midiToFreq(midi);
+  osc2.type = 'sine';
+  osc2.frequency.value = midiToFreq(midi) * 2;
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1150, now);
+  filter.frequency.exponentialRampToValueAtTime(320, now + duration);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(vol, now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  const g2 = ctx.createGain();
+  g2.gain.value = 0.2;
+
+  osc.connect(filter);
+  osc2.connect(g2);
+  g2.connect(filter);
+  filter.connect(gain);
+  gain.connect(targetGain);
+
+  osc.start(now);
+  osc2.start(now);
+  osc.stop(now + duration + 0.08);
+  osc2.stop(now + duration + 0.08);
+}
+
+export function playMusicBoxNote(
+  ctx: BaseAudioContext,
+  targetGain: GainNode,
+  midi: number,
+  vol: number,
+  duration: number
+): void {
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const overtone = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = 'sine';
+  osc.frequency.value = midiToFreq(midi);
+  overtone.type = 'sine';
+  overtone.frequency.value = midiToFreq(midi) * 2.98;
+
+  const og = ctx.createGain();
+  og.gain.value = 0.16;
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(vol, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  overtone.connect(og);
+  og.connect(gain);
+  gain.connect(targetGain);
+
+  osc.start(now);
+  overtone.start(now);
+  osc.stop(now + duration + 0.05);
+  overtone.stop(now + duration + 0.05);
+}
+
+export function playCelloPulse(
+  ctx: BaseAudioContext,
+  musicGain: GainNode,
+  midi: number,
+  vol: number,
+  duration: number
+): void {
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const lp = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'sawtooth';
+  osc.frequency.value = midiToFreq(midi);
+
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(420, now);
+  lp.frequency.exponentialRampToValueAtTime(160, now + duration);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(vol, now + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(lp);
+  lp.connect(gain);
+  gain.connect(musicGain);
+
+  osc.start(now);
+  osc.stop(now + duration + 0.06);
+}
+
+export function tickAtmosphericMusic(
+  ctx: BaseAudioContext,
+  musicGain: GainNode,
+  mood: MusicMood,
+  step: number,
+  bossPhase: 1 | 2
+): void {
+  if (mood === 'town') {
+    const motif = [67, null, 62, 65, null, 67, 70, null, 69, null, 67, 62, 60, null, null, null];
+    const bass = [55, null, null, null, 48, null, null, null, 51, null, null, null, 50, null, null, null];
+    const n = motif[step % motif.length];
+    const b = bass[step % bass.length];
+    if (n !== null) playPianoNote(ctx, musicGain, n, 0.14, 3.0);
+    if (b !== null) playPianoNote(ctx, musicGain, b, 0.11, 3.8);
+    if (step % 8 === 4) playMusicBoxNote(ctx, musicGain, 79, 0.055, 3.2);
+  } else if (mood === 'title' || mood === 'desert') {
+    const motif = [62, null, 69, 65, null, 64, null, 62, 60, null, 67, null, 65, null, 64, null];
+    const bass = [50, null, null, null, 46, null, null, null, 48, null, null, null, 45, null, null, null];
+    const n = motif[step % motif.length];
+    const b = bass[step % bass.length];
+    if (n !== null) playPianoNote(ctx, musicGain, n, 0.18, 2.8);
+    if (b !== null) playPianoNote(ctx, musicGain, b, 0.14, 3.8);
+    if (step % 11 === 4) playMusicBoxNote(ctx, musicGain, 81, 0.06, 3.2);
+    if (step % 17 === 7) playMusicBoxNote(ctx, musicGain, 77, 0.05, 3.0);
+  } else if (mood === 'depths') {
+    const motif = [57, null, null, 60, null, 62, null, null, 55, null, null, 58, null, 57, null, null];
+    const n = motif[step % motif.length];
+    if (n !== null) playPianoNote(ctx, musicGain, n, 0.15, 3.6);
+    if (step % 8 === 2) playMusicBoxNote(ctx, musicGain, 76, 0.05, 3.8);
+  } else if (mood === 'sanctuary' || mood === 'victory' || mood === 'observatory') {
+    const motif =
+      mood === 'observatory'
+        ? [66, 73, 78, null, 77, 73, 70, null, 66, 71, 78, null, 75, 73, 68, null]
+        : [62, 69, 74, null, 73, 69, 66, null, 62, 67, 74, null, 71, 69, 64, null];
+    const n = motif[step % motif.length];
+    if (n !== null) playPianoNote(ctx, musicGain, n, 0.17, 3.4);
+    if (step % 4 === 0) playMusicBoxNote(ctx, musicGain, (mood === 'observatory' ? 85 : 81) + (step % 8 === 0 ? 5 : 0), 0.07, 2.9);
+  } else if (mood === 'fungal') {
+    // Reborn-inspired C# ascending ritual ostinato
+    const motif = [61, 64, 68, 73, 68, 65, 61, 68, 61, 65, 68, 73, 76, 73, 68, 65];
+    const idx = step % motif.length;
+    playCelloPulse(ctx, musicGain, 37, 0.14, 0.42);
+    playPianoNote(ctx, musicGain, motif[idx], 0.15, 1.4);
+    if (idx % 8 === 0) playMusicBoxNote(ctx, musicGain, 85, 0.08, 2.8);
+  } else if (mood === 'boss') {
+    const waltz = [74, 77, 76, 73, 74, 69, 70, 74, 72, 69, 67, 69];
+    const cello = [50, 50, 53, 46, 46, 50, 43, 43, 46, 45, 45, 49];
+    const idx = step % 12;
+    playMusicBoxNote(ctx, musicGain, waltz[idx], bossPhase === 2 ? 0.14 : 0.11, 1.4);
+    playCelloPulse(ctx, musicGain, cello[idx], bossPhase === 2 ? 0.17 : 0.12, 0.45);
+    if (bossPhase === 2 && idx % 3 === 0) {
+      playPianoNote(ctx, musicGain, waltz[idx] - 12, 0.16, 1.2);
+    }
+  } else if (mood === 'tower' || mood === 'towerBoss') {
+    const isFight = mood === 'towerBoss';
+    const motif = isFight
+      ? [72, 75, 79, 78, 79, 75, 74, 72, 75, 79, 78, 75]
+      : [64, null, 71, 76, null, 75, 71, null, 65, 67, 71, null];
+    const bass = isFight ? [36, 36, 43, 36, 44, 43, 36, 41, 36, 43, 47, 36] : [40, null, null, 40, null, null, 41, null, null, 47, null, null];
+    const idx = step % motif.length;
+    const n = motif[idx];
+    const b = bass[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n, isFight ? (bossPhase === 2 ? 0.16 : 0.13) : 0.11, isFight ? 1.5 : 3.2);
+    if (b !== null) playCelloPulse(ctx, musicGain, b, isFight ? 0.18 : 0.12, isFight ? 0.38 : 1.1);
+  }
+}
+
+function pickScaleNote(scalePool: string[], degree: number): string {
+  const octLen = Math.max(1, Math.floor(scalePool.length / 2));
+  if (degree < 0) {
+    const base = scalePool[0] ?? 'D4';
+    const midi = Note.midi(base) ?? 62;
+    return Note.fromMidi(midi + degree * 2) || base;
+  }
+  if (degree < scalePool.length) {
+    return scalePool[degree];
+  }
+  const wrapped = scalePool[degree % octLen] ?? 'D4';
+  const midi = Note.midi(wrapped) ?? 62;
+  return Note.fromMidi(midi + 12) || wrapped;
+}
+
+/**
+ * Sample-accurate adaptive soundtrack director using a native Web Audio
+ * hardware-clock lookahead scheduler driving Tonal modal harmony, Euclidean
+ * rhythms, bowed strings, felt piano, music-box, choir, and optional smplr sheen.
+ */
+export class AtmosphericMusicDirector {
+  private rawCtx: BaseAudioContext;
+  private rack: MusicInstrumentRack;
+  private mood: MusicMood = 'title';
+  private bossPhase: 1 | 2 = 1;
+  private profile: MoodScoreProfile = getMoodScoreProfile('title');
+  private currentBpm = 64;
+  private targetBpm = 64;
+  private barIndex = 0;
+  private stepInBar = 0;
+  private harpCursor = 0;
+  private prevVoicing: string[] | undefined;
+  private currentHarmony: BarHarmony;
+  private schedulerTimer: number | null = null;
+  private nextStepTime = 0;
+  private isMuted: () => boolean;
+  private disposed = false;
+
+  constructor(
+    rawCtx: BaseAudioContext,
+    musicGain: GainNode,
+    isMuted: () => boolean
+  ) {
+    this.rawCtx = rawCtx;
+    this.isMuted = isMuted;
+    this.rack = createMusicInstrumentRack(rawCtx, musicGain);
+    this.currentHarmony = buildBarHarmony(this.profile, 0);
+  }
+
+  public start(): void {
+    if (this.disposed || this.schedulerTimer !== null) return;
+    this.nextStepTime = this.rawCtx.currentTime + 0.03;
+    this.pumpLookahead();
+    if (typeof window !== 'undefined') {
+      this.schedulerTimer = window.setInterval(() => {
+        if (!this.disposed) {
+          this.pumpLookahead();
+        }
+      }, 35);
+    }
+  }
+
+  /**
+   * Immediately schedules upcoming steps (useful right after AudioContext.resume resolves).
+   */
+  public nudge(): void {
+    if (this.disposed) return;
+    this.pumpLookahead();
+  }
+
+  /**
+   * Deterministic offline rendering helper: schedules every step from startTime..endTime.
+   */
+  public renderOfflineWindow(startTime: number, endTime: number): void {
+    if (this.disposed) return;
+    let cursor = Math.max(0.02, startTime);
+    while (cursor < endTime) {
+      this.currentBpm += (this.targetBpm - this.currentBpm) * 0.18;
+      const stepSec = 60 / this.currentBpm / 2;
+      this.scheduleSingleStep(cursor, stepSec);
+      cursor += stepSec;
+    }
+  }
+
+  public setMood(mood: MusicMood, force = false): void {
+    if (this.disposed) return;
+    const moodChanged = this.mood !== mood;
+    if (!moodChanged && !force) return;
+
+    this.mood = mood;
+    this.profile = getMoodScoreProfile(mood);
+
+    this.targetBpm =
+      (mood === 'boss' || mood === 'towerBoss') && this.bossPhase === 2 && this.profile.bpmPhase2
+        ? this.profile.bpmPhase2
+        : this.profile.bpm;
+
+    if (moodChanged && this.stepInBar === 0 && this.barIndex === 0) {
+      this.currentBpm = this.targetBpm;
+    }
+
+    this.rack.setReverbWet(this.profile.reverbWet, 1.2);
+    this.rack.setDelayWet(this.profile.delayWet, 1.2);
+    const dottedEighthSec = Math.min(0.85, Math.max(0.24, (60 / this.targetBpm) * 0.75));
+    this.rack.setDelayTime(dottedEighthSec, 0.9);
+
+    const stringsCutoff =
+      mood === 'boss' || mood === 'towerBoss'
+        ? this.bossPhase === 2
+          ? 1920
+          : 1360
+        : mood === 'depths'
+          ? 700
+          : mood === 'town'
+            ? 1220
+            : mood === 'sanctuary' || mood === 'victory' || mood === 'observatory' || mood === 'tower'
+              ? 1560
+              : mood === 'fungal'
+                ? 1680
+                : 1020;
+    this.rack.setStringsCutoff(stringsCutoff, 1.0);
+
+    if (moodChanged) {
+      this.stepInBar = 0;
+      this.barIndex = 0;
+      this.prevVoicing = undefined;
+      this.currentHarmony = buildBarHarmony(this.profile, 0);
+    }
+  }
+
+  public setBossPhase(phase: 1 | 2): void {
+    if (this.bossPhase === phase) return;
+    this.bossPhase = phase;
+    if (this.mood === 'boss' || this.mood === 'towerBoss') {
+      this.setMood(this.mood, true);
+    }
+  }
+
+  public playDiscoveryChord(): void {
+    if (this.disposed || this.isMuted() || this.rawCtx.state !== 'running') return;
+    const now = this.rawCtx.currentTime + 0.02;
+    const notes = ['D4', 'A4', 'E5', 'F#5', 'A5'];
+    notes.forEach((n, idx) => {
+      const t = now + idx * 0.11;
+      this.rack.playMusicBox(n, 1.5, t, 0.65);
+      this.rack.playHarp(n, 1.4, t + 0.015, 0.56);
+    });
+    this.rack.playChoirChord(['D4', 'A4', 'E5'], 2.4, now, 0.6);
+  }
+
+  public playTabletChime(): void {
+    if (this.disposed || this.isMuted() || this.rawCtx.state !== 'running') return;
+    const now = this.rawCtx.currentTime + 0.02;
+    this.rack.playPiano('D4', 1.4, now, 0.68);
+    this.rack.playPiano('A4', 1.4, now + 0.12, 0.58);
+    this.rack.playHarp('E5', 1.3, now + 0.24, 0.5);
+  }
+
+  private pumpLookahead(): void {
+    if (this.rawCtx.state !== 'running') return;
+
+    const now = this.rawCtx.currentTime;
+    // Snap cleanly forward if tab lost focus or resumed after suspension without burst catch-up
+    if (this.nextStepTime < now + 0.01) {
+      this.nextStepTime = now + 0.025;
+    }
+
+    const lookaheadHorizon = now + 0.20;
+    let stepsScheduled = 0;
+    while (this.nextStepTime < lookaheadHorizon && stepsScheduled < 4) {
+      this.currentBpm += (this.targetBpm - this.currentBpm) * 0.18;
+      const stepSec = 60 / this.currentBpm / 2;
+
+      try {
+        this.scheduleSingleStep(this.nextStepTime, stepSec);
+      } catch (err) {
+        console.warn('[AtmosphericMusicDirector] Step scheduling recovered:', err);
+      }
+      this.nextStepTime += stepSec;
+      stepsScheduled += 1;
+    }
+  }
+
+  private scheduleSingleStep(time: number, stepSec: number): void {
+    const profile = this.profile;
+    const step = this.stepInBar;
+    const bar = this.barIndex;
+
+    if (step === 0) {
+      this.currentHarmony = buildBarHarmony(profile, bar, this.prevVoicing);
+      this.prevVoicing = this.currentHarmony.padVoicing;
+    }
+
+    if (!this.isMuted()) {
+      this.triggerStepInstruments(time, stepSec, profile, step, bar);
+    }
+
+    this.stepInBar += 1;
+    if (this.stepInBar >= profile.stepsPerBar) {
+      this.stepInBar = 0;
+      this.barIndex += 1;
+    }
+  }
+
+  private triggerStepInstruments(
+    time: number,
+    stepSec: number,
+    profile: MoodScoreProfile,
+    step: number,
+    bar: number
+  ): void {
+    const harmony = this.currentHarmony;
+    const isBoss = this.mood === 'boss' || this.mood === 'towerBoss';
+    const isPhase2 = isBoss && this.bossPhase === 2;
+    const sectionB = Math.floor(bar / 4) % 2 === 1;
+    const barDurSec = stepSec * profile.stepsPerBar * 0.92;
+
+    // 1. Bar-level Harmonic Anchors: Sub-Bass, Bowed Cello Strings, Ethereal Choir
+    if (step === 0) {
+      const bassDur = isBoss ? stepSec * 5.5 : barDurSec * 0.85;
+      this.rack.playSubBass(
+        harmony.bassNote,
+        bassDur,
+        time,
+        humanizeVelocity(isBoss ? 0.78 : 0.66, step, bar, 0.08)
+      );
+
+      const playStringsThisBar = this.mood !== 'desert' || bar % 2 === 0;
+      if (playStringsThisBar) {
+        const stringNotes = harmony.padVoicing.slice(0, 3);
+        this.rack.playStringsChord(
+          stringNotes,
+          isBoss ? stepSec * 6.0 : barDurSec * 0.9,
+          time,
+          humanizeVelocity(isPhase2 ? 0.76 : 0.64, step, bar, 0.08)
+        );
+      }
+
+      if (
+        (this.mood === 'title' ||
+          this.mood === 'town' ||
+          this.mood === 'sanctuary' ||
+          this.mood === 'observatory' ||
+          this.mood === 'tower' ||
+          this.mood === 'towerBoss' ||
+          this.mood === 'fungal' ||
+          this.mood === 'victory' ||
+          this.mood === 'depths') &&
+        (bar % 2 === 0 || (this.mood === 'fungal' && sectionB) || this.mood === 'tower' || this.mood === 'towerBoss')
+      ) {
+        const choirVoicing = harmony.padVoicing.slice(1, 4);
+        this.rack.playChoirChord(
+          choirVoicing,
+          barDurSec * 1.35,
+          time,
+          humanizeVelocity(
+            this.mood === 'sanctuary' ||
+              this.mood === 'observatory' ||
+              this.mood === 'tower' ||
+              this.mood === 'towerBoss' ||
+              this.mood === 'fungal' ||
+              this.mood === 'victory'
+              ? 0.72
+              : 0.56,
+            step,
+            bar,
+            0.06
+          )
+        );
+      }
+    }
+
+    // Secondary bass movement on mid-bar in Sanctuary, Observatory, Fungal, and Victory
+    if (
+      (this.mood === 'sanctuary' ||
+        this.mood === 'observatory' ||
+        this.mood === 'fungal' ||
+        this.mood === 'victory') &&
+      step === Math.floor(profile.stepsPerBar / 2)
+    ) {
+      const fifth = Note.transpose(harmony.bassNote, '5P');
+      if (fifth) {
+        this.rack.playSubBass(fifth, stepSec * 4.0, time, 0.54);
+      }
+    }
+
+    // 2. Boss Cello Staccato Ostinato OR Reborn-inspired Circular-Breathing Sax/Reed Ostinato
+    if (isBoss && step % 2 === 0) {
+      const ostinatoPool = harmony.padVoicing;
+      const cellNote =
+        step % 6 === 0
+          ? harmony.bassNote
+          : ostinatoPool[step % ostinatoPool.length] ?? harmony.bassNote;
+      const lowerCell = Note.transpose(cellNote, step % 6 === 0 ? '1P' : '-8P') || cellNote;
+      this.rack.playBossOstinato(
+        lowerCell,
+        stepSec * 0.85,
+        time,
+        humanizeVelocity(isPhase2 ? 0.8 : 0.64, step, bar, 0.08)
+      );
+    } else if (this.mood === 'fungal') {
+      if (step % 2 === 0) {
+        const reedPool = harmony.padVoicing;
+        const reedPick =
+          step % 4 === 0 ? harmony.bassNote : reedPool[(step / 2) % reedPool.length] ?? harmony.bassNote;
+        const lowReed = Note.transpose(reedPick, step % 4 === 0 ? '1P' : '-8P') || reedPick;
+        this.rack.playReedPulse(
+          lowReed,
+          stepSec * 1.45,
+          time,
+          humanizeVelocity(sectionB ? 0.82 : 0.68, step, bar, 0.07)
+        );
+      }
+      if (step === 0 || (sectionB && step === 8)) {
+        const highLead = Note.transpose(harmony.scaleNotes[step === 0 ? 0 : 4] ?? 'C#4', '15P') || 'C#6';
+        this.rack.playTranscendentLead(
+          highLead,
+          stepSec * 6.5,
+          time,
+          humanizeVelocity(sectionB ? 0.86 : 0.65, step, bar, 0.06)
+        );
+      }
+    }
+
+    // 3. Felt Piano Lead Theme (alternating Phrase A and Phrase B every 4 bars)
+    const melodyRow = sectionB ? profile.melodyB : profile.melodyA;
+    const deg = melodyRow[step % melodyRow.length];
+    if (deg !== null && deg !== undefined) {
+      const restBar = (this.mood === 'desert' || this.mood === 'depths') && bar % 8 === 7;
+      if (!restBar) {
+        const note = pickScaleNote(harmony.scaleNotes, deg);
+        const vel = humanizeVelocity(isBoss ? 0.78 : 0.72, step, bar, 0.12);
+        const dur = isBoss ? stepSec * 0.9 : step % 4 === 0 ? stepSec * 3.2 : stepSec * 2.1;
+        this.rack.playPiano(note, dur, time, vel);
+
+        if ((isPhase2 && step % 3 === 0) || (this.mood === 'victory' && sectionB && step % 4 === 0)) {
+          const upper = Note.transpose(note, '8P');
+          if (upper) {
+            this.rack.playPiano(upper, stepSec * 1.6, time + 0.014, vel * 0.62);
+          }
+        }
+      }
+    }
+
+    // 4. Polyphonic Desert Harp (Euclidean arpeggio accents)
+    if (profile.harpPulse[step % profile.harpPulse.length] === 1) {
+      const arpNote = harmony.arpNotes[this.harpCursor % harmony.arpNotes.length];
+      this.harpCursor += 1;
+      const harpVel = humanizeVelocity(0.62, step, bar, 0.09);
+      this.rack.playHarp(arpNote, stepSec * 2.4, time + 0.008, harpVel);
+    }
+
+    // 5. Haunted Music Box / Starlight Celesta
+    const chimeDeg = profile.chimePattern[step % profile.chimePattern.length];
+    if (chimeDeg !== null && chimeDeg !== undefined) {
+      const chimeNote = pickScaleNote(harmony.scaleNotes, chimeDeg);
+      const chimeVel = humanizeVelocity(isBoss ? (isPhase2 ? 0.78 : 0.64) : 0.48, step, bar, 0.08);
+      this.rack.playMusicBox(
+        chimeNote,
+        isBoss ? stepSec * 1.4 : stepSec * 2.6,
+        time,
+        chimeVel
+      );
+      if (isPhase2 && step % 3 === 0) {
+        const octaveAbove = Note.transpose(chimeNote, '8P');
+        if (octaveAbove) {
+          this.rack.playMusicBox(octaveAbove, stepSec * 0.9, time + 0.014, chimeVel * 0.56);
+        }
+      }
+    }
+
+    // 6. Euclidean Ritual Percussion (Tomb Drum, Shimmer Bell, Sand Brush)
+    const drumMask =
+      isPhase2 && profile.drumPulsePhase2 ? profile.drumPulsePhase2 : profile.drumPulse;
+    if (drumMask[step % drumMask.length] === 1) {
+      const drumNote = isBoss ? (step === 0 ? 'D1' : 'A1') : 'D1';
+      const drumVel = isBoss ? (isPhase2 ? 0.84 : 0.68) : this.mood === 'depths' ? 0.54 : 0.36;
+      this.rack.playTombDrum(
+        drumNote,
+        isBoss ? stepSec * 0.8 : stepSec * 1.5,
+        time,
+        humanizeVelocity(drumVel, step, bar, 0.08)
+      );
+    }
+
+    if (profile.metalPulse[step % profile.metalPulse.length] === 1) {
+      if (isBoss) {
+        this.rack.playSandBrush(
+          0.12,
+          time,
+          humanizeVelocity(isPhase2 ? 0.6 : 0.4, step, bar, 0.07)
+        );
+      } else if (this.mood === 'fungal') {
+        // Close-mic saxophone valve key-click percussion + eerie bell harmonic
+        this.rack.playSandBrush(0.055, time, humanizeVelocity(0.32, step, bar, 0.05));
+        if (step % 4 === 2) {
+          this.rack.playShimmerBell('C#5', stepSec * 0.85, time, humanizeVelocity(0.36, step, bar, 0.05));
+        }
+      } else if (this.mood === 'tower' || this.mood === 'towerBoss') {
+        if (step % 3 === 0) {
+          this.rack.playShimmerBell(
+            this.mood === 'towerBoss' ? (step === 0 ? 'C5' : 'G5') : (step === 0 ? 'E5' : 'B4'),
+            stepSec * 2.2,
+            time,
+            humanizeVelocity(this.mood === 'towerBoss' ? 0.62 : 0.52, step, bar, 0.06)
+          );
+        }
+      } else if (bar % 2 === 1) {
+        this.rack.playShimmerBell(
+          this.mood === 'observatory' ? 'F#5' : 'C5',
+          stepSec * 0.9,
+          time,
+          humanizeVelocity(0.4, step, bar, 0.05)
+        );
+      }
+    }
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    if (this.schedulerTimer !== null) {
+      window.clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
+    this.rack.dispose();
+  }
+}

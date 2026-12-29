@@ -1,0 +1,929 @@
+import { SoundEngine } from './audio';
+import {
+  syncCompanionForRoom,
+  updateCompanion,
+} from './controller/companionSystem';
+import {
+  spawnEnemiesForRoom,
+  updateBoss,
+  updateEnemies,
+  updateProjectiles,
+} from './controller/enemySystem';
+import { InputManager, type TouchAction } from './controller/inputManager';
+import { ParticlePool } from './controller/particlePool';
+import { updateCloak, updatePlayerState } from './controller/playerSystem';
+import {
+  buildHudSnapshot,
+  peekSavedGame,
+  persistGameSave,
+} from './controller/saveManager';
+import {
+  type ControllerContext,
+  type HudListener,
+} from './controller/types';
+import {
+  checkExits,
+  updateInteractables,
+  updatePickups,
+} from './controller/worldInteractions';
+import {
+  PHYSICS,
+  computeStarTruthLevel,
+  createBossState,
+  createInitialPlayer,
+} from './physics';
+import { GameRenderer } from './renderer';
+import type { BellRuntimeState } from './renderer/types';
+import type {
+  ActiveDialogue,
+  BossState,
+  CompanionState,
+  EndReason,
+  EnemyState,
+  GamePhase,
+  HudSnapshot,
+  LoreTablet,
+  NpcAnimState,
+  PlayerState,
+  ProjectileState,
+  RoomDef,
+  RoomId,
+  StarmakerChoice,
+} from './types';
+import { WORLD_ROOMS, getRoom } from './world';
+
+export type { HudListener } from './controller/types';
+
+export class GameController implements ControllerContext {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private renderer = new GameRenderer();
+  public audio = new SoundEngine();
+  private onHudUpdate: HudListener;
+
+  private rafId: number | null = null;
+  private lastTs = 0;
+  private time = 0;
+  public hitstopTimer = 0;
+  public shakeTrauma = 0;
+
+  public phase: GamePhase = 'title';
+  public endReason: EndReason = null;
+  public room: RoomDef = getRoom('aldea_ceniza');
+  public player: PlayerState = createInitialPlayer(340, 645);
+  public enemies: EnemyState[] = [];
+  public boss: BossState | null = null;
+  public projectiles: ProjectileState[] = [];
+  private particlePool = new ParticlePool();
+  public dashGhosts: { x: number; y: number; facing: 1 | -1; alpha: number }[] = [];
+
+  public visitedRooms = new Set<RoomId>(['aldea_ceniza']);
+  public brokenWalls = new Set<string>();
+  public collectedPickups = new Set<string>();
+  public openedGates = new Set<string>();
+  public readTablets = new Set<string>();
+  public litBraziers = new Set<string>(['brazier_aldea']);
+  public talkedNpcs = new Set<string>();
+  public npcAnims: Record<string, NpcAnimState> = {};
+  public starmakerChoice: StarmakerChoice = 'none';
+  public bossDefeated = false;
+  public towerBossDefeated = false;
+  public towerBossIntroSeen = false;
+  public domeNpcMet = false;
+  public activeBossIntro = false;
+  public activeDomeScene = false;
+  public bellStates: Record<string, BellRuntimeState> = {};
+  public endingReached = false;
+
+  public elapsedSeconds = 0;
+  public relicsFound = 0;
+  public relicsSpent = 0;
+  public explorerRecruited = false;
+  public companion: CompanionState | null = null;
+  public damageTaken = 0;
+  public deathMessage = 'La ceniza reclama tu manto rojo.';
+  public zoneBannerKey = 1;
+
+  public activeLore: LoreTablet | null = null;
+  public activeDialogue: ActiveDialogue | null = null;
+  public activeDiscovery: HudSnapshot['activeDiscovery'] = null;
+  public mapOpen = false;
+  public inventoryOpen = false;
+  public nearbyInteractable: { x: number; y: number; label: string; action: () => void } | null = null;
+
+  private cameraX = 0;
+  private cameraY = 0;
+  private viewW = 1280;
+  private viewH = 720;
+
+  private fadeAlpha = 0;
+  public transition: {
+    active: boolean;
+    stage: 'out' | 'in';
+    targetRoom: RoomId;
+    targetX: number;
+    targetY: number;
+  } | null = null;
+
+  private inputManager: InputManager;
+  public analogX = 0;
+  public jumpWasHeld = false;
+  public projCounter = 0;
+  private hudSyncTimer = 0;
+  private resizeObserver: ResizeObserver | null = null;
+  public hasSavedGame = false;
+  public defeatBeatTimer = 0;
+  private introPurpose: 'start' | 'replay' = 'start';
+  private fungalSporeTimer = 0;
+
+  constructor(canvas: HTMLCanvasElement, onHudUpdate: HudListener) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Canvas 2D context unavailable');
+    }
+    this.ctx = context;
+    this.onHudUpdate = onHudUpdate;
+
+    this.inputManager = new InputManager(canvas, this, {
+      toggleMute: () => this.toggleMute(),
+      startNewGame: () => this.beginIntro('start'),
+      dismissOverlays: () => this.dismissOverlays(),
+      advanceDialogue: () => this.advanceDialogue(),
+      closeMap: () => {
+        this.mapOpen = false;
+        this.emitHud();
+      },
+      closeInventory: () => {
+        this.inventoryOpen = false;
+        this.emitHud();
+      },
+      pauseGame: () => this.pauseGame(),
+      resumeGame: () => this.resumeGame(),
+      toggleMap: () => this.toggleMap(),
+      toggleInventory: () => this.toggleInventory(),
+      retryFromCheckpoint: () => this.retryFromCheckpoint(),
+    });
+
+    this.hasSavedGame = peekSavedGame() !== null;
+    this.loadRoom('aldea_ceniza', 355, 645, true);
+    this.syncBodyState();
+    this.inputManager.bind();
+    this.resizeObserver = new ResizeObserver(() => this.updateCanvasSize());
+    if (this.canvas.parentElement) {
+      this.resizeObserver.observe(this.canvas.parentElement);
+    }
+    this.updateCanvasSize();
+
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room') as RoomId | null;
+    if (params.get('autostart') === '1') {
+      if (roomParam && WORLD_ROOMS[roomParam]) {
+        this.startNewGame(roomParam, false);
+      } else {
+        this.startNewGame('aldea_ceniza', false);
+      }
+    } else {
+      this.emitHud();
+    }
+
+    this.lastTs = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private updateCanvasSize(): void {
+    const parent = this.canvas.parentElement;
+    const rect = parent ? parent.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.viewW = Math.max(320, Math.round(rect.width));
+    this.viewH = Math.max(240, Math.round(rect.height));
+    this.canvas.width = Math.round(this.viewW * dpr);
+    this.canvas.height = Math.round(this.viewH * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  public clearInputs = (): void => {
+    this.inputManager.clear();
+  };
+
+  public setAnalogMove(x: number): void {
+    this.inputManager.setAnalogMove(x);
+  }
+
+  public setTouchInput(action: TouchAction, pressed: boolean): void {
+    this.inputManager.setTouchInput(action, pressed);
+  }
+
+  public isHeld = (...codes: string[]): boolean => {
+    return this.inputManager.isHeld(...codes);
+  };
+
+  public persistSave = (): void => {
+    if (persistGameSave(this)) {
+      this.hasSavedGame = true;
+    }
+  };
+
+  public beginIntro(purpose: 'start' | 'replay' = 'start'): void {
+    this.audio.unlock();
+    this.clearInputs();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    this.introPurpose = purpose;
+    this.phase = 'intro';
+    this.syncBodyState();
+    this.audio.setIntroMusicOverride(true);
+    this.audio.setWindLevel(0.11, 0.9);
+    this.emitHud();
+  }
+
+  public finishIntro(): void {
+    if (this.phase !== 'intro') return;
+    this.audio.setIntroMusicOverride(false);
+    if (this.introPurpose === 'replay') {
+      this.returnToTitle();
+      this.audio.setWindLevel(0.06, 1.0);
+    } else {
+      this.startNewGame('aldea_ceniza', true);
+    }
+  }
+
+  public startNewGame(startRoom: RoomId = 'aldea_ceniza', fromUserGesture = true): void {
+    if (fromUserGesture) this.audio.unlock();
+    this.clearInputs();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+
+    this.visitedRooms = new Set<RoomId>([startRoom]);
+    this.brokenWalls.clear();
+    this.collectedPickups.clear();
+    this.openedGates.clear();
+    this.readTablets.clear();
+    this.litBraziers = new Set<string>(['brazier_aldea', 'brazier_origen']);
+    this.talkedNpcs.clear();
+    this.starmakerChoice = 'none';
+    this.bossDefeated = false;
+    this.towerBossDefeated = false;
+    this.towerBossIntroSeen = false;
+    this.domeNpcMet = false;
+    this.activeBossIntro = false;
+    this.activeDomeScene = false;
+    this.endingReached = false;
+    this.elapsedSeconds = 0;
+    this.relicsFound = 0;
+    this.relicsSpent = 0;
+    this.explorerRecruited = false;
+    this.companion = null;
+    this.damageTaken = 0;
+    this.endReason = null;
+    this.activeLore = null;
+    this.activeDialogue = null;
+    this.activeDiscovery = null;
+    this.audio.setDialogueDuck(false);
+    this.mapOpen = false;
+    this.inventoryOpen = false;
+    this.transition = null;
+    this.fadeAlpha = 0.7;
+
+    const spawnX =
+      startRoom === 'camara_arana'
+        ? 240
+        : startRoom === 'aldea_ceniza'
+          ? 355
+          : startRoom === 'atalaya_trono'
+            ? 145
+            : startRoom === 'atalaya_cupula'
+              ? 790
+              : startRoom === 'atalaya_ascenso'
+                ? 110
+                : 300;
+    const spawnY = startRoom === 'atalaya_cupula' ? 625 : startRoom === 'atalaya_ascenso' ? 810 : 645;
+    this.player = createInitialPlayer(spawnX, spawnY);
+    if (startRoom === 'aldea_ceniza') {
+      this.player.checkpointRoom = 'aldea_ceniza';
+      this.player.checkpointX = 2360;
+      this.player.checkpointY = 645;
+    } else if (startRoom === 'camara_arana') {
+      this.player.hasDash = true;
+      this.player.checkpointRoom = 'puente_costillas';
+      this.player.checkpointX = 1640;
+      this.player.checkpointY = 605;
+    } else if (startRoom.startsWith('atalaya_')) {
+      this.player.hasDash = true;
+      this.player.hasDoubleJump = true;
+      this.bossDefeated = true;
+      if (startRoom === 'atalaya_trono') {
+        this.player.checkpointRoom = 'atalaya_ascenso';
+        this.player.checkpointX = 2320;
+        this.player.checkpointY = 680;
+        this.litBraziers.add('brazier_atalaya_trono');
+      } else {
+        this.player.checkpointRoom = startRoom;
+        this.player.checkpointX = spawnX;
+        this.player.checkpointY = spawnY;
+      }
+    }
+    this.loadRoom(startRoom, spawnX, spawnY, true);
+    if (this.boss && startRoom === 'camara_arana') {
+      this.boss.active = true;
+      this.audio.playBossShriek(false);
+    }
+
+    this.phase = 'playing';
+    this.syncBodyState();
+    this.audio.setMood(this.room.music);
+    this.emitHud();
+  }
+
+  public continueSavedGame(): void {
+    const save = peekSavedGame();
+    if (!save) {
+      this.startNewGame();
+      return;
+    }
+    this.audio.unlock();
+    this.clearInputs();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+
+    this.visitedRooms = new Set<RoomId>(save.visitedRooms);
+    this.brokenWalls = new Set(save.brokenWalls);
+    this.collectedPickups = new Set(save.collectedPickups);
+    this.openedGates = new Set(save.openedGates);
+    this.readTablets = new Set(save.readTablets);
+    this.litBraziers = new Set(save.litBraziers);
+    this.talkedNpcs = new Set(save.talkedNpcs ?? []);
+    this.starmakerChoice = save.starmakerChoice ?? 'none';
+    this.bossDefeated = save.bossDefeated;
+    this.towerBossDefeated = Boolean(save.towerBossDefeated);
+    this.towerBossIntroSeen = Boolean(save.towerBossIntroSeen);
+    this.domeNpcMet = Boolean(save.domeNpcMet);
+    this.activeBossIntro = false;
+    this.activeDomeScene = false;
+    this.endingReached = save.endingReached;
+    this.elapsedSeconds = save.elapsedSeconds;
+    this.relicsFound = save.relicsFound;
+    this.relicsSpent = save.relicsSpent ?? 0;
+    this.explorerRecruited = Boolean(save.explorerRecruited);
+    this.damageTaken = save.damageTaken;
+
+    this.player = createInitialPlayer(save.checkpointX, save.checkpointY);
+    this.player.maxHp = save.maxHp;
+    this.player.hp = save.maxHp;
+    this.player.maxLucidez = save.maxLucidez;
+    this.player.nailDamage = save.nailDamage;
+    this.player.hasDash = save.hasDash;
+    this.player.hasDoubleJump = save.hasDoubleJump;
+    this.player.checkpointRoom = save.checkpointRoom;
+    this.player.checkpointX = save.checkpointX;
+    this.player.checkpointY = save.checkpointY;
+
+    this.endReason = null;
+    this.activeLore = null;
+    this.activeDialogue = null;
+    this.activeDiscovery = null;
+    this.audio.setDialogueDuck(false);
+    this.mapOpen = false;
+    this.inventoryOpen = false;
+    this.loadRoom(save.checkpointRoom, save.checkpointX, save.checkpointY, true);
+    this.phase = 'playing';
+    this.syncBodyState();
+    this.audio.setMood(this.room.music);
+    this.emitHud();
+  }
+
+  public retryFromCheckpoint(): void {
+    this.audio.unlock();
+    this.clearInputs();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    this.endReason = null;
+    this.activeLore = null;
+    this.activeDialogue = null;
+    this.activeDiscovery = null;
+    this.audio.setDialogueDuck(false);
+    this.mapOpen = false;
+    this.inventoryOpen = false;
+    this.player.hp = this.player.maxHp;
+    this.player.lucidez = Math.max(33, this.player.lucidez);
+    this.player.invulnTimer = 1.0;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.loadRoom(this.player.checkpointRoom, this.player.checkpointX, this.player.checkpointY, true);
+    this.phase = 'playing';
+    this.syncBodyState();
+    this.audio.setMood(this.room.music);
+    this.emitHud();
+  }
+
+  public pauseGame(): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    this.clearInputs();
+    this.syncBodyState();
+    this.emitHud();
+  }
+
+  public resumeGame(): void {
+    if (this.phase !== 'paused') return;
+    this.phase = 'playing';
+    this.clearInputs();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    this.syncBodyState();
+    this.emitHud();
+  }
+
+  public returnToTitle(): void {
+    this.phase = 'title';
+    this.endReason = null;
+    this.activeLore = null;
+    this.activeDialogue = null;
+    this.activeDiscovery = null;
+    this.activeBossIntro = false;
+    this.activeDomeScene = false;
+    this.audio.setDialogueDuck(false);
+    this.mapOpen = false;
+    this.inventoryOpen = false;
+    this.companion = null;
+    this.clearInputs();
+    this.loadRoom('aldea_ceniza', 480, 645, true);
+    this.syncBodyState();
+    this.audio.setMood('title');
+    this.emitHud();
+  }
+
+  public toggleMute(): void {
+    this.audio.unlock();
+    this.audio.toggleMute();
+    this.emitHud();
+  }
+
+  public toggleMap(): void {
+    this.mapOpen = !this.mapOpen;
+    if (this.mapOpen) this.inventoryOpen = false;
+    this.clearInputs();
+    this.emitHud();
+  }
+
+  public toggleInventory(): void {
+    this.inventoryOpen = !this.inventoryOpen;
+    if (this.inventoryOpen) this.mapOpen = false;
+    this.clearInputs();
+    this.emitHud();
+  }
+
+  public advanceDialogue(): void {
+    if (!this.activeDialogue) return;
+    const curIndex = this.activeDialogue.lineIndex ?? 0;
+    if (curIndex < this.activeDialogue.lines.length - 1) {
+      const nextIndex = curIndex + 1;
+      const mood = this.activeDialogue.isSilent
+        ? 'silent'
+        : this.activeDialogue.isHostile
+          ? 'hostile'
+          : 'normal';
+      this.audio.playNpcVoice(this.activeDialogue.visual, mood);
+      this.activeDialogue = {
+        ...this.activeDialogue,
+        lineIndex: nextIndex,
+      };
+      this.emitHud();
+      return;
+    }
+
+    if (!this.activeDialogue.options || this.activeDialogue.options.length === 0) {
+      this.dismissOverlays();
+    }
+  }
+
+  public selectDialogueOption(optionId: string): void {
+    if (!this.activeDialogue || !this.activeDialogue.options) return;
+    const chosen = this.activeDialogue.options.find((opt) => opt.id === optionId);
+    if (!chosen) return;
+
+    if (chosen.setsStarmakerChoice) {
+      this.starmakerChoice = chosen.setsStarmakerChoice;
+    }
+
+    if (chosen.recruitsExplorer && !this.explorerRecruited && this.relicsFound - this.relicsSpent >= 1) {
+      const npc = this.room.npcs?.find((n) => n.id === this.activeDialogue?.npcId);
+      this.relicsSpent += 1;
+      this.explorerRecruited = true;
+      syncCompanionForRoom(this);
+      if (this.companion && npc) {
+        this.companion.x = npc.x;
+        this.companion.y = npc.y;
+        this.burstParticles(npc.x, npc.y - 48, 24, '#ff9c42', 190, -55, 'flame');
+        this.spawnParticle(npc.x, npc.y - 48, 0, 0, 62, 0.45, '#ffd27a', 0, 'ring');
+      }
+      this.audio.playDiscovery();
+    }
+
+    if (chosen.marksHostile) {
+      this.shakeTrauma = 0.28;
+      this.audio.playNpcVoice(this.activeDialogue.visual, 'hostile');
+      this.npcAnims[this.activeDialogue.npcId] = {
+        kind: 'silent',
+        timer: 0.6,
+        triggeredSurprise: true,
+      };
+    } else {
+      this.audio.playNpcVoice(this.activeDialogue.visual, 'normal');
+      this.npcAnims[this.activeDialogue.npcId] = {
+        kind: 'talking',
+        timer: 0,
+        triggeredSurprise: true,
+      };
+    }
+
+    this.activeDialogue = {
+      ...this.activeDialogue,
+      title: chosen.nextSubtitle ?? this.activeDialogue.title,
+      lines: chosen.nextLines,
+      lineIndex: 0,
+      options: undefined,
+      isHostile: Boolean(chosen.marksHostile),
+      isSilent: Boolean(chosen.marksHostile),
+    };
+    this.persistSave();
+    this.emitHud();
+  }
+
+  public dismissOverlays(): void {
+    const wasFinalMonument = this.activeLore?.id === 'lore_nido_final';
+    if (this.activeDialogue) {
+      const id = this.activeDialogue.npcId;
+      const isHostile = this.starmakerChoice === 'yes';
+      const npc = this.room.npcs?.find((n) => n.id === id);
+      if (npc) {
+        this.npcAnims[id] = {
+          kind: isHostile ? (npc.special ? 'silent' : 'hostile') : 'idle',
+          timer: 0,
+          triggeredSurprise: true,
+        };
+      }
+      if (id === 'companion' && this.companion && this.companion.action === 'talk') {
+        this.companion.action = this.companion.hp <= 0 ? 'ko' : 'idle';
+      }
+      this.audio.setDialogueDuck(false);
+    }
+    this.activeLore = null;
+    this.activeDialogue = null;
+    this.activeDiscovery = null;
+    if (wasFinalMonument && !this.endingReached) {
+      this.endingReached = true;
+      this.persistSave();
+      this.phase = 'gameover';
+      this.endReason = 'victory';
+      this.audio.setMood('victory');
+      this.syncBodyState();
+    }
+    this.emitHud();
+  }
+
+  private syncBodyState(): void {
+    document.body.dataset.state = this.phase;
+  }
+
+  private loadRoom(roomId: RoomId, spawnX: number, spawnY: number, snapCamera: boolean): void {
+    this.room = getRoom(roomId);
+    this.visitedRooms.add(roomId);
+    this.zoneBannerKey += 1;
+
+    this.player.x = spawnX;
+    this.player.y = spawnY;
+    this.player.airPeakY = spawnY;
+    this.player.maxAirFallSpeed = 0;
+    this.player.cloakPoints = Array.from({ length: 6 }, (_, i) => ({
+      x: spawnX + 14,
+      y: spawnY + 14 + i * 7,
+    }));
+
+    this.projectiles = [];
+    this.dashGhosts = [];
+    this.npcAnims = {};
+    this.bellStates = {};
+    for (const bell of this.room.bells ?? []) {
+      this.bellStates[bell.id] = {
+        cooldownTimer: 0,
+        ringTimer: 0,
+        ringMaxTime: 1.1,
+        swingAngle: 0,
+        swingVel: 0,
+      };
+    }
+    this.enemies = spawnEnemiesForRoom(this.room);
+    const bossAlreadyDefeated = this.room.bossKind === 'bellKnight' ? this.towerBossDefeated : this.bossDefeated;
+    this.boss = createBossState(this.room, bossAlreadyDefeated);
+    syncCompanionForRoom(this);
+    this.audio.setBossPhase(1);
+    const resolvedMood =
+      this.phase === 'title'
+        ? 'title'
+        : this.room.music === 'boss' && this.bossDefeated
+          ? 'sanctuary'
+          : this.room.music === 'towerBoss' && this.towerBossDefeated
+            ? 'tower'
+            : this.room.music;
+    this.audio.setMood(resolvedMood);
+    if (this.room.biome === 'fungal' && this.phase !== 'title') {
+      this.audio.playWatchfulGaze(1.0);
+    }
+
+    if (snapCamera) {
+      this.cameraX = this.clampCameraX(this.player.x + this.player.w / 2 - this.viewW / 2);
+      this.cameraY = this.clampCameraY(this.player.y + this.player.h / 2 - this.viewH * 0.56);
+    }
+  }
+
+  private clampCameraX(val: number): number {
+    if (this.room.width <= this.viewW) return -(this.viewW - this.room.width) / 2;
+    return Math.max(0, Math.min(this.room.width - this.viewW, val));
+  }
+
+  private clampCameraY(val: number): number {
+    if (this.room.height <= this.viewH) return -(this.viewH - this.room.height) / 2;
+    return Math.max(0, Math.min(this.room.height - this.viewH, val));
+  }
+
+  public spawnParticle: ControllerContext['spawnParticle'] = (...args) => {
+    this.particlePool.spawn(...args);
+  };
+
+  public burstParticles: ControllerContext['burstParticles'] = (...args) => {
+    this.particlePool.burst(...args);
+  };
+
+  public handlePlayerPostHit = (): void => {
+    if (this.player.hp <= 0) {
+      this.defeatBeatTimer = 0.65;
+      this.deathMessage =
+        this.boss && !this.boss.defeated && this.room.isBossRoom
+          ? 'Su canción de cuna apagó tu paso.'
+          : 'Tu capucha roja se tiñó de sal negra.';
+      this.burstParticles(this.player.x + 14, this.player.y + 24, 28, '#efe7d6', 250, 220, 'crack');
+    }
+    this.emitHud();
+  };
+
+  private loop = (ts: number): void => {
+    const rawDt = Math.max(0, (ts - this.lastTs) / 1000);
+    this.lastTs = ts;
+    const dt = Math.min(rawDt, 0.05);
+    this.time += dt;
+
+    if (this.phase === 'intro' || this.activeBossIntro || this.activeDomeScene) {
+      this.rafId = requestAnimationFrame(this.loop);
+      return;
+    }
+
+    this.particlePool.update(dt);
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+    } else if (
+      this.phase === 'playing' &&
+      !this.activeLore &&
+      !this.activeDialogue &&
+      !this.activeDiscovery &&
+      !this.mapOpen &&
+      !this.inventoryOpen
+    ) {
+      this.updatePlaying(dt);
+    } else if (this.phase === 'playing' && this.activeDialogue) {
+      // Keep cape gently swaying & smoothly frame player + NPC above the bottom dialogue bar
+      updateCloak(this, dt);
+      const talkingNpc = this.room.npcs?.find((n) => n.id === this.activeDialogue?.npcId);
+      const talkingCompanion = this.activeDialogue?.npcId === 'companion' ? this.companion : null;
+      const focusX = talkingNpc
+        ? (this.player.x + this.player.w / 2 + talkingNpc.x) * 0.5
+        : talkingCompanion
+          ? (this.player.x + this.player.w / 2 + talkingCompanion.x) * 0.5
+          : this.player.x + this.player.w / 2;
+      const focusY = talkingNpc
+        ? Math.min(this.player.y + this.player.h / 2, talkingNpc.y - 46)
+        : talkingCompanion
+          ? Math.min(this.player.y + this.player.h / 2, talkingCompanion.y - 46)
+          : this.player.y + this.player.h / 2;
+      const targetX = this.clampCameraX(focusX - this.viewW / 2);
+      const targetY = this.clampCameraY(focusY - this.viewH * 0.42);
+      const damp = 1 - Math.exp(-6.5 * dt);
+      this.cameraX += (targetX - this.cameraX) * damp;
+      this.cameraY += (targetY - this.cameraY) * damp;
+    } else if (this.phase === 'title') {
+      const targetX = 820 + Math.sin(this.time * 0.14) * 260;
+      const targetY = 165 + Math.sin(this.time * 0.11) * 16;
+      this.cameraX = this.clampCameraX(targetX);
+      this.cameraY = this.clampCameraY(targetY);
+      updateCloak(this, dt);
+    }
+
+    this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.4);
+    for (const npc of this.room.npcs ?? []) {
+      const anim = this.npcAnims[npc.id];
+      if (!anim) continue;
+      if (anim.timer > 0) {
+        anim.timer = Math.max(0, anim.timer - dt);
+        if (anim.timer === 0 && (anim.kind === 'surprised' || (anim.kind === 'hostile' && !this.activeDialogue))) {
+          anim.kind = this.starmakerChoice === 'yes' ? (npc.special ? 'silent' : 'hostile') : 'idle';
+        }
+      }
+    }
+    for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
+      this.dashGhosts[i].alpha -= dt * 4.2;
+      if (this.dashGhosts[i].alpha <= 0) this.dashGhosts.splice(i, 1);
+    }
+
+    if (!this.transition && this.fadeAlpha > 0) {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 2.2);
+    }
+
+    const shakeMag = this.shakeTrauma * this.shakeTrauma * 14;
+    const shakeX = (Math.random() * 2 - 1) * shakeMag;
+    const shakeY = (Math.random() * 2 - 1) * shakeMag;
+
+    this.renderer.render(this.ctx, this.viewW, this.viewH, {
+      room: this.room,
+      player: this.player,
+      enemies: this.enemies,
+      boss: this.boss,
+      projectiles: this.projectiles,
+      particles: this.particlePool.items,
+      brokenWalls: this.brokenWalls,
+      collectedPickups: this.collectedPickups,
+      openedGates: this.openedGates,
+      litBraziers: this.litBraziers,
+      readTablets: this.readTablets,
+      cameraX: this.cameraX,
+      cameraY: this.cameraY,
+      shakeX,
+      shakeY,
+      time: this.time,
+      fadeAlpha: this.fadeAlpha,
+      starTruthLevel: computeStarTruthLevel(this.readTablets, this.visitedRooms, this.bossDefeated),
+      isTitle: this.phase === 'title',
+      dashGhosts: this.dashGhosts,
+      bossDefeated: this.bossDefeated,
+      towerBossDefeated: this.towerBossDefeated,
+      bellStates: this.bellStates,
+      starmakerChoice: this.starmakerChoice,
+      npcAnims: this.npcAnims,
+      nearbyInteractable: this.nearbyInteractable
+        ? { x: this.nearbyInteractable.x, y: this.nearbyInteractable.y, label: this.nearbyInteractable.label }
+        : null,
+      companion: this.companion,
+      explorerRecruited: this.explorerRecruited,
+    });
+
+    this.hudSyncTimer += dt;
+    if (this.hudSyncTimer >= 0.08 && this.phase === 'playing') {
+      this.hudSyncTimer = 0;
+      this.emitHud();
+    }
+
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+
+  private updatePlaying(dt: number): void {
+    if (this.transition) {
+      if (this.transition.stage === 'out') {
+        this.fadeAlpha += dt * 4.5;
+        if (this.fadeAlpha >= 1) {
+          this.fadeAlpha = 1;
+          this.loadRoom(this.transition.targetRoom, this.transition.targetX, this.transition.targetY, true);
+          this.persistSave();
+          this.transition.stage = 'in';
+        }
+      } else {
+        this.fadeAlpha -= dt * 3.8;
+        if (this.fadeAlpha <= 0) {
+          this.fadeAlpha = 0;
+          this.transition = null;
+        }
+      }
+      return;
+    }
+
+    if (this.defeatBeatTimer > 0) {
+      this.defeatBeatTimer -= dt;
+      if (this.defeatBeatTimer <= 0) {
+        this.phase = 'gameover';
+        this.endReason = 'defeat';
+        this.syncBodyState();
+        this.emitHud();
+      }
+      return;
+    }
+
+    this.elapsedSeconds += dt;
+    for (const id of Object.keys(this.bellStates)) {
+      const rt = this.bellStates[id];
+      rt.cooldownTimer = Math.max(0, rt.cooldownTimer - dt);
+      rt.ringTimer = Math.max(0, rt.ringTimer - dt);
+      const accel = -22 * rt.swingAngle - 3.1 * rt.swingVel;
+      rt.swingVel += accel * dt;
+      rt.swingAngle += rt.swingVel * dt;
+    }
+    updatePlayerState(this, dt);
+    updateCompanion(this, dt);
+    updateEnemies(this, dt);
+    updateBoss(this, dt);
+    updateProjectiles(this, dt);
+    updatePickups(this);
+    updateInteractables(this);
+    checkExits(this);
+
+    if (this.room.biome === 'fungal') {
+      this.fungalSporeTimer -= dt;
+      if (this.fungalSporeTimer <= 0) {
+        this.fungalSporeTimer = 0.52 + Math.random() * 0.45;
+        const px = this.player.x + this.player.w * 0.5 + (Math.random() - 0.5) * 320;
+        const py = this.player.y + (Math.random() - 0.3) * 140;
+        this.spawnParticle(
+          px,
+          py,
+          (Math.random() - 0.5) * 18,
+          -18 - Math.random() * 22,
+          3.4 + Math.random() * 2.8,
+          2.1 + Math.random() * 1.4,
+          '#f3efe4',
+          -6,
+          'seed'
+        );
+      }
+    }
+
+    const targetX = this.player.x + this.player.w / 2 + this.player.facing * 52 - this.viewW / 2;
+    const targetY = this.player.y + this.player.h / 2 - this.viewH * 0.56;
+    const damp = 1 - Math.exp(-8.5 * dt);
+    this.cameraX += (this.clampCameraX(targetX) - this.cameraX) * damp;
+    this.cameraY += (this.clampCameraY(targetY) - this.cameraY) * damp;
+  }
+
+  public triggerTowerBossIntro = (): void => {
+    if (this.activeBossIntro || this.towerBossIntroSeen) return;
+    this.clearInputs();
+    this.activeBossIntro = true;
+    this.audio.setDialogueDuck(true);
+    this.emitHud();
+  };
+
+  public finishTowerBossIntro = (): void => {
+    if (!this.activeBossIntro) return;
+    this.activeBossIntro = false;
+    this.towerBossIntroSeen = true;
+    this.audio.setDialogueDuck(false);
+    if (this.boss && this.boss.kind === 'bellKnight' && !this.boss.defeated) {
+      this.boss.active = true;
+      this.audio.playHammerClang(1.0);
+      this.shakeTrauma = 0.65;
+    }
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public openDomeScene = (): void => {
+    this.clearInputs();
+    this.activeDomeScene = true;
+    this.domeNpcMet = true;
+    this.audio.setDialogueDuck(true);
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public closeDomeScene = (): void => {
+    if (!this.activeDomeScene) return;
+    this.activeDomeScene = false;
+    this.audio.setDialogueDuck(false);
+    this.emitHud();
+  };
+
+  public enterActTwo = (): void => {
+    this.audio.unlock();
+    this.clearInputs();
+    this.endReason = null;
+    this.activeLore = null;
+    this.activeDialogue = null;
+    this.activeDiscovery = null;
+    this.player.hasDash = true;
+    this.player.hasDoubleJump = true;
+    this.player.hp = this.player.maxHp;
+    this.player.checkpointRoom = 'atalaya_vestibulo';
+    this.player.checkpointX = 390;
+    this.player.checkpointY = 640;
+    this.litBraziers.add('brazier_atalaya_atrio');
+    this.loadRoom('atalaya_vestibulo', 390, 640, true);
+    this.phase = 'playing';
+    this.syncBodyState();
+    this.audio.setMood('tower');
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public emitHud = (): void => {
+    this.onHudUpdate(buildHudSnapshot(this));
+  };
+
+  public dispose(): void {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.inputManager.unbind();
+    this.resizeObserver?.disconnect();
+    this.audio.dispose();
+  }
+}

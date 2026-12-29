@@ -1,0 +1,110 @@
+import type { SoundEngine } from '../audio';
+import type { BellRuntimeState } from '../renderer/types';
+import type {
+  ActiveDialogue,
+  BossState,
+  CompanionState,
+  EndReason,
+  EnemyState,
+  GamePhase,
+  HudSnapshot,
+  LoreTablet,
+  NpcAnimState,
+  Particle,
+  PlayerState,
+  ProjectileState,
+  RoomDef,
+  RoomId,
+  StarmakerChoice,
+} from '../types';
+
+export const PARTICLE_POOL_SIZE = 220;
+
+export type HudListener = (snapshot: HudSnapshot) => void;
+
+export interface ControllerContext {
+  audio: SoundEngine;
+  phase: GamePhase;
+  endReason: EndReason;
+  room: RoomDef;
+  player: PlayerState;
+  enemies: EnemyState[];
+  boss: BossState | null;
+  projectiles: ProjectileState[];
+  dashGhosts: { x: number; y: number; facing: 1 | -1; alpha: number }[];
+  visitedRooms: Set<RoomId>;
+  brokenWalls: Set<string>;
+  collectedPickups: Set<string>;
+  openedGates: Set<string>;
+  readTablets: Set<string>;
+  litBraziers: Set<string>;
+  talkedNpcs: Set<string>;
+  npcAnims: Record<string, NpcAnimState>;
+  starmakerChoice: StarmakerChoice;
+  bossDefeated: boolean;
+  towerBossDefeated: boolean;
+  towerBossIntroSeen: boolean;
+  domeNpcMet: boolean;
+  activeBossIntro: boolean;
+  activeDomeScene: boolean;
+  bellStates: Record<string, BellRuntimeState>;
+  endingReached: boolean;
+  elapsedSeconds: number;
+  relicsFound: number;
+  relicsSpent: number;
+  explorerRecruited: boolean;
+  companion: CompanionState | null;
+  damageTaken: number;
+  deathMessage: string;
+  zoneBannerKey: number;
+  hitstopTimer: number;
+  shakeTrauma: number;
+  defeatBeatTimer: number;
+  projCounter: number;
+  analogX: number;
+  jumpWasHeld: boolean;
+  activeLore: LoreTablet | null;
+  activeDialogue: ActiveDialogue | null;
+  activeDiscovery: HudSnapshot['activeDiscovery'];
+  mapOpen: boolean;
+  inventoryOpen: boolean;
+  hasSavedGame: boolean;
+  nearbyInteractable: { x: number; y: number; label: string; action: () => void } | null;
+  transition: {
+    active: boolean;
+    stage: 'out' | 'in';
+    targetRoom: RoomId;
+    targetX: number;
+    targetY: number;
+  } | null;
+  isHeld: (...codes: string[]) => boolean;
+  clearInputs: () => void;
+  spawnParticle: (
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    size: number,
+    life: number,
+    color: string,
+    gravity?: number,
+    kind?: Particle['kind']
+  ) => void;
+  burstParticles: (
+    x: number,
+    y: number,
+    count: number,
+    color: string,
+    speed?: number,
+    gravity?: number,
+    kind?: Particle['kind']
+  ) => void;
+  persistSave: () => void;
+  emitHud: () => void;
+  handlePlayerPostHit: () => void;
+  triggerTowerBossIntro: () => void;
+  finishTowerBossIntro: () => void;
+  openDomeScene: () => void;
+  closeDomeScene: () => void;
+  enterActTwo: () => void;
+}

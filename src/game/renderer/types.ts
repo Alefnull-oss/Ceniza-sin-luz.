@@ -1,0 +1,98 @@
+import type {
+  BossState,
+  CompanionState,
+  EnemyState,
+  NpcAnimState,
+  Particle,
+  PlayerState,
+  ProjectileState,
+  RoomDef,
+  StarmakerChoice,
+} from '../types';
+
+export interface FalseStar {
+  x: number; // normalized 0..1
+  y: number; // normalized 0..0.72
+  size: number;
+  depth: number; // 0.1..0.8 parallax
+  phase: number;
+  blinkCooldown: number;
+  blinkTimer: number;
+  hasThread: boolean;
+  tint: string;
+}
+
+export interface GodRay {
+  x: number;
+  width: number;
+  angle: number;
+  alpha: number;
+  speed: number;
+  phase: number;
+}
+
+export interface AshMote {
+  x: number;
+  y: number;
+  s: number;
+  speedX: number;
+  speedY: number;
+  phase: number;
+  warm: boolean;
+}
+
+export interface SkyAssets {
+  stars: FalseStar[];
+  godRays: GodRay[];
+  ashMotes: AshMote[];
+}
+
+export type GlowKey = 'ivory' | 'amber' | 'silver' | 'crimson';
+
+export type DrawGlowFn = (
+  ctx: CanvasRenderingContext2D,
+  key: GlowKey,
+  x: number,
+  y: number,
+  radius: number,
+  alpha?: number
+) => void;
+
+export interface RenderState {
+  room: RoomDef;
+  player: PlayerState;
+  enemies: EnemyState[];
+  boss: BossState | null;
+  projectiles: ProjectileState[];
+  particles: Particle[];
+  brokenWalls: Set<string>;
+  collectedPickups: Set<string>;
+  openedGates: Set<string>;
+  litBraziers: Set<string>;
+  readTablets: Set<string>;
+  cameraX: number;
+  cameraY: number;
+  shakeX: number;
+  shakeY: number;
+  time: number;
+  fadeAlpha: number;
+  starTruthLevel: number;
+  isTitle: boolean;
+  dashGhosts: { x: number; y: number; facing: 1 | -1; alpha: number }[];
+  bossDefeated: boolean;
+  starmakerChoice: StarmakerChoice;
+  npcAnims?: Record<string, NpcAnimState>;
+  nearbyInteractable: { x: number; y: number; label: string } | null;
+  companion: CompanionState | null;
+  explorerRecruited: boolean;
+  towerBossDefeated?: boolean;
+  bellStates?: Record<string, BellRuntimeState>;
+}
+
+export interface BellRuntimeState {
+  cooldownTimer: number;
+  ringTimer: number; // expanding Seed-of-Life shockwave elapsed time
+  ringMaxTime: number;
+  swingAngle: number;
+  swingVel: number;
+}
