@@ -15,9 +15,9 @@ interface GameHudProps {
 }
 
 /** Crimson-lined hood vitality wax seal / porcelain vessel mask socket */
-function MaskSocket({ state }: { state: 'full' | 'empty' }) {
+function MaskSocket({ state, className = 'h-7 w-6' }: { state: 'full' | 'empty'; className?: string }) {
   return (
-    <svg viewBox="0 0 28 32" className="h-7 w-6 drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)]" aria-hidden="true">
+    <svg viewBox="0 0 28 32" className={`${className} drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)]`} aria-hidden="true">
       {state === 'full' ? (
         <>
           <path
@@ -57,6 +57,8 @@ export function GameHud({
   onAnalogMove,
 }: GameHudProps) {
   const lucidezPct = Math.max(0, Math.min(100, (hud.lucidez / hud.maxLucidez) * 100));
+  // Long vitality rows compact themselves instead of pushing the utility buttons off-screen
+  const maskClass = hud.maxHp > 8 ? 'h-5 w-[17px]' : 'h-7 w-6';
   const bossPct = hud.bossHud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.bossHud.hp / hud.bossHud.maxHp) * 100)) : 0;
   const bossGhostPct = hud.bossHud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.bossHud.displayHp / hud.bossHud.maxHp) * 100)) : 0;
 
@@ -119,15 +121,18 @@ export function GameHud({
             </span>
           </div>
 
-          <div className="flex items-center gap-1" aria-label={`Vida ${hud.hp} de ${hud.maxHp}`}>
+          <div
+            className="flex max-w-[42vw] flex-wrap items-center gap-x-1 gap-y-0.5 sm:max-w-[46vw]"
+            aria-label={`Vida ${hud.hp} de ${hud.maxHp}`}
+          >
             {Array.from({ length: hud.maxHp }, (_, idx) => (
-              <MaskSocket key={idx} state={idx < hud.hp ? 'full' : 'empty'} />
+              <MaskSocket key={idx} state={idx < hud.hp ? 'full' : 'empty'} className={maskClass} />
             ))}
           </div>
         </div>
 
         {/* Top-Right Compact Utility Controls */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
             tabIndex={-1}
