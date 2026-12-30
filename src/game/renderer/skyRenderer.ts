@@ -1,4 +1,5 @@
 import { ArtTextureLibrary, fbm } from '../artTextures';
+import { drawBambooBackdrop } from './bambooRenderer';
 import type { AshMote, DrawGlowFn, FalseStar, GodRay, RenderState, SkyAssets } from './types';
 
 export function createSkyAssets(): SkyAssets {
@@ -50,6 +51,7 @@ export function drawSkyBackdrop(
   state: RenderState,
   art: ArtTextureLibrary
 ): void {
+  if (drawBambooBackdrop(ctx, w, h, state)) return;
   const wash = art.getSkyWash(state.room.biome);
   ctx.drawImage(wash, 0, 0, w, h);
 
@@ -82,7 +84,7 @@ export function drawGodRays(
   state: RenderState,
   godRays: GodRay[]
 ): void {
-  if (state.room.biome === 'depths') return;
+  if (state.room.biome === 'depths' || state.room.biome === 'bathhouse') return;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   const intensity =

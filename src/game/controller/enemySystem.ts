@@ -1,7 +1,9 @@
 import { applyDamageToPlayer, damageBoss, rectsOverlap } from '../physics';
 import type { BossMove, EnemyState, RoomDef } from '../types';
 import { damageCompanion } from './companionSystem';
-import { applyHarkenbellFactionEffect } from './playerSystem';
+import { updateKabutoBoss } from './kabutoBossSystem';
+import { updateMistClouds, updateMistFleaBoss } from './mistFleaBossSystem';
+import { applyHarkenbellFactionEffect, awardNaureisForKill, spawnEnemyDeathBurst } from './playerSystem';
 import type { ControllerContext } from './types';
 
 /** How deep (px) a cenoteSkimmer's body sits below the water surface while swimming */
@@ -119,6 +121,23 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
     }
 
     e.knockVx *= Math.exp(-10 * dt);
+    if ((e.poisonTimer ?? 0) > 0) {
+      e.poisonTimer = Math.max(0, (e.poisonTimer ?? 0) - dt);
+      e.poisonTickTimer = (e.poisonTickTimer ?? 0) + dt;
+      if (e.poisonTickTimer >= 0.55) {
+        e.poisonTickTimer = 0;
+        e.hp -= 4;
+        e.hitFlashTimer = 0.05;
+        ctx.burstParticles(e.x + e.w * 0.5, e.y + e.h * 0.45, 5, '#4be38f', 95, -40, 'silk');
+        if (e.hp <= 0) {
+          e.state = 'ko';
+          e.koTimer = 0.35;
+          spawnEnemyDeathBurst(ctx, e);
+          awardNaureisForKill(ctx, e);
+          continue;
+        }
+      }
+    }
     if ((e.stunTimer ?? 0) > 0) {
       e.stunTimer = Math.max(0, (e.stunTimer ?? 0) - dt);
       e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + e.knockVx * dt));
@@ -564,9 +583,17 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
       } else {
         e.swimSurfaceY = undefined;
       }
+      const targetBlend = surface ? 1 : 0;
+      e.swimBlend = (e.swimBlend ?? targetBlend) + (targetBlend - (e.swimBlend ?? targetBlend)) * Math.min(1, dt * 4.5);
+      const targetPitch = surface
+        ? e.state === 'telegraph'
+          ? -0.24
+          : Math.sin(e.animTime * 2.0) * 0.05 - 0.03
+        : Math.sin(e.animTime * 1.8) * 0.04;
+      e.swimPitch = (e.swimPitch ?? targetPitch) + (targetPitch - (e.swimPitch ?? targetPitch)) * Math.min(1, dt * 5.0);
       const targetY = surface
-        ? surface.y - e.h + SKIMMER_SUBMERGED + Math.sin(e.animTime * 2.4) * 2.5
-        : e.originY + Math.sin(e.animTime * 2.4) * 24;
+        ? surface.y - e.h + SKIMMER_SUBMERGED + Math.sin(e.animTime * 2.1) * 2.6
+        : e.originY + Math.sin(e.animTime * 2.2) * 20;
       e.x += (targetX - e.x) * Math.min(1, dt * 1.9) + e.knockVx * dt;
       e.y += (targetY - e.y) * Math.min(1, dt * 2.2);
       e.facing = dx >= 0 ? 1 : -1;
@@ -714,8 +741,20 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
 }
 
 export function updateBoss(ctx: ControllerContext, dt: number): void {
+  if (ctx.mistClouds.length > 0) {
+    updateMistClouds(ctx, dt);
+  }
   const b = ctx.boss;
-  if (!b || b.defeated) return;
+  if (!b) return;
+  if (b.kind === 'kabutoWarden') {
+    updateKabutoBoss(ctx, b, dt);
+    return;
+  }
+  if (b.kind === 'mistFlea') {
+    updateMistFleaBoss(ctx, b, dt);
+    return;
+  }
+  if (b.defeated) return;
   if (b.kind === 'bellKnight') {
     updateBellKnightBoss(ctx, b, dt);
     return;
@@ -1152,6 +1191,9 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
         pr.vx = Math.sign(p.x + p.w / 2 - pr.x || 1) * 48;
         pr.y = 90;
         ctx.burstParticles(pr.x, 60, 6, '#f4f2ec', 70, 60, 'silk');
+      } else if (pr.tell <= 0 && (pr.style === 'arrow' || pr.style === 'arrowRain')) {
+        ctx.audio.playArrowRelease();
+        ctx.burstParticles(pr.x, pr.y, 4, '#f2c272', 80, 30, 'spark');
       }
       if (pr.life <= 0) ctx.projectiles.splice(i, 1);
       continue;
@@ -1197,6 +1239,12 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
       }
     }
 
+    if (pr.style === 'arrow' || pr.style === 'arrowRain' || pr.style === 'spearWave') {
+      const trail = pr.trail ?? (pr.trail = []);
+      trail.push({ x: pr.x, y: pr.y });
+      if (trail.length > 9) trail.shift();
+    }
+
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
 
@@ -1235,6 +1283,9 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
       prRect = { x: pr.x - 12, y: pr.floorY - hgt, w: 24, h: hgt };
     } else if (pr.style === 'pillar' && pr.floorY !== undefined) {
       prRect = { x: pr.x - 20, y: pr.floorY - 230, w: 40, h: 230 };
+    } else if (pr.style === 'spearWave' && pr.floorY !== undefined) {
+      const hgt = 56 * (pr.size ?? 1);
+      prRect = { x: pr.x - 16, y: pr.floorY - hgt, w: 32, h: hgt };
     } else if (pr.style === 'fungalTentacle' && pr.floorY !== undefined) {
       prRect = { x: pr.x - 24, y: pr.floorY - 155, w: 48, h: 155 };
     } else {
@@ -1279,9 +1330,15 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
           }
         }
       }
-      if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && !hits.includes('boss')) {
+      if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && ctx.boss.move !== 'kbYield' && !hits.includes('boss')) {
         if (rectsOverlap(prRect, ctx.boss)) {
           hits.push('boss');
+          if (ctx.boss.invulnerable) {
+            ctx.boss.deflectFlashTimer = 0.28;
+            ctx.audio.playArmorDeflect(1.08);
+            ctx.burstParticles(ctx.boss.x + ctx.boss.w / 2, ctx.boss.y + ctx.boss.h / 2, 10, '#f2c272', 200, 140, 'spark');
+            continue;
+          }
           const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, dmg);
           ctx.audio.playHit(defeatedNow || phaseChanged);
           ctx.burstParticles(
@@ -1294,12 +1351,23 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
             'spark'
           );
           if (phaseChanged) {
-            ctx.boss.move = 'phaseShift';
+            ctx.boss.move =
+              ctx.boss.kind === 'kabutoWarden'
+                ? 'kbPhaseShift'
+                : ctx.boss.kind === 'mistFlea'
+                  ? 'mfPhaseShift'
+                  : 'phaseShift';
             ctx.boss.moveStage = 'windup';
             ctx.boss.moveTimer = 1.05;
             ctx.audio.setBossPhase(2);
             if (ctx.boss.kind === 'bellKnight') {
               ctx.audio.playSacredBell(0.72, 1.0);
+            } else if (ctx.boss.kind === 'kabutoWarden') {
+              ctx.audio.playBambooClack(1.2);
+              ctx.audio.playSpearWhoosh();
+            } else if (ctx.boss.kind === 'mistFlea') {
+              ctx.audio.playPoisonMistSfx();
+              ctx.audio.playSaberSlashSfx(true, true);
             } else {
               ctx.audio.playBossShriek(true);
             }
@@ -1308,6 +1376,10 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
               ctx.boss.koTimer = 3.0;
               ctx.audio.playInfantCry();
               ctx.audio.setMood('tower');
+            } else if (ctx.boss.kind === 'kabutoWarden') {
+              ctx.audio.playBambooClack(0.85);
+            } else if (ctx.boss.kind === 'mistFlea') {
+              ctx.audio.playPoisonMistSfx();
             } else {
               ctx.audio.playBossShriek(true);
               ctx.audio.setMood('sanctuary');

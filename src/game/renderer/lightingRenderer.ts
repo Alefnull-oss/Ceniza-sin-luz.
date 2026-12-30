@@ -40,7 +40,15 @@ export class DynamicLightingPass {
               ? 0.22
               : state.room.biome === 'antCity' || state.room.biome === 'moonCommune'
                 ? 0.2
-                : 0.16;
+                : state.room.biome === 'bathhouse'
+                  ? 0.14
+                  : state.room.biome === 'bambooCity'
+                    ? 0.08
+                    : state.room.biome === 'bambooForest'
+                      ? 0.12
+                      : state.room.biome === 'mistSanctuary'
+                        ? 0.24
+                        : 0.16;
     const gloom = isDeadDome ? 0.38 : postWatcherDark ? Math.max(baseGloom, 0.31) : baseGloom;
     lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = `rgb(${Math.round(255 - gloom * 160)},${Math.round(255 - gloom * 165)},${Math.round(255 - gloom * 135)})`;
@@ -121,11 +129,22 @@ export class DynamicLightingPass {
       state.room.biome === 'crimsonCaves' ||
       state.room.biome === 'cenote' ||
       state.room.biome === 'antCity' ||
-      state.room.biome === 'moonCommune'
+      state.room.biome === 'moonCommune' ||
+      state.room.biome === 'bathhouse'
     ) {
+      const isBath = state.room.biome === 'bathhouse';
       for (const wz of state.room.waterZones ?? []) {
         if (wz.kind === 'cenote') {
-          addLight(wz.x + wz.w * 0.5, wz.y + 40, 480, 'rgba(116,228,224,0.44)');
+          addLight(
+            wz.x + wz.w * 0.5,
+            wz.y + 40,
+            isBath ? 560 : 480,
+            isBath ? 'rgba(132,232,208,0.52)' : 'rgba(116,228,224,0.44)'
+          );
+          if (isBath) {
+            addLight(wz.x + wz.w * 0.25, wz.y - 60, 340, 'rgba(255,198,136,0.42)');
+            addLight(wz.x + wz.w * 0.75, wz.y - 60, 340, 'rgba(255,198,136,0.42)');
+          }
         }
       }
       for (const prop of state.room.props) {
@@ -150,6 +169,26 @@ export class DynamicLightingPass {
         }
       }
     }
+    if (state.room.biome === 'bambooForest' || state.room.biome === 'bambooCity' || state.room.biome === 'cenote') {
+      for (const prop of state.room.props) {
+        if (prop.kind === 'stoneLantern') {
+          addLight(prop.x, prop.y - 58, 260, 'rgba(255,212,138,0.62)');
+        } else if (prop.kind === 'chochinString') {
+          addLight(prop.x, prop.y, 340, 'rgba(255,198,118,0.48)');
+        } else if (prop.kind === 'dangoStall') {
+          addLight(prop.x, prop.y - 78, 280, 'rgba(255,198,122,0.58)');
+        } else if (prop.kind === 'lanternPole') {
+          addLight(prop.x + 28, prop.y - (prop.height ?? 310) + 56, 220, 'rgba(255,204,126,0.52)');
+        } else if (prop.kind === 'crimsonCaveCrystal') {
+          const pulse = 0.88 + Math.sin(state.time * 2.2 + prop.x * 0.05) * 0.12;
+          addLight(prop.x, prop.y - 18, 200 * pulse, 'rgba(235, 58, 76, 0.44)');
+        }
+      }
+    }
+    if (state.room.biome === 'mistSanctuary') {
+      const pulse = 1 + Math.sin(state.time * 2.0) * 0.06;
+      addLight(1040, 620, 560 * pulse, 'rgba(60, 232, 138, 0.44)');
+    }
     if (state.boss && !state.boss.defeated) {
       if (state.boss.kind === 'bellKnight') {
         const isP2 = state.boss.phase === 2;
@@ -158,6 +197,20 @@ export class DynamicLightingPass {
           state.boss.y + 58,
           isP2 ? 380 : 320,
           isP2 ? 'rgba(255,222,164,0.62)' : 'rgba(210,228,255,0.56)'
+        );
+      } else if (state.boss.kind === 'kabutoWarden') {
+        addLight(
+          state.boss.x + state.boss.w / 2,
+          state.boss.y + 52,
+          state.boss.invulnerable ? 360 : 280,
+          state.boss.invulnerable ? 'rgba(242,194,114,0.72)' : 'rgba(255,218,162,0.52)'
+        );
+      } else if (state.boss.kind === 'mistFlea') {
+        addLight(
+          state.boss.x + state.boss.w / 2,
+          state.boss.y + 42,
+          state.boss.yellowPhase ? 350 : 320,
+          state.boss.yellowPhase ? 'rgba(245, 214, 114, 0.64)' : 'rgba(75, 227, 143, 0.56)'
         );
       } else {
         addLight(state.boss.x + state.boss.w / 2, state.boss.y + 44, 300, 'rgba(255,232,208,0.48)');

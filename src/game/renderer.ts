@@ -6,6 +6,13 @@ import {
   drawProjectiles,
 } from './renderer/entitiesRenderer';
 import { DynamicLightingPass } from './renderer/lightingRenderer';
+import {
+  drawBambooAmbientCitizens,
+  drawBambooBouncePads,
+  drawCenoteCrimsonRays,
+} from './renderer/bambooRenderer';
+import { drawKabutoWardenBoss } from './renderer/kabutoRenderer';
+import { drawMistClouds, drawMistFleaBoss } from './renderer/mistFleaRenderer';
 import { drawDashGhost, drawPlayer } from './renderer/playerRenderer';
 import {
   createSkyAssets,
@@ -73,7 +80,9 @@ export class GameRenderer {
           ? '168,199,216'
           : key === 'crimson'
             ? '196,46,56'
-            : '239,231,214';
+            : key === 'jade'
+              ? '75,227,143'
+              : '239,231,214';
     const sprite = this.art.getGlowSprite(key, rgb);
     const prev = ctx.globalAlpha;
     ctx.globalAlpha = prev * alpha;
@@ -88,11 +97,18 @@ export class GameRenderer {
     // 1. Painterly Simplex-Noise Ink-Wash Sky Backdrop
     drawSkyBackdrop(ctx, width, height, state, this.art);
 
-    // 2. Volumetric Celestial Light Shafts
-    drawGodRays(ctx, width, height, state, this.sky.godRays);
+    const isBamboo = state.room.biome === 'bambooForest' || state.room.biome === 'bambooCity';
+    const isMistSanctuary = state.room.biome === 'mistSanctuary';
 
-    // 3. The "False Stars"
-    drawFalseStars(ctx, width, height, state, this.sky.stars, this.drawGlow);
+    // 2. Volumetric Celestial Light Shafts
+    if (!isBamboo && !isMistSanctuary) {
+      drawGodRays(ctx, width, height, state, this.sky.godRays);
+    }
+
+    // 3. The "False Stars" (hidden in the peaceful godless bamboo valley & underground Mist Sanctuary!)
+    if (!isBamboo && !isMistSanctuary) {
+      drawFalseStars(ctx, width, height, state, this.sky.stars, this.drawGlow);
+    }
 
     const isObservatory =
       state.room.id === 'santuario_ojos' ||
@@ -104,15 +120,20 @@ export class GameRenderer {
       state.room.biome === 'crimsonCaves' ||
       state.room.biome === 'cenote' ||
       state.room.biome === 'antCity' ||
-      state.room.biome === 'moonCommune';
+      state.room.biome === 'moonCommune' ||
+      state.room.biome === 'bathhouse' ||
+      isMistSanctuary;
 
-    // 4. Multi-Plane Backdrop: 2.5D Glass Observatory, Tower Belfry, Act 2 Caverns/Cenote/City, Fungal Cavern, or Obsidian Dunes
-    if (isObservatory) {
+    // 4. Multi-Plane Backdrop: 2.5D Glass Observatory, Tower Belfry, Act 2 Caverns/Cenote/City, Fungal Cavern, Bamboo Valley, or Obsidian Dunes
+    if (isBamboo) {
+      // already rendered in drawSkyBackdrop via drawBambooBackdrop
+    } else if (isObservatory) {
       drawObservatoryBackdrop(ctx, width, height, state);
     } else if (isTower) {
       drawTowerBackdrop(ctx, width, height, state);
     } else if (isAct2) {
       drawAct2Backdrop(ctx, width, height, state);
+      drawCenoteCrimsonRays(ctx, width, height, state);
     } else if (isFungal) {
       drawFungalBackdrop(ctx, width, height, state);
     } else {
@@ -150,9 +171,11 @@ export class GameRenderer {
     // 6. Room Exit Glow Hints
     drawExitHints(ctx, state);
 
-    // 7. Textured Carved Platforms, Terrain & Aquatic Currents / Cenote Pools
+    // 7. Textured Carved Platforms, Terrain, Bounce Pads & Aquatic Currents / Cenote Pools
     drawPlatforms(ctx, state, patterns);
+    drawBambooBouncePads(ctx, state, this.drawGlow);
     drawWaterZones(ctx, state, this.drawGlow);
+    drawBambooAmbientCitizens(ctx, state, this.drawGlow);
     // 7.5 Hot spring basins (steaming stone pools with a copper sign)
     for (const spring of state.room.hotSprings ?? []) {
       drawHotSpringBasin(ctx, spring, state.time, this.drawGlow);
@@ -194,18 +217,31 @@ export class GameRenderer {
       drawEnemy(ctx, e, state.time, this.drawGlow);
     }
 
-    // 14. Bosses: Nana del Abismo (Act I) & Campanario de la Estrella Lejana (Act II)
-    if (state.boss && !state.boss.defeated) {
-      if (state.boss.kind === 'bellKnight') {
-        drawBellKnightBoss(ctx, state.boss, state.time, this.drawGlow);
-      } else {
-        drawChildFacedSpiderBoss(ctx, state.boss, state.time, this.drawGlow);
+    // 14. Bosses: Nana del Abismo (Act I), Campanario de la Estrella Lejana (Act 1.5), Kurokabu & Espíritu de la Pulga (Act II)
+    if (state.boss) {
+      if (state.boss.kind === 'kabutoWarden' && (state.boss.active || state.boss.defeated)) {
+        drawKabutoWardenBoss(ctx, state.boss, state.time, this.drawGlow);
+      } else if (state.boss.kind === 'mistFlea' && !state.boss.defeated) {
+        drawMistFleaBoss(ctx, state.boss, state.time, this.drawGlow);
+      } else if (!state.boss.defeated) {
+        if (state.boss.kind === 'bellKnight') {
+          drawBellKnightBoss(ctx, state.boss, state.time, this.drawGlow);
+        } else {
+          drawChildFacedSpiderBoss(ctx, state.boss, state.time, this.drawGlow);
+        }
       }
+    }
+    if (state.mistClouds && state.mistClouds.length > 0) {
+      drawMistClouds(ctx, state.mistClouds, state.time);
     }
 
     // 14.5 Town NPCs: indoor bugs rendered behind foreground house door frames
-    const npcVisible = (npc: NpcDef): boolean =>
-      !npc.requiresFlag || Boolean(state.npcFlags?.has(npc.requiresFlag));
+    const npcVisible = (npc: NpcDef): boolean => {
+      if (npc.id === 'npc_kurokabu_guard' && state.boss?.kind === 'kabutoWarden' && (state.boss.active || state.boss.defeated)) {
+        return false;
+      }
+      return !npc.requiresFlag || Boolean(state.npcFlags?.has(npc.requiresFlag));
+    };
     for (const npc of state.room.npcs ?? []) {
       if (!npc.interior || !npcVisible(npc)) continue;
       drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook, state.domeWatcherKilled);
@@ -258,8 +294,10 @@ export class GameRenderer {
     // 19. Subtle Dynamic Atmospheric Lightmap
     this.lighting.drawDynamicLighting(ctx, width, height, state);
 
-    // 20. Foreground Drifting Ash & Embers
-    drawForegroundAsh(ctx, width, height, state.time, this.sky.ashMotes);
+    // 20. Foreground Drifting Ash & Embers (omitted inside underground Mist Sanctuary)
+    if (!isMistSanctuary) {
+      drawForegroundAsh(ctx, width, height, state.time, this.sky.ashMotes);
+    }
 
     // 21. Fine-Art Cotton Paper / Charcoal Grain Overlay
     if (patterns.paperGrain) {

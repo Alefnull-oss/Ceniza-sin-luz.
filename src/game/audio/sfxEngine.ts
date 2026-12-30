@@ -296,7 +296,21 @@ export function playNpcVoiceSfx(
             ? { base: 138, range: 38, formant: 480, syllables: 3, step: 0.155, dur: 0.13, wave: 'sawtooth' as OscillatorType, vibrato: 4, chitter: false }
             : visual === 'towerMadman'
               ? { base: 295, range: 215, formant: 1320, syllables: 6, step: 0.072, dur: 0.068, wave: 'sawtooth' as OscillatorType, vibrato: 17, chitter: true }
-              : { base: 225, range: 78, formant: 820, syllables: 4, step: 0.11, dur: 0.09, wave: 'triangle' as OscillatorType, vibrato: 7, chitter: true };
+              : visual === 'stagBeetle'
+                ? { base: 152, range: 48, formant: 560, syllables: 4, step: 0.13, dur: 0.105, wave: 'triangle' as OscillatorType, vibrato: 5, chitter: true }
+                : visual === 'kabutoGuard'
+                  ? { base: 122, range: 42, formant: 470, syllables: 4, step: 0.135, dur: 0.115, wave: 'sawtooth' as OscillatorType, vibrato: 4, chitter: true }
+                  : visual === 'beetleTeaMaster'
+                    ? { base: 198, range: 55, formant: 720, syllables: 4, step: 0.125, dur: 0.1, wave: 'triangle' as OscillatorType, vibrato: 6, chitter: false }
+                    : visual === 'beetleArtisan'
+                      ? { base: 235, range: 72, formant: 880, syllables: 4, step: 0.105, dur: 0.085, wave: 'triangle' as OscillatorType, vibrato: 7, chitter: true }
+                      : visual === 'beetleChild'
+                        ? { base: 490, range: 175, formant: 2050, syllables: 5, step: 0.075, dur: 0.058, wave: 'triangle' as OscillatorType, vibrato: 9, chitter: true }
+                        : visual === 'beetleMerchant'
+                          ? { base: 185, range: 66, formant: 690, syllables: 4, step: 0.11, dur: 0.095, wave: 'triangle' as OscillatorType, vibrato: 6, chitter: true }
+                          : visual === 'beetleCitizen'
+                            ? { base: 295, range: 96, formant: 1180, syllables: 4, step: 0.1, dur: 0.08, wave: 'sine' as OscillatorType, vibrato: 8, chitter: true }
+                            : { base: 225, range: 78, formant: 820, syllables: 4, step: 0.11, dur: 0.09, wave: 'triangle' as OscillatorType, vibrato: 7, chitter: true };
 
   const count = mood === 'surprised' ? 2 : mood === 'silent' ? 1 : mood === 'hostile' ? 2 : profile.syllables;
   const vowelFreqs = [profile.formant * 0.82, profile.formant * 1.15, profile.formant * 0.96, profile.formant * 1.32];
@@ -852,3 +866,155 @@ export function playDrinkSfx(ctx: AudioContext, sfxGain: GainNode): void {
   g.connect(sfxGain);
   src.start(now);
 }
+
+/** Crisp metallic katana/spear deflect ring when hitting Kurokabu's golden guard. */
+export function playArmorDeflectSfx(ctx: AudioContext, sfxGain: GainNode, pitchMult = 1): void {
+  const now = ctx.currentTime;
+  const base = 1120 * Math.max(0.7, Math.min(1.4, pitchMult)) * jitter();
+  [1, 1.49, 2.32, 3.1].forEach((ratio, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = idx < 2 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(base * ratio, now);
+    osc.frequency.exponentialRampToValueAtTime(base * ratio * 0.96, now + 0.34);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime((idx === 0 ? 0.24 : 0.14) / (idx + 1), now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34 - idx * 0.05);
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  });
+
+  // High metallic scrape noise transient
+  const len = Math.floor(ctx.sampleRate * 0.06);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 3200;
+  const ng = ctx.createGain();
+  ng.gain.value = 0.18;
+  src.connect(hp);
+  hp.connect(ng);
+  ng.connect(sfxGain);
+  src.start(now);
+}
+
+/** Taut wooden creak of drawing Kurokabu's yumi bow. */
+export function playBowDrawSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const bp = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(145 * jitter(), now);
+  osc.frequency.exponentialRampToValueAtTime(240, now + 0.26);
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(620, now);
+  bp.frequency.exponentialRampToValueAtTime(1080, now + 0.26);
+  bp.Q.value = 4.2;
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.11, now + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+  osc.connect(bp);
+  bp.connect(g);
+  g.connect(sfxGain);
+  osc.start(now);
+  osc.stop(now + 0.3);
+}
+
+/** Crisp bowstring snap + feathered arrow whistle. */
+export function playArrowReleaseSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
+  const twang = ctx.createOscillator();
+  const tg = ctx.createGain();
+  twang.type = 'triangle';
+  twang.frequency.setValueAtTime(290 * jitter(), now);
+  twang.frequency.exponentialRampToValueAtTime(98, now + 0.14);
+  tg.gain.setValueAtTime(0.0001, now);
+  tg.gain.linearRampToValueAtTime(0.24, now + 0.004);
+  tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+  twang.connect(tg);
+  tg.connect(sfxGain);
+  twang.start(now);
+  twang.stop(now + 0.16);
+
+  const len = Math.floor(ctx.sampleRate * 0.16);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2800 * jitter(), now);
+  bp.frequency.exponentialRampToValueAtTime(1150, now + 0.16);
+  bp.Q.value = 2.8;
+  const ng = ctx.createGain();
+  ng.gain.value = 0.22;
+  src.connect(bp);
+  bp.connect(ng);
+  ng.connect(sfxGain);
+  src.start(now);
+}
+
+/** Sharp low-to-high thrusting whoosh for Kurokabu's yari spear. */
+export function playSpearWhooshSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * 0.2);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(t * Math.PI), 0.75);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1250 * jitter(), now);
+  bp.frequency.exponentialRampToValueAtTime(280, now + 0.2);
+  bp.Q.value = 1.9;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.3, now + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+  src.connect(bp);
+  bp.connect(g);
+  g.connect(sfxGain);
+  src.start(now);
+}
+
+/** Hollow shishi-odoshi / hyoshigi wooden bamboo clack accent. */
+export function playBambooClackSfx(ctx: AudioContext, sfxGain: GainNode, pitchMult = 1): void {
+  const now = ctx.currentTime;
+  const f = 660 * Math.max(0.65, Math.min(1.5, pitchMult)) * jitter();
+  [1, 1.82].forEach((ratio, idx) => {
+    const osc = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f * ratio, now);
+    osc.frequency.exponentialRampToValueAtTime(f * ratio * 0.88, now + 0.085);
+    bp.type = 'bandpass';
+    bp.frequency.value = f * ratio * 1.15;
+    bp.Q.value = 5.5;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(idx === 0 ? 0.34 : 0.14, now + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  });
+}
+

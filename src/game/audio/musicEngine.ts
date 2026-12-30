@@ -448,14 +448,36 @@ export function tickAtmosphericMusic(
     if (n !== null) playOcarinaNote(ctx, musicGain, n, 0.15, 0.95);
     if (d !== null) playWoodDrumNote(ctx, musicGain, d, 0.16);
     if (idx % 6 === 0) playCelloPulse(ctx, musicGain, idx === 0 ? 45 : 50, 0.1, 0.55);
-  } else if (mood === 'moonCommune') {
-    // Melchor's lunar nocturne: glassy F Lydian music-box moonrise figure over a soft low drone
-    const motif = [65, null, null, 69, null, 72, null, 76, null, 77, null, null, 76, null, 72, null];
+  } else if (mood === 'cenoteParkour') {
+    const motif = [60, 64, 67, 71, 74, 71, 67, 64, 62, 66, 69, 74, 71, 69, 66, 62];
+    const idx = step % 16;
+    playMusicBoxNote(ctx, musicGain, motif[idx] + 12, 0.1, 1.4);
+    if (idx % 4 === 0) playWoodDrumNote(ctx, musicGain, 48, 0.12);
+  } else if (mood === 'bambooForest') {
+    const motif = [62, null, 66, null, 69, null, 66, 64, 62, null, null, 69, 71, null, 69, null];
     const idx = step % 16;
     const n = motif[idx];
-    if (n !== null) playMusicBoxNote(ctx, musicGain, n + 12, 0.095, 4.6);
-    if (idx % 8 === 0) playCelloPulse(ctx, musicGain, idx === 0 ? 41 : 36, 0.11, 1.6);
-    if (idx === 4 || idx === 12) playPianoNote(ctx, musicGain, idx === 4 ? 72 : 74, 0.06, 3.6);
+    if (n !== null) playOcarinaNote(ctx, musicGain, n, 0.11, 2.2);
+    if (idx % 8 === 0) playWoodDrumNote(ctx, musicGain, 57, 0.08);
+  } else if (mood === 'bambooCity') {
+    const motif = [67, 69, 71, null, 74, 71, 69, 67, 69, 71, 74, null, 76, 74, 71, null];
+    const idx = step % 16;
+    const n = motif[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n, 0.11, 1.5);
+    if (idx % 4 === 0) playWoodDrumNote(ctx, musicGain, idx % 8 === 0 ? 50 : 57, 0.11);
+  } else if (mood === 'beetleBoss') {
+    const motif = [62, 63, 69, 67, 62, 69, 72, 69, 67, 63, 62, 69, 67, 63, 62, null];
+    const idx = step % 16;
+    const n = motif[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n, bossPhase === 2 ? 0.14 : 0.11, 0.9);
+    if (idx % 2 === 0) playWoodDrumNote(ctx, musicGain, idx % 4 === 0 ? 45 : 52, bossPhase === 2 ? 0.16 : 0.13);
+  } else if (mood === 'mistFleaBoss') {
+    // Fierce C# harmonic minor motif for the fallback Web Audio pulse
+    const motif = [61, 68, 72, 68, 73, 72, 68, 66, 68, 72, 73, 76, 73, 72, 68, 61];
+    const idx = step % 16;
+    const n = motif[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n, bossPhase === 2 ? 0.16 : 0.13, 0.78);
+    if (idx % 2 === 0) playWoodDrumNote(ctx, musicGain, idx % 4 === 0 ? 43 : 49, bossPhase === 2 ? 0.18 : 0.15);
   }
 }
 
@@ -562,7 +584,9 @@ export class AtmosphericMusicDirector {
     this.profile = getMoodScoreProfile(mood);
 
     this.targetBpm =
-      (mood === 'boss' || mood === 'towerBoss') && this.bossPhase === 2 && this.profile.bpmPhase2
+      (mood === 'boss' || mood === 'towerBoss' || mood === 'beetleBoss' || mood === 'mistFleaBoss') &&
+      this.bossPhase === 2 &&
+      this.profile.bpmPhase2
         ? this.profile.bpmPhase2
         : this.profile.bpm;
 
@@ -578,27 +602,29 @@ export class AtmosphericMusicDirector {
     const stringsCutoff =
       mood === 'silence'
         ? 220
-        : mood === 'boss' || mood === 'towerBoss'
+        : mood === 'boss' || mood === 'towerBoss' || mood === 'beetleBoss' || mood === 'mistFleaBoss'
           ? this.bossPhase === 2
-            ? 1920
-            : 1360
+            ? 2080
+            : 1460
           : mood === 'depths'
             ? 700
-            : mood === 'town'
-              ? 1220
+            : mood === 'town' || mood === 'bambooCity'
+              ? 1380
               : mood === 'sanctuary' || mood === 'victory' || mood === 'observatory' || mood === 'tower'
                 ? 1560
                 : mood === 'fungal'
                   ? 1680
-                  : mood === 'cenote'
-                    ? 1620
-                    : mood === 'antCity'
-                      ? 1420
-                      : mood === 'moonCommune'
-                        ? 1740
-                        : mood === 'dome' || mood === 'crimsonCaves'
-                        ? 1120
-                        : 1020;
+                  : mood === 'cenote' || mood === 'cenoteParkour'
+                    ? 1680
+                    : mood === 'bambooForest'
+                      ? 1520
+                      : mood === 'antCity'
+                        ? 1420
+                        : mood === 'moonCommune'
+                          ? 1740
+                          : mood === 'dome' || mood === 'crimsonCaves'
+                            ? 1120
+                            : 1020;
     this.rack.setStringsCutoff(stringsCutoff, 1.0);
 
     if (moodChanged) {
@@ -612,7 +638,12 @@ export class AtmosphericMusicDirector {
   public setBossPhase(phase: 1 | 2): void {
     if (this.bossPhase === phase) return;
     this.bossPhase = phase;
-    if (this.mood === 'boss' || this.mood === 'towerBoss') {
+    if (
+      this.mood === 'boss' ||
+      this.mood === 'towerBoss' ||
+      this.mood === 'beetleBoss' ||
+      this.mood === 'mistFleaBoss'
+    ) {
       this.setMood(this.mood, true);
     }
   }
@@ -692,7 +723,11 @@ export class AtmosphericMusicDirector {
   ): void {
     if (this.mood === 'silence') return;
     const harmony = this.currentHarmony;
-    const isBoss = this.mood === 'boss' || this.mood === 'towerBoss';
+    const isBoss =
+      this.mood === 'boss' ||
+      this.mood === 'towerBoss' ||
+      this.mood === 'beetleBoss' ||
+      this.mood === 'mistFleaBoss';
     const isPhase2 = isBoss && this.bossPhase === 2;
     const sectionB = Math.floor(bar / 4) % 2 === 1;
     const barDurSec = stepSec * profile.stepsPerBar * 0.92;
@@ -728,6 +763,8 @@ export class AtmosphericMusicDirector {
           this.mood === 'fungal' ||
           this.mood === 'dome' ||
           this.mood === 'cenote' ||
+          this.mood === 'cenoteParkour' ||
+          this.mood === 'bambooForest' ||
           this.mood === 'antCity' ||
           this.mood === 'moonCommune' ||
           this.mood === 'victory' ||
@@ -736,6 +773,7 @@ export class AtmosphericMusicDirector {
           (this.mood === 'fungal' && sectionB) ||
           this.mood === 'dome' ||
           this.mood === 'cenote' ||
+          this.mood === 'cenoteParkour' ||
           this.mood === 'tower' ||
           this.mood === 'towerBoss')
       ) {
@@ -775,7 +813,7 @@ export class AtmosphericMusicDirector {
       }
     }
 
-    // 2. Boss Cello Staccato Ostinato OR Reborn-inspired Circular-Breathing Sax/Reed Ostinato
+    // 2. Boss Cello Staccato Ostinato OR Fierce Koto/Shamisen Ostinato for Kurokabu!
     if (isBoss && step % 2 === 0) {
       const ostinatoPool = harmony.padVoicing;
       const cellNote =
@@ -783,12 +821,35 @@ export class AtmosphericMusicDirector {
           ? harmony.bassNote
           : ostinatoPool[step % ostinatoPool.length] ?? harmony.bassNote;
       const lowerCell = Note.transpose(cellNote, step % 6 === 0 ? '1P' : '-8P') || cellNote;
-      this.rack.playBossOstinato(
-        lowerCell,
-        stepSec * 0.85,
-        time,
-        humanizeVelocity(isPhase2 ? 0.8 : 0.64, step, bar, 0.08)
-      );
+      if (this.mood === 'beetleBoss') {
+        this.rack.playKoto(
+          lowerCell,
+          stepSec * 0.72,
+          time,
+          humanizeVelocity(isPhase2 ? 0.88 : 0.76, step, bar, 0.08)
+        );
+      } else if (this.mood === 'mistFleaBoss') {
+        // Dual-layer fierce ostinato: bowed contrabass pulse + razor-sharp guzheng/koto edge!
+        this.rack.playBossOstinato(
+          lowerCell,
+          stepSec * 0.78,
+          time,
+          humanizeVelocity(isPhase2 ? 0.9 : 0.78, step, bar, 0.08)
+        );
+        this.rack.playKoto(
+          Note.transpose(lowerCell, '8P') || lowerCell,
+          stepSec * 0.56,
+          time + stepSec * 0.25,
+          humanizeVelocity(isPhase2 ? 0.84 : 0.7, step, bar, 0.09)
+        );
+      } else {
+        this.rack.playBossOstinato(
+          lowerCell,
+          stepSec * 0.85,
+          time,
+          humanizeVelocity(isPhase2 ? 0.8 : 0.64, step, bar, 0.08)
+        );
+      }
     } else if (this.mood === 'fungal') {
       if (step % 2 === 0) {
         const reedPool = harmony.padVoicing;
@@ -864,18 +925,51 @@ export class AtmosphericMusicDirector {
       }
     }
 
-    // 3. Felt Piano Lead Theme (alternating Phrase A and Phrase B every 4 bars)
+    // 3. Lead Theme (Shakuhachi/Koto for Japanese zones, Felt Piano elsewhere)
+    const isJapaneseMood =
+      this.mood === 'bambooForest' ||
+      this.mood === 'bambooCity' ||
+      this.mood === 'beetleBoss' ||
+      this.mood === 'cenoteParkour' ||
+      this.mood === 'mistFleaBoss';
     const melodyRow = sectionB ? profile.melodyB : profile.melodyA;
     const deg = melodyRow[step % melodyRow.length];
     if (deg !== null && deg !== undefined) {
       const restBar = (this.mood === 'desert' || this.mood === 'depths') && bar % 8 === 7;
       if (!restBar) {
         const note = pickScaleNote(harmony.scaleNotes, deg);
-        const vel = humanizeVelocity(isBoss ? 0.78 : 0.72, step, bar, 0.12);
+        const vel = humanizeVelocity(isBoss ? 0.82 : 0.72, step, bar, 0.1);
         const dur = isBoss ? stepSec * 0.9 : step % 4 === 0 ? stepSec * 3.2 : stepSec * 2.1;
-        this.rack.playPiano(note, dur, time, vel);
 
-        if ((isPhase2 && step % 3 === 0) || (this.mood === 'victory' && sectionB && step % 4 === 0)) {
+        if (this.mood === 'bambooForest') {
+          this.rack.playShakuhachi(note, dur * 1.3, time, vel * 0.95);
+        } else if (this.mood === 'bambooCity') {
+          this.rack.playKoto(note, dur * 0.78, time, vel);
+          if (step % 8 === 0) {
+            this.rack.playShakuhachi(note, stepSec * 4.2, time + 0.012, vel * 0.66);
+          }
+        } else if (this.mood === 'beetleBoss') {
+          this.rack.playKoto(note, stepSec * 0.72, time, vel * 0.95);
+          if (step === 0 || (isPhase2 && step === 8)) {
+            this.rack.playShakuhachi(Note.transpose(note, '8P') ?? note, stepSec * 3.8, time, vel * 0.82);
+          }
+        } else if (this.mood === 'mistFleaBoss') {
+          this.rack.playKoto(note, stepSec * 0.62, time, vel * 1.0);
+          if (step % 4 === 0) {
+            this.rack.playTranscendentLead(
+              Note.transpose(note, '8P') ?? note,
+              stepSec * 2.8,
+              time,
+              vel * (isPhase2 ? 0.92 : 0.76)
+            );
+          }
+        } else if (this.mood === 'cenoteParkour') {
+          this.rack.playKoto(note, stepSec * 0.82, time, vel * 0.86);
+        } else {
+          this.rack.playPiano(note, dur, time, vel);
+        }
+
+        if (!isJapaneseMood && ((isPhase2 && step % 3 === 0) || (this.mood === 'victory' && sectionB && step % 4 === 0))) {
           const upper = Note.transpose(note, '8P');
           if (upper) {
             this.rack.playPiano(upper, stepSec * 1.6, time + 0.014, vel * 0.62);
@@ -884,49 +978,90 @@ export class AtmosphericMusicDirector {
       }
     }
 
-    // 4. Polyphonic Desert Harp (Euclidean arpeggio accents)
+    // 4. Polyphonic Koto Plucks (Japanese/Parkour) OR Desert Harp
     if (profile.harpPulse[step % profile.harpPulse.length] === 1) {
       const arpNote = harmony.arpNotes[this.harpCursor % harmony.arpNotes.length];
       this.harpCursor += 1;
       const harpVel = humanizeVelocity(0.62, step, bar, 0.09);
-      this.rack.playHarp(arpNote, stepSec * 2.4, time + 0.008, harpVel);
+      if (isJapaneseMood) {
+        this.rack.playKoto(arpNote, stepSec * 1.6, time + 0.006, harpVel * 0.86);
+      } else {
+        this.rack.playHarp(arpNote, stepSec * 2.4, time + 0.008, harpVel);
+      }
     }
 
-    // 5. Haunted Music Box / Starlight Celesta
+    // 5. Suikinkutsu Crystalline Water-Bell (Japanese/Cenote) OR Music Box Celesta
     const chimeDeg = profile.chimePattern[step % profile.chimePattern.length];
     if (chimeDeg !== null && chimeDeg !== undefined) {
       const chimeNote = pickScaleNote(harmony.scaleNotes, chimeDeg);
       const chimeVel = humanizeVelocity(isBoss ? (isPhase2 ? 0.78 : 0.64) : 0.48, step, bar, 0.08);
-      this.rack.playMusicBox(
-        chimeNote,
-        isBoss ? stepSec * 1.4 : stepSec * 2.6,
-        time,
-        chimeVel
-      );
-      if (isPhase2 && step % 3 === 0) {
-        const octaveAbove = Note.transpose(chimeNote, '8P');
-        if (octaveAbove) {
-          this.rack.playMusicBox(octaveAbove, stepSec * 0.9, time + 0.014, chimeVel * 0.56);
+      if (isJapaneseMood) {
+        this.rack.playSuikinkutsu(
+          chimeNote,
+          isBoss ? stepSec * 1.5 : stepSec * 3.0,
+          time,
+          chimeVel
+        );
+      } else {
+        this.rack.playMusicBox(
+          chimeNote,
+          isBoss ? stepSec * 1.4 : stepSec * 2.6,
+          time,
+          chimeVel
+        );
+        if (isPhase2 && step % 3 === 0) {
+          const octaveAbove = Note.transpose(chimeNote, '8P');
+          if (octaveAbove) {
+            this.rack.playMusicBox(octaveAbove, stepSec * 0.9, time + 0.014, chimeVel * 0.56);
+          }
         }
       }
     }
 
-    // 6. Euclidean Ritual Percussion (Tomb Drum, Shimmer Bell, Sand Brush)
+    // 6. Euclidean Ritual Percussion (Taiko & Hyoshigi for Japanese moods, Tomb Drum elsewhere)
     const drumMask =
       isPhase2 && profile.drumPulsePhase2 ? profile.drumPulsePhase2 : profile.drumPulse;
     if (drumMask[step % drumMask.length] === 1) {
-      const drumNote = isBoss ? (step === 0 ? 'D1' : 'A1') : 'D1';
-      const drumVel = isBoss ? (isPhase2 ? 0.84 : 0.68) : this.mood === 'depths' ? 0.54 : 0.36;
-      this.rack.playTombDrum(
-        drumNote,
-        isBoss ? stepSec * 0.8 : stepSec * 1.5,
-        time,
-        humanizeVelocity(drumVel, step, bar, 0.08)
-      );
+      if (isJapaneseMood) {
+        const taikoNote = step === 0 ? 'D1' : step % 4 === 0 ? 'G1' : 'A1';
+        const taikoVel =
+          this.mood === 'mistFleaBoss'
+            ? isPhase2 ? 0.98 : 0.86
+            : this.mood === 'beetleBoss'
+              ? isPhase2 ? 0.9 : 0.78
+              : this.mood === 'bambooCity'
+                ? 0.56
+                : this.mood === 'cenoteParkour'
+                  ? 0.52
+                  : 0.34;
+        this.rack.playTaiko(taikoNote, this.mood === 'bambooForest' ? 1.1 : 0.56, time, humanizeVelocity(taikoVel, step, bar, 0.08));
+        if (this.mood === 'mistFleaBoss' && (step === 0 || step === 8)) {
+          this.rack.playTombDrum('C#1', stepSec * 1.4, time, humanizeVelocity(0.92, step, bar, 0.06));
+        }
+      } else {
+        const drumNote = isBoss ? (step === 0 ? 'D1' : 'A1') : 'D1';
+        const drumVel = isBoss ? (isPhase2 ? 0.84 : 0.68) : this.mood === 'depths' ? 0.54 : 0.36;
+        this.rack.playTombDrum(
+          drumNote,
+          isBoss ? stepSec * 0.8 : stepSec * 1.5,
+          time,
+          humanizeVelocity(drumVel, step, bar, 0.08)
+        );
+      }
     }
 
     if (profile.metalPulse[step % profile.metalPulse.length] === 1) {
-      if (isBoss) {
+      if (this.mood === 'beetleBoss' || this.mood === 'mistFleaBoss') {
+        this.rack.playHyoshigi(time, humanizeVelocity(isPhase2 ? 0.7 : 0.54, step, bar, 0.08));
+      } else if (this.mood === 'bambooCity' || this.mood === 'cenoteParkour') {
+        if (step % 4 === 2) {
+          this.rack.playHyoshigi(time, humanizeVelocity(this.mood === 'bambooCity' ? 0.38 : 0.3, step, bar, 0.06));
+        }
+      } else if (this.mood === 'bambooForest') {
+        if (step === 12 && bar % 2 === 0) {
+          this.rack.playHyoshigi(time, humanizeVelocity(0.24, step, bar, 0.04));
+        }
+      } else if (isBoss) {
         this.rack.playSandBrush(
           0.12,
           time,

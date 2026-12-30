@@ -3,6 +3,7 @@ import type { PickupItem, PropDeco, ShortcutGate } from '../types';
 import { drawFungalWatcherEyes, drawSeedOfLife, drawSpecialProp, type WatchTarget } from './fungalRenderer';
 import { drawAct2Prop } from './act2Renderer';
 import { drawAct2Platform } from './act2Surfaces';
+import { drawBambooPlatform, drawBambooProp } from './bambooRenderer';
 import { drawTowerProp } from './towerRenderer';
 import { drawTownProp } from './townRenderer';
 import type { DrawGlowFn, RenderState } from './types';
@@ -158,6 +159,8 @@ export function drawProp(
     // rendered by towerRenderer
   } else if (drawAct2Prop(ctx, prop, time, drawGlow, crimsonGateExploded)) {
     // rendered by act2Renderer
+  } else if (drawBambooProp(ctx, prop, time, drawGlow)) {
+    // rendered by bambooRenderer
   } else {
     drawSpecialProp(ctx, prop, time, drawGlow, playerLook);
   }
@@ -212,6 +215,21 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
       ctx.strokeStyle = 'rgba(232, 64, 82, 0.45)';
       ctx.lineWidth = 2;
       ctx.strokeRect(exit.x, exit.y, 10, exit.h);
+      ctx.restore();
+      continue;
+    }
+    if (exit.requiresBambooBossDefeated && !state.bambooBossDefeated) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(242, 194, 114, 0.14)';
+      ctx.fillRect(exit.x, exit.y, 16, exit.h);
+      ctx.strokeStyle = 'rgba(242, 194, 114, 0.62)';
+      ctx.lineWidth = 2;
+      for (let y = exit.y; y < exit.y + exit.h; y += 26) {
+        ctx.beginPath();
+        ctx.moveTo(exit.x, y);
+        ctx.lineTo(exit.x + 16, y + 18);
+        ctx.stroke();
+      }
       ctx.restore();
       continue;
     }
@@ -277,10 +295,20 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
         ? '240,150,96'
         : biome === 'cenote'
           ? '120,210,200'
-          : biome === 'moonCommune'
-            ? '226,236,248'
-            : '182,208,228';
-    const isAct2 = biome === 'crimsonCaves' || biome === 'antCity' || biome === 'cenote' || biome === 'moonCommune';
+          : biome === 'mistSanctuary'
+            ? '75,227,143'
+            : biome === 'bathhouse'
+              ? '226,184,128'
+              : biome === 'moonCommune'
+                ? '226,236,248'
+                : '182,208,228';
+    const isAct2 =
+      biome === 'crimsonCaves' ||
+      biome === 'antCity' ||
+      biome === 'cenote' ||
+      biome === 'mistSanctuary' ||
+      biome === 'moonCommune' ||
+      biome === 'bathhouse';
     const pulse = (isAct2 ? 0.15 : 0.24) + Math.sin(state.time * 2.1 + exit.x) * (isAct2 ? 0.05 : 0.09);
     let g: CanvasGradient;
     if (exit.direction === 'right') {
@@ -305,6 +333,7 @@ export function drawPlatforms(
   patterns: ReturnType<ArtTextureLibrary['getPatterns']>
 ): void {
   for (const p of state.room.platforms) {
+    if (drawBambooPlatform(ctx, p, state.time, p.id ? state.crumbleStates?.[p.id] : undefined)) continue;
     if (p.kind === 'obsidian') {
       ctx.fillStyle = patterns.obsidian ?? '#090a0f';
       ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -1062,13 +1091,94 @@ export function drawLoreTablets(
   for (const tab of state.room.loreTablets) {
     const read = state.readTablets.has(tab.id);
     const isBellAltar = tab.kind === 'bellAltar';
+    const isBambooScroll = tab.kind === 'bambooScroll';
     const isStarmakerArtifact =
       tab.kind === 'reliquary' || tab.kind === 'brassLog' || tab.kind === 'starLoom' || isBellAltar;
     ctx.save();
     ctx.translate(tab.x, tab.y);
     const glowAlpha = read ? 0.16 : 0.36 + Math.sin(state.time * 2.4 + tab.x) * 0.1;
-    const glowY = tab.kind === 'starLoom' ? -72 : tab.kind === 'reliquary' || isBellAltar ? -70 : -52;
+    const glowY = tab.kind === 'starLoom' ? -72 : tab.kind === 'reliquary' || isBellAltar ? -70 : isBambooScroll ? -58 : -52;
     drawGlow(ctx, read || isBellAltar ? 'silver' : isStarmakerArtifact ? 'ivory' : 'amber', 0, glowY, 76, glowAlpha);
+
+    if (tab.kind === 'bambooScroll') {
+      // Carved Japanese cedar stand + hanging bamboo/washi scroll plaque with vermilion hanko seal!
+      const sway = Math.sin(state.time * 1.9 + tab.x * 0.04) * 1.6;
+      // Stone plinth base
+      ctx.fillStyle = '#38423f';
+      ctx.strokeStyle = '#141a18';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-28, -10, 56, 10);
+      ctx.strokeRect(-28, -10, 56, 10);
+      // Twin cedar uprights + curved protective mini-eave roof
+      ctx.fillStyle = '#5c3923';
+      ctx.fillRect(-22, -96, 6, 88);
+      ctx.fillRect(16, -96, 6, 88);
+      ctx.fillStyle = '#263038';
+      ctx.beginPath();
+      ctx.moveTo(-36, -94);
+      ctx.quadraticCurveTo(0, -108, 36, -94);
+      ctx.lineTo(32, -87);
+      ctx.quadraticCurveTo(0, -98, -32, -87);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#d4a25e';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-18, -102);
+      ctx.lineTo(18, -102);
+      ctx.stroke();
+      // Braided shimenawa rope tassel under eave
+      ctx.strokeStyle = '#c8aa74';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-16, -86);
+      ctx.quadraticCurveTo(0, -78, 16, -86);
+      ctx.stroke();
+      // Hanging bamboo/washi scroll sheet swaying gently
+      ctx.save();
+      ctx.translate(0, -82);
+      ctx.rotate(sway * 0.015);
+      // Top & bottom lacquered wooden rollers + brass finials
+      ctx.fillStyle = '#3b2416';
+      ctx.fillRect(-19, -2, 38, 5);
+      ctx.fillRect(-19, 54, 38, 5);
+      ctx.fillStyle = '#e0a960';
+      ctx.fillRect(-22, -2, 3, 5);
+      ctx.fillRect(19, -2, 3, 5);
+      ctx.fillRect(-22, 54, 3, 5);
+      ctx.fillRect(19, 54, 3, 5);
+      // Aged warm washi parchment scroll body
+      ctx.fillStyle = read ? '#c6baa2' : '#eee3c8';
+      ctx.strokeStyle = '#5c4b34';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-15, 3, 30, 51);
+      ctx.strokeRect(-15, 3, 30, 51);
+      // Silk brocade border bands
+      ctx.fillStyle = '#315460';
+      ctx.fillRect(-15, 3, 30, 6);
+      ctx.fillRect(-15, 48, 30, 6);
+      // Vertical ink brush calligraphy columns
+      ctx.strokeStyle = read ? 'rgba(34,30,26,0.52)' : 'rgba(22,18,16,0.82)';
+      ctx.lineWidth = 1.8;
+      for (const col of [7, 0, -7]) {
+        ctx.beginPath();
+        ctx.moveTo(col, 14);
+        ctx.lineTo(col + Math.sin(col) * 1.1, 22);
+        ctx.moveTo(col, 26);
+        ctx.lineTo(col - 0.8, 36);
+        if (col === 0) {
+          ctx.moveTo(col, 39);
+          ctx.lineTo(col, 44);
+        }
+        ctx.stroke();
+      }
+      // Vermilion hanko stamp seal in lower-left corner!
+      ctx.fillStyle = read ? 'rgba(168, 42, 48, 0.65)' : '#c82b34';
+      ctx.fillRect(-12, 38, 6, 6);
+      ctx.restore();
+      ctx.restore();
+      continue;
+    }
 
     if (tab.kind === 'bellAltar') {
       // Ornate silver bell-lectern altar with Seed of Life emblem

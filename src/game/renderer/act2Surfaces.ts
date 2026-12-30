@@ -22,6 +22,9 @@ const ACT2_FLOOR_KINDS: ReadonlySet<string> = new Set([
   'antbridge',
   'crimsonbrick',
   'moonashlar',
+  'cedarwood',
+  'bathstone',
+  'sanctuaryStone',
 ]);
 
 /** Deterministic 0..1 hash for per-block variation (stable across frames). */
@@ -349,6 +352,94 @@ function paintPlatform(g: Ctx, w: number, h: number, kind: string, isCenote: boo
     g.fillRect(0, 0, w, 2.6);
     g.fillStyle = '#ebb87c';
     g.fillRect(0, 0, w, 1.2);
+  } else if (kind === 'cedarwood') {
+    // Warm hinoki/cedar bathhouse timber planks with grain streaks, bevels and brass dowels
+    g.fillStyle = '#3b2419';
+    g.fillRect(0, 0, w, h);
+    const plankH = h <= 26 ? h : 18;
+    const rows = Math.ceil(h / plankH);
+    for (let r = 0; r < rows; r++) {
+      const py = r * plankH;
+      const rh = Math.min(plankH, h - py);
+      const stagger = (r % 2) * 58 + hash2(r, 2, seed) * 24;
+      let px = -stagger;
+      let k = 0;
+      while (px < w) {
+        const pw = 104 + hash2(r, k, seed + 5) * 62;
+        const x0 = Math.max(0, px);
+        const x1 = Math.min(w, px + pw);
+        const tone = (hash2(r, k, seed + 11) - 0.5) * 18;
+        g.fillStyle = tint('#5c3926', tone);
+        g.fillRect(x0, py, x1 - x0, rh);
+        // subtle wood grain lines
+        g.strokeStyle = 'rgba(28, 14, 9, 0.24)';
+        g.lineWidth = 1;
+        for (let gy = py + 4; gy < py + rh - 2; gy += 5) {
+          g.beginPath();
+          g.moveTo(x0, gy);
+          g.bezierCurveTo(
+            x0 + (x1 - x0) * 0.35,
+            gy + (hash2(r, k, gy) - 0.5) * 2.4,
+            x0 + (x1 - x0) * 0.7,
+            gy - (hash2(r, k, gy + 7) - 0.5) * 2.4,
+            x1,
+            gy
+          );
+          g.stroke();
+        }
+        // top highlight & plank gap
+        g.fillStyle = 'rgba(244, 198, 142, 0.14)';
+        g.fillRect(x0, py, x1 - x0, 1.2);
+        g.fillStyle = 'rgba(20, 10, 6, 0.58)';
+        g.fillRect(x0, py + rh - 1.2, x1 - x0, 1.2);
+        if (px > 0) {
+          g.fillRect(px, py, 1.6, rh);
+          // brass join dowels
+          g.fillStyle = 'rgba(218, 168, 106, 0.5)';
+          g.fillRect(px - 4, py + 4, 2, 2);
+          g.fillRect(px + 3, py + rh - 6, 2, 2);
+        }
+        px += pw;
+        k++;
+      }
+    }
+    const shade = g.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, 'rgba(255, 214, 160, 0.08)');
+    shade.addColorStop(1, 'rgba(12, 6, 4, 0.38)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, w, h);
+  } else if (kind === 'bathstone') {
+    // Honed warm jade-slate bath tiles with copper inlay band & damp mineral sheen
+    paintAshlar(g, w, h, { base: '#2c3d3f', mortar: '#121b1d', blockW: 54, courseH: 22, seed, lit: 0.11 });
+    // horizontal copper trim course near top
+    if (h >= 36) {
+      g.fillStyle = 'rgba(218, 164, 102, 0.36)';
+      g.fillRect(0, 15, w, 2);
+      g.fillStyle = 'rgba(14, 22, 24, 0.45)';
+      g.fillRect(0, 17, w, 1);
+    }
+    // subtle carved wave medallions along thick walls/decks
+    for (let i = 0, x = 36 + hash2(seed, 47) * 40; x < w - 28; i++, x += 126 + hash2(seed, i, 51) * 90) {
+      if (h < 42) break;
+      const my = 38 + hash2(seed, i, 53) * Math.max(1, h - 54);
+      g.strokeStyle = 'rgba(154, 224, 210, 0.2)';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(x, my, 8, Math.PI, 0);
+      g.arc(x + 12, my, 8, Math.PI, 0);
+      g.stroke();
+    }
+  } else if (kind === 'sanctuaryStone') {
+    // 3D-matched subterranean sanctuary masonry: clean dark slate-obsidian stone (#0d1613) with carved jade inlay (#1b3328)
+    paintAshlar(g, w, h, { base: '#0d1613', mortar: '#050a08', blockW: 78, courseH: 30, seed, lit: 0.05 });
+    if (h >= 36) {
+      g.fillStyle = '#1b3328';
+      g.fillRect(0, 14, w, 4);
+      g.fillStyle = 'rgba(82, 255, 161, 0.16)';
+      g.fillRect(0, 14, w, 1.2);
+      g.fillStyle = 'rgba(5, 10, 8, 0.65)';
+      g.fillRect(0, 18, w, 1.5);
+    }
   }
 }
 
@@ -434,6 +525,80 @@ export function drawAct2Platform(ctx: Ctx, p: Platform, state: RenderState): boo
       ctx.fillRect(p.x, p.y + 6, p.w, 2);
       ctx.fillStyle = '#f4f7fc';
       ctx.fillRect(p.x, p.y, p.w, 2);
+    } else if (kind === 'cedarwood') {
+      ctx.fillStyle = '#6e432b';
+      ctx.fillRect(p.x, p.y, p.w, 6);
+      ctx.fillStyle = '#d49a62';
+      ctx.fillRect(p.x, p.y + 4.5, p.w, 1.5);
+      ctx.fillStyle = '#f2cfa0';
+      ctx.fillRect(p.x, p.y, p.w, 1.6);
+    } else if (kind === 'bathstone') {
+      ctx.fillStyle = '#385254';
+      ctx.fillRect(p.x, p.y, p.w, 8);
+      ctx.fillStyle = '#98dfd0';
+      ctx.fillRect(p.x, p.y + 6, p.w, 2);
+      ctx.fillStyle = '#e0f8f2';
+      ctx.fillRect(p.x, p.y, p.w, 1.8);
+    } else if (kind === 'sanctuaryStone') {
+      ctx.fillStyle = '#1b3328';
+      ctx.fillRect(p.x, p.y, p.w, 8);
+      ctx.fillStyle = '#2d5844';
+      ctx.fillRect(p.x, p.y + 6, p.w, 2);
+      ctx.fillStyle = 'rgba(82, 255, 161, 0.44)';
+      ctx.fillRect(p.x, p.y, p.w, 1.6);
+
+      // Cantilevered stone corbel brackets under one-way sanctuary perches
+      if (p.oneWay) {
+        ctx.fillStyle = '#111a17';
+        ctx.strokeStyle = 'rgba(82, 255, 161, 0.28)';
+        ctx.lineWidth = 1.2;
+        for (const side of [-1, 1]) {
+          const bx = side < 0 ? p.x + 12 : p.x + p.w - 12;
+          ctx.beginPath();
+          ctx.moveTo(bx, p.y + p.h);
+          ctx.lineTo(bx + side * 20, p.y + p.h);
+          ctx.lineTo(bx, p.y + p.h + 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 3D-matched tiered carved jade ritual dais (#1b3328) centered flush on the arena dueling floor
+      if (state.room.id === 'camara_niebla_venenosa' && !p.oneWay && p.w >= 1000 && p.y >= 680) {
+        const cx = 980;
+        const daisGlow = ctx.createRadialGradient(cx, p.y - 6, 20, cx, p.y - 6, 300);
+        daisGlow.addColorStop(0, `rgba(60, 232, 138, ${0.22 + Math.sin(state.time * 2.1) * 0.05})`);
+        daisGlow.addColorStop(0.55, 'rgba(30, 128, 76, 0.1)');
+        daisGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = daisGlow;
+        ctx.fillRect(cx - 320, p.y - 160, 640, 175);
+
+        // Lower beveled jade dais tier (matches 3D CylinderGeometry 2.6..3.05m #1b3328)
+        ctx.fillStyle = '#152920';
+        ctx.beginPath();
+        ctx.moveTo(cx - 275, p.y + 4);
+        ctx.lineTo(cx - 256, p.y - 6);
+        ctx.lineTo(cx + 256, p.y - 6);
+        ctx.lineTo(cx + 275, p.y + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Upper jade ritual platform rim (smooth visual elevation, zero hitbox snag)
+        ctx.fillStyle = '#1b3328';
+        ctx.beginPath();
+        ctx.moveTo(cx - 236, p.y - 4);
+        ctx.lineTo(cx - 220, p.y - 13);
+        ctx.lineTo(cx + 220, p.y - 13);
+        ctx.lineTo(cx + 236, p.y - 4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(82, 255, 161, 0.56)';
+        ctx.fillRect(cx - 220, p.y - 13, 440, 1.8);
+        ctx.fillStyle = 'rgba(60, 232, 138, 0.28)';
+        ctx.fillRect(cx - 256, p.y - 6, 512, 1.4);
+      }
     }
   }
 
@@ -950,6 +1115,398 @@ export function drawAct2Backdrop(ctx: Ctx, width: number, height: number, state:
       ctx.arc(mx, my, 1.3 + (i % 2) * 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (biome === 'bathhouse') {
+    // ── Interior Bathhouse Pavilion: sunless misty bamboo ravine outside + warm shoji & split-bamboo interior walls ──
+    const winTop = Math.max(ceilY + 48, floorY - 560);
+    const winBot = floorY - 118;
+    const winH = Math.max(180, winBot - winTop);
+    const dadoTop = winBot - 18;
+
+    // 1. Exterior subterranean bamboo ravine visible through circular maru-mado windows (cool twilight mist — NO sun!)
+    const ravine = ctx.createLinearGradient(0, winTop - 20, 0, winBot + 20);
+    ravine.addColorStop(0, '#091216');
+    ravine.addColorStop(0.35, '#132428');
+    ravine.addColorStop(0.72, '#213d3b');
+    ravine.addColorStop(1, '#2b4d47');
+    ctx.fillStyle = ravine;
+    ctx.fillRect(0, 0, width, height);
+
+    // Misty rocky cavern ridges in the distance
+    const ridge1 = -(camX * 0.08) % 520;
+    ctx.fillStyle = '#182d30';
+    ctx.beginPath();
+    ctx.moveTo(-40, winBot + 60);
+    for (let x = ridge1 - 520; x < width + 560; x += 130) {
+      const hOff = 148 + Math.sin(x * 0.011 + 1.2) * 58 + Math.cos(x * 0.023) * 30;
+      ctx.lineTo(x, winBot - hOff);
+    }
+    ctx.lineTo(width + 120, winBot + 60);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft cascading mineral waterfall in the misty ravine
+    const wfX = width * 0.38 - camX * 0.08;
+    const wfGrad = ctx.createLinearGradient(0, winBot - 185, 0, winBot - 20);
+    wfGrad.addColorStop(0, 'rgba(182, 232, 224, 0.34)');
+    wfGrad.addColorStop(1, 'rgba(128, 198, 190, 0.06)');
+    ctx.fillStyle = wfGrad;
+    ctx.fillRect(wfX - 7, winBot - 175, 14, 155);
+    ctx.fillStyle = 'rgba(220, 248, 242, 0.22)';
+    for (let i = 0; i < 4; i++) {
+      const wy = winBot - 170 + ((time * 40 + i * 38) % 140);
+      ctx.fillRect(wfX - 4 + (i % 2) * 4, wy, 2.5, 16);
+    }
+
+    // Cool jade valley mist & swaying exterior bamboo grove silhouettes
+    const mist1 = ctx.createLinearGradient(0, winBot - 135, 0, winBot + 10);
+    mist1.addColorStop(0, 'rgba(144, 198, 188, 0)');
+    mist1.addColorStop(0.6, 'rgba(144, 198, 188, 0.2)');
+    mist1.addColorStop(1, 'rgba(174, 212, 198, 0.26)');
+    ctx.fillStyle = mist1;
+    ctx.fillRect(0, winBot - 135, width, 145);
+
+    const bamb = -(camX * 0.2) % 210;
+    ctx.save();
+    for (let x = bamb - 210; x < width + 210; x += 210) {
+      for (let s = 0; s < 3; s++) {
+        const bx = x + 36 + s * 24;
+        const sway = Math.sin(time * 0.85 + bx * 0.03) * 4.5;
+        ctx.strokeStyle = s === 1 ? 'rgba(18, 42, 34, 0.88)' : 'rgba(28, 58, 46, 0.7)';
+        ctx.lineWidth = s === 1 ? 6 : 4;
+        ctx.beginPath();
+        ctx.moveTo(bx, winBot + 24);
+        ctx.quadraticCurveTo(bx + sway * 0.5, winTop + winH * 0.5, bx + sway, winTop - 20);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(28, 58, 46, 0.72)';
+        for (let l = 0; l < 4; l++) {
+          const ly = winTop + 42 + l * 64;
+          const lx = bx + sway * (1 - l * 0.22);
+          ctx.beginPath();
+          ctx.ellipse(lx + (l % 2 === 0 ? 12 : -12), ly, 16, 3.8, l % 2 === 0 ? -0.3 : 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+
+    // Soft pale-jade fireflies drifting through the bamboo mist outside
+    for (let i = 0; i < 10; i++) {
+      const fx = (((i * 213 + Math.sin(time * 0.7 + i) * 26 - camX * 0.16) % (width + 60)) + width + 60) % (width + 60) - 30;
+      const fy = winTop + 30 + ((i * 67 + Math.cos(time * 0.9 + i * 2) * 18) % Math.max(80, winH - 60));
+      const pulse = 0.25 + Math.sin(time * 2.6 + i * 1.7) * 0.2;
+      ctx.fillStyle = `rgba(196, 246, 214, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Interior Bathhouse Wall: Mesoamerican volcanic stucco & carved greca bays blended with stone-ring windows overlooking the bamboo ravine
+    // Upper Mesoamerican talud-tablero cornice & cedar ceiling header
+    ctx.fillStyle = '#1b110d';
+    ctx.fillRect(0, 0, width, winTop);
+    ctx.fillStyle = '#3b261e';
+    ctx.fillRect(0, winTop - 22, width, 22);
+    ctx.fillStyle = 'rgba(226, 178, 120, 0.3)';
+    ctx.fillRect(0, winTop - 22, width, 2);
+    drawGrecaBand(ctx, -40, winTop - 16, width + 80, 12, 'rgba(222, 162, 98, 0.32)');
+
+    const bayW = 360;
+    const baseBayIdx = Math.floor((camX * 0.45) / bayW) - 1;
+    const bp = -(camX * 0.45) % bayW;
+    const startOffset = bp > 0 ? bp - bayW : bp;
+
+    for (let b = 0; startOffset + b * bayW < width + bayW; b++) {
+      const bayIdx = baseBayIdx + b;
+      const x = startOffset + b * bayW;
+      const isWindowBay = ((bayIdx % 2) + 2) % 2 === 0;
+
+      if (!isWindowBay) {
+        // Bay Type A: Warm Mesoamerican terracotta-stucco wall with recessed talud-tablero niche, circular stone glyph & woven crimson tapestry
+        const plaster = ctx.createLinearGradient(0, winTop, 0, dadoTop);
+        plaster.addColorStop(0, '#30221c');
+        plaster.addColorStop(0.5, '#422e25');
+        plaster.addColorStop(1, '#291d18');
+        ctx.fillStyle = plaster;
+        ctx.fillRect(x, winTop, bayW, dadoTop - winTop);
+
+        // Recessed Mesoamerican basalt talud-tablero relief panel
+        const nx = x + 44;
+        const ny = winTop + 30;
+        const nw = bayW - 88;
+        const nh = Math.max(120, dadoTop - ny - 22);
+        ctx.fillStyle = '#241a18';
+        ctx.strokeStyle = 'rgba(214, 152, 92, 0.42)';
+        ctx.lineWidth = 2.4;
+        ctx.fillRect(nx, ny, nw, nh);
+        ctx.strokeRect(nx, ny, nw, nh);
+        drawGrecaBand(ctx, nx + 10, ny + 8, nw - 20, 14, 'rgba(222, 162, 98, 0.3)');
+        drawGrecaBand(ctx, nx + 10, ny + nh - 22, nw - 20, 14, 'rgba(134, 206, 184, 0.24)');
+
+        // Centered Mesoamerican carved basalt & jade circular medallion inside the niche
+        const mcx = nx + nw * 0.5;
+        const mcy = ny + nh * 0.48;
+        ctx.fillStyle = '#1b2626';
+        ctx.beginPath();
+        ctx.arc(mcx, mcy, 38, 0, Math.PI * 2);
+        ctx.fill();
+        drawCircularRingMotif(ctx, mcx, mcy, 40, 'rgba(222, 164, 98, 0.56)', 2);
+        drawCircularRingMotif(ctx, mcx, mcy, 24, 'rgba(136, 214, 192, 0.45)', 1.5);
+
+        // Woven Mesoamerican crimson-and-ochre bath tapestry hanging beside the relief
+        const tx = x + bayW - 62;
+        const ty = ny + 26;
+        ctx.fillStyle = '#7e1e2b';
+        ctx.strokeStyle = '#c89258';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(tx, ty, 30, 86);
+        ctx.strokeRect(tx, ty, 30, 86);
+        ctx.fillStyle = '#d89a56';
+        ctx.fillRect(tx + 5, ty + 14, 20, 4);
+        ctx.fillRect(tx + 5, ty + 68, 20, 4);
+        ctx.fillStyle = '#6ec4b2';
+        ctx.beginPath();
+        ctx.moveTo(tx + 15, ty + 30);
+        ctx.lineTo(tx + 23, ty + 43);
+        ctx.lineTo(tx + 15, ty + 56);
+        ctx.lineTo(tx + 7, ty + 43);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Bay Type B: Warm terracotta-limestone wall pierced by a circular Mesoamerican carved stone window overlooking the bamboo ravine
+        const cx = x + bayW * 0.5;
+        const cy = winTop + winH * 0.44;
+        const wr = Math.min(bayW * 0.34, winH * 0.35);
+
+        const plaster = ctx.createLinearGradient(0, winTop, 0, dadoTop);
+        plaster.addColorStop(0, '#32241d');
+        plaster.addColorStop(0.5, '#463228');
+        plaster.addColorStop(1, '#2b1e19');
+        ctx.fillStyle = plaster;
+        ctx.beginPath();
+        ctx.rect(x, winTop, bayW, dadoTop - winTop);
+        ctx.arc(cx, cy, wr, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+
+        // Subtle stone & bamboo frame bars across the circular opening
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, wr, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(46, 34, 28, 0.72)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - wr, cy + wr * 0.3);
+        ctx.lineTo(cx + wr, cy + wr * 0.3);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(72, 108, 78, 0.55)';
+        ctx.lineWidth = 2.6;
+        for (const vx of [-wr * 0.42, wr * 0.42]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + vx, cy - wr);
+          ctx.lineTo(cx + vx, cy + wr);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Thick Mesoamerican carved stone & copper ring surround matching the circular bathhouse doorway
+        ctx.strokeStyle = '#3a2b28';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(cx, cy, wr + 2, 0, Math.PI * 2);
+        ctx.stroke();
+        drawCircularRingMotif(ctx, cx, cy, wr + 9, 'rgba(218, 158, 94, 0.62)', 1.8);
+      }
+    }
+
+    // Lower wall below windows: carved volcanic bathstone blocks & Mesoamerican greca dado with light bamboo inlay trim
+    const stoneDado = ctx.createLinearGradient(0, dadoTop, 0, height);
+    stoneDado.addColorStop(0, '#2c2524');
+    stoneDado.addColorStop(0.32, '#212928');
+    stoneDado.addColorStop(1, '#141918');
+    ctx.fillStyle = stoneDado;
+    ctx.fillRect(0, dadoTop, width, height - dadoTop);
+
+    // Ashlar limestone joints & jade-inlaid Mesoamerican greca band
+    const blockStep = 64;
+    const blockShift = -(camX * 0.45) % blockStep;
+    ctx.strokeStyle = 'rgba(14, 12, 12, 0.55)';
+    ctx.lineWidth = 2;
+    for (let sx = blockShift - blockStep; sx < width + blockStep; sx += blockStep) {
+      ctx.beginPath();
+      ctx.moveTo(sx, dadoTop + 34);
+      ctx.lineTo(sx, height);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#5a3825';
+    ctx.fillRect(0, dadoTop - 4, width, 11);
+    ctx.fillStyle = 'rgba(242, 198, 142, 0.34)';
+    ctx.fillRect(0, dadoTop - 4, width, 2);
+    ctx.fillStyle = '#243434';
+    ctx.fillRect(0, dadoTop + 7, width, 28);
+    drawGrecaBand(ctx, -40, dadoTop + 14, width + 80, 14, 'rgba(214, 158, 96, 0.36)');
+
+    // Foreground carved cedar-and-stone pilasters & suspended Mesoamerican copper censers
+    for (let b = 0; startOffset + b * bayW < width + bayW; b++) {
+      const x = startOffset + b * bayW;
+      const pg = ctx.createLinearGradient(x - 20, 0, x + 20, 0);
+      pg.addColorStop(0, '#180f0c');
+      pg.addColorStop(0.35, '#462d22');
+      pg.addColorStop(0.7, '#301e17');
+      pg.addColorStop(1, '#140c0a');
+      ctx.fillStyle = pg;
+      ctx.fillRect(x - 20, 0, 40, height);
+      // Carved stone-and-bamboo column inlay
+      ctx.fillStyle = 'rgba(196, 140, 86, 0.34)';
+      ctx.fillRect(x - 4, winTop, 8, dadoTop - winTop);
+      ctx.fillStyle = 'rgba(104, 166, 128, 0.3)';
+      ctx.fillRect(x - 1, winTop + 14, 2, Math.max(40, dadoTop - winTop - 28));
+      ctx.fillStyle = 'rgba(224, 168, 108, 0.34)';
+      ctx.fillRect(x - 18, winTop - 4, 36, 6);
+
+      // Suspended Mesoamerican copper-and-jade censer sconce near top of each bay
+      const lx = x + bayW * 0.5;
+      const ly = winTop + 26 + Math.sin(time * 1.4 + x * 0.02) * 1.8;
+      ctx.strokeStyle = '#1b110d';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(lx, winTop - 4);
+      ctx.lineTo(lx, ly - 10);
+      ctx.stroke();
+      const lGlow = ctx.createRadialGradient(lx, ly, 4, lx, ly, 62);
+      lGlow.addColorStop(0, 'rgba(255, 206, 134, 0.36)');
+      lGlow.addColorStop(1, 'rgba(255, 180, 96, 0)');
+      ctx.fillStyle = lGlow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c47b46';
+      ctx.strokeStyle = '#3a2216';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(lx - 11, ly - 4);
+      ctx.lineTo(lx + 11, ly - 4);
+      ctx.lineTo(lx + 7, ly + 8);
+      ctx.lineTo(lx - 7, ly + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffd590';
+      ctx.beginPath();
+      ctx.arc(lx, ly - 7, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Drifting warm indoor steam ribbons
+    ctx.save();
+    for (let i = 0; i < 8; i++) {
+      const sx = (((i * 230 + Math.sin(time * 0.55 + i) * 34 - camX * 0.3) % (width + 180)) + width + 180) % (width + 180) - 90;
+      const sy = winBot + 40 - ((time * (14 + (i % 3) * 5) + i * 70) % 260);
+      const sg = ctx.createRadialGradient(sx, sy, 8, sx, sy, 84);
+      sg.addColorStop(0, 'rgba(244, 240, 232, 0.14)');
+      sg.addColorStop(1, 'rgba(244, 240, 232, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 88, 36, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (biome === 'mistSanctuary') {
+    // ── Exact 3D MistFleaIntroScene Sanctuary Backdrop: abyssal #040b08 void, #111a17 stone columns & swirling #3ce88a emerald mist ──
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, '#040b08');
+    bg.addColorStop(0.45, '#05110c');
+    bg.addColorStop(0.84, '#081a13');
+    bg.addColorStop(1, '#05100c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Emerald sanctuary point-light bloom matching 3D mistLight (0x3ce88a) over the central dais
+    const camCenter = camX + width * 0.5;
+    const auraX = width * 0.5 + (980 - camCenter) * 0.78;
+    const auraY = Math.min(height * 0.72, floorY - 120);
+    const sanctuaryGlow = ctx.createRadialGradient(auraX, auraY, 24, auraX, auraY, width * 0.56);
+    sanctuaryGlow.addColorStop(0, `rgba(60, 232, 138, ${0.18 + Math.sin(time * 1.8) * 0.03})`);
+    sanctuaryGlow.addColorStop(0.48, 'rgba(27, 88, 56, 0.11)');
+    sanctuaryGlow.addColorStop(1, 'rgba(4, 11, 8, 0)');
+    ctx.fillStyle = sanctuaryGlow;
+    ctx.fillRect(0, 0, width, height);
+
+    // Far sanctuary depth fog & distant stone columns (0.2x parallax)
+    const farSpan = 360;
+    const farOff = -((camX * 0.2) % farSpan);
+    for (let x = farOff - farSpan; x < width + farSpan; x += farSpan) {
+      const colW = 48;
+      const cg = ctx.createLinearGradient(x - colW * 0.5, 0, x + colW * 0.5, 0);
+      cg.addColorStop(0, '#050c09');
+      cg.addColorStop(0.45, '#0b1611');
+      cg.addColorStop(1, '#050b08');
+      ctx.fillStyle = cg;
+      ctx.fillRect(x - colW * 0.5, farCeil - 20, colW, farG - farCeil + 110);
+    }
+
+    // Soft subterranean emerald fog horizon blending seamlessly into the floor behind the 6 columns
+    const fogHorizon = ctx.createLinearGradient(0, floorY - 260, 0, floorY + 20);
+    fogHorizon.addColorStop(0, 'rgba(5, 17, 12, 0)');
+    fogHorizon.addColorStop(0.65, 'rgba(9, 26, 19, 0.48)');
+    fogHorizon.addColorStop(1, 'rgba(13, 30, 23, 0.85)');
+    ctx.fillStyle = fogHorizon;
+    ctx.fillRect(0, floorY - 260, width, 280);
+
+    const colAnchors = [240, 520, 810, 1130, 1420, 1680];
+    const baseTop = Math.min(midCeil, floorY - 580);
+    const colBottom = floorY + 8;
+    for (let i = 0; i < colAnchors.length; i++) {
+      const wx = width * 0.5 + (colAnchors[i] - camCenter) * 0.78;
+      const colW = i === 0 || i === 5 ? 74 : 62;
+      const colH = Math.max(240, colBottom - baseTop);
+
+      // Smooth 3D-matched cylindrical stone pillar (#111a17 with soft emerald rim light)
+      const rimDir = wx < auraX ? 1 : -1;
+      const pg = ctx.createLinearGradient(wx - colW * 0.5, 0, wx + colW * 0.5, 0);
+      pg.addColorStop(0, '#09100d');
+      pg.addColorStop(0.36, '#111a17');
+      pg.addColorStop(0.68, '#16241e');
+      pg.addColorStop(1, '#09110e');
+      ctx.fillStyle = pg;
+      ctx.fillRect(wx - colW * 0.5, baseTop, colW, colH);
+
+      // Subtle stepped stone plinth base grounded in floor mist
+      ctx.fillStyle = '#13221b';
+      ctx.fillRect(wx - colW * 0.58, colBottom - 18, colW * 1.16, 18);
+
+      // Emerald rim highlight facing the glowing mist sanctuary center (matches 3D rim light 0x52ffa1)
+      const rimX = rimDir > 0 ? wx + colW * 0.5 - 2 : wx - colW * 0.5;
+      ctx.fillStyle = 'rgba(82, 255, 161, 0.2)';
+      ctx.fillRect(rimX, baseTop + 10, 2, colH - 18);
+    }
+
+    // Soft swirling emerald mist wisps along the sanctuary floor & midair (matching 3D createSoftMistTexture)
+    const floorMist = ctx.createLinearGradient(0, floorY - 125, 0, floorY + 12);
+    floorMist.addColorStop(0, 'rgba(60, 232, 138, 0)');
+    floorMist.addColorStop(0.65, 'rgba(54, 218, 128, 0.11)');
+    floorMist.addColorStop(1, 'rgba(82, 255, 161, 0.18)');
+    ctx.fillStyle = floorMist;
+    ctx.fillRect(0, floorY - 125, width, 137);
+
+    ctx.save();
+    for (let i = 0; i < 16; i++) {
+      const mx =
+        (((i * 193 + Math.sin(time * 0.72 + i * 1.3) * 44 - camX * 0.35) % (width + 160)) + width + 160) %
+          (width + 160) -
+        80;
+      const my = floorY - 22 - ((i * 37 + Math.sin(time * 0.9 + i) * 18) % 210);
+      const r = 34 + (i % 4) * 14;
+      const mg = ctx.createRadialGradient(mx, my, 2, mx, my, r);
+      const a = 0.08 + Math.sin(time * 1.8 + i) * 0.035;
+      mg.addColorStop(0, `rgba(135, 255, 186, ${a})`);
+      mg.addColorStop(0.55, `rgba(54, 218, 128, ${a * 0.45})`);
+      mg.addColorStop(1, 'rgba(14, 72, 42, 0)');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.ellipse(mx, my, r * 1.25, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   ctx.restore();

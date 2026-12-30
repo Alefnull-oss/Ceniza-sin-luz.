@@ -7,6 +7,7 @@ import { InventoryModal } from './components/InventoryModal';
 import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TowerBossIntro } from './components/TowerBossIntro';
+import { MistFleaIntro3D } from './components/MistFleaIntro3D';
 import { TowerDomeSceneOverlay } from './components/TowerDomeScene';
 import { TowerGateIntro } from './components/TowerGateIntro';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -168,6 +169,14 @@ export default function App() {
           onFatalStrike={() => controllerRef.current?.onDomeFatalStrike()}
           onExecutionComplete={() => controllerRef.current?.finishDomeExecution()}
           onClose={() => controllerRef.current?.closeDomeScene()}
+        />
+      )}
+
+      {hud?.activeMistFleaIntro && (
+        <MistFleaIntro3D
+          onMistHiss={() => controllerRef.current?.audio.playPoisonMistSfx()}
+          onSaberDraw={() => controllerRef.current?.audio.playSaberSlashSfx(true, true)}
+          onComplete={() => controllerRef.current?.finishMistFleaIntro()}
         />
       )}
 

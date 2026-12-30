@@ -280,6 +280,26 @@ export function buildCompanionDialogue(
       santuario_hormiguero: [
         'Desde esta altura hasta el humo huele a tristeza. Nadie aquí adora una guerra: solo le tienen pavor a volver a quedarse a oscuras.',
       ],
+      cenote_canales_altos: [
+        '¡Qué altura y qué verde más limpio! Estos canales altos son un reto de verdad para saltar entre pilares y rebotar sobre púas.',
+        'Fíjate en las cornisas superiores: entre la niebla siempre suele haber algún tesoro escondido.',
+      ],
+      cenote_gruta_verde: [
+        'Qué maravilla… el agua esmeralda cae en cascadas suaves y los lotos flotan en calma. Qué contraste con las cavernas rojas.',
+      ],
+      bosque_bambu: [
+        'Este debe ser el bosque del que hablaba el Maestro Kuwagata en las termas… huele a lluvia, madera fresca y hojas de bambú.',
+        'No siento la presencia fría de las estrellas falsas aquí. Hasta el viento suena distinto.',
+      ],
+      puertas_bambu: [
+        ctx.bambooBossDefeated
+          ? 'Menudo combate de honor con Kurokabu… no hace falta matar a alguien que solo cuida a su gente.'
+          : 'Un escarabajo rinoceronte enorme custodia la entrada. Se nota que no es hostil por maldad: solo cumple su deber.',
+      ],
+      ciudad_bambu: [
+        '¡Mira cuántos faroles, vapor de té y carpas al viento! Esta ciudad está de verdad viva.',
+        'Aquí nadie teme a un dios ni mira al cielo buscando señales… solo viven el día con sus oficios.',
+      ],
     };
     return {
       title: 'Compañero de Lámpara',
@@ -313,6 +333,27 @@ function buildMerchantDialogue(ctx: ControllerContext, npc: NpcDef, alreadyTalke
   lines: string[];
   options: DialogueOption[];
 } {
+  const inBambooCity = ctx.room.id === 'ciudad_bambu';
+  if (inBambooCity) {
+    return {
+      title: npc.title,
+      lines: alreadyTalked
+        ? ['¡Bienvenido de vuelta al puesto de Kenji! El té está caliente y los precios son los de siempre.']
+        : [
+            '¡Hola, viajero de capa roja! Pasa, mira sin prisa: especias, provisiones y algún amuleto que trajeron las caravanas del cenote.',
+            'Como ya pasaste la prueba de Kurokabu, aquí en la Ciudad del Bambú eres bienvenido. ¿Qué te pongo?',
+          ],
+      options: [
+        {
+          id: 'opt_shop_open',
+          label: `Ver la tienda (${ctx.naureis ?? 0} Naureis)`,
+          tone: 'curious',
+          opensShop: true,
+          nextLines: ['Toma lo que necesites para el camino.'],
+        },
+      ],
+    };
+  }
   const inAldea = ctx.room.id === 'aldea_ceniza';
   const options: DialogueOption[] = [
     {
@@ -454,6 +495,20 @@ export function buildNpcDialoguePayload(
 
   if (npc.isMerchant) {
     return buildMerchantDialogue(ctx, npc, alreadyTalked);
+  }
+
+  if (npc.id === 'npc_kurokabu_guard') {
+    if (ctx.bambooBossDefeated) {
+      return {
+        title: npc.title,
+        lines: npc.repeatLines,
+      };
+    }
+    return {
+      title: npc.title,
+      lines: npc.introLines,
+      options: npc.question?.options,
+    };
   }
 
   if (isStarmaker) {
@@ -653,6 +708,55 @@ export function buildNpcDialoguePayload(
     return {
       title: 'Agradecido por el descanso',
       lines: npc.postBossLines,
+    };
+  }
+
+  // Act 2 — Maestro Kuwagata (Japanese stag beetle bathhouse owner in Termas de la Veta)
+  if (npc.id === 'npc_encargada_termas') {
+    const metMoon = ctx.talkedNpcs.has('moon_melchor_met');
+    return {
+      title: npc.title,
+      lines: alreadyTalked ? npc.repeatLines : npc.introLines,
+      options: [
+        {
+          id: 'opt_termas_origen',
+          label: '¿De dónde vienes?',
+          tone: 'curious',
+          recordsFlags: ['termas_story_origin'],
+          nextSubtitle: 'Un viajero de otro bosque',
+          nextLines: [
+            'Me mudé acá hace mucho tiempo, cuando mis astas apenas tenían el lustre de la madera joven.',
+            'Crucé las salinas desde unos bosques lejanos de bambú buscando un rincón tranquilo. Las hormigas me dejaron labrar estos muros de piedra circular sobre su veta tibia.',
+            'Por nostalgia sembré unos brotes de bambú en piedra de ceniza, aunque el hogar entero ya habla el idioma de esta ciudad.',
+          ],
+        },
+        {
+          id: 'opt_termas_negocio',
+          label: '¿Y el negocio con la plaga?',
+          tone: 'normal',
+          recordsFlags: ['termas_story_business'],
+          nextSubtitle: 'Vapor contra la niebla',
+          nextLines: [
+            'Afuera muchos cierran sus postigos por miedo, pero a pesar de la plaga, el negocio es próspero.',
+            'Quien pasa un rato en la poza mineral siente ceder el temblor de los huesos, limpia el polvo de sus antenas y regresa al día siguiente con sus Naureis.',
+            metMoon
+              ? 'Hasta los curiosos de esa luna pálida del este bajan a remojarse antes de volver a sus balcones.'
+              : 'Mientras la veta siga tibia bajo el suelo, aquí siempre habrá clientes y caldo en la lumbre.',
+          ],
+        },
+        {
+          id: 'opt_termas_poza',
+          label: 'Sobre la poza termal',
+          tone: 'normal',
+          nextSubtitle: 'Regla de la casa',
+          nextLines: [
+            'El letrero junto al borde marca veinte Naureis por un baño completo: el agua agradece la compañía.',
+            ctx.explorerRecruited
+              ? 'Veo que ya caminas con un compañero de lámpara. Acercaos al letrero de la poza cuando queráis recuperar el vigor.'
+              : 'Si más adelante viajas con alguien que guarde tu espalda, volved juntos y os preparo el baño enseguida.',
+          ],
+        },
+      ],
     };
   }
 
@@ -861,7 +965,9 @@ export function updateInteractables(ctx: ControllerContext): void {
                 ? 'Leer salterio'
                 : tab.kind === 'mesoStele'
                   ? 'Descifrar estela'
-                  : 'Leer';
+                  : tab.kind === 'bambooScroll'
+                    ? 'Leer tablilla'
+                    : 'Leer';
       found = {
         x: tab.x,
         y: tab.y,
@@ -883,6 +989,7 @@ export function updateInteractables(ctx: ControllerContext): void {
     for (const npc of ctx.room.npcs) {
       if (npc.isRecruitableExplorer && ctx.explorerRecruited) continue;
       if (npc.requiresFlag && !ctx.talkedNpcs.has(npc.requiresFlag)) continue;
+      if (npc.id === 'npc_kurokabu_guard' && ctx.boss?.kind === 'kabutoWarden' && ctx.boss.active && !ctx.boss.defeated) continue;
       const dist = Math.hypot(px - npc.x, py - (npc.y - 44));
       const isStarmaker = ctx.starmakerChoice === 'yes';
 
@@ -976,16 +1083,44 @@ export function updateInteractables(ctx: ControllerContext): void {
     }
   }
 
-  // Termas de la Veta: pay at the basin's edge and soak with the Explorer
+  // Interactable building doorways (e.g. entering/leaving Termas de la Veta)
+  if (!found) {
+    for (const door of ctx.room.doors ?? []) {
+      const cx = door.x + door.w * 0.5;
+      const inX = px >= door.x - 28 && px <= door.x + door.w + 28;
+      const inY = py >= door.y - 20 && py <= door.y + door.h + 24;
+      if (inX && inY) {
+        found = {
+          x: cx,
+          y: door.y + 42,
+          label: door.label,
+          action: () => {
+            ctx.audio.playBrazier();
+            ctx.transition = {
+              active: true,
+              stage: 'out',
+              targetRoom: door.targetRoom,
+              targetX: door.targetX,
+              targetY: door.targetY,
+            };
+          },
+        };
+        break;
+      }
+    }
+  }
+
+  // Termas de la Veta: pay at the basin's edge (or inside the indoor pool) and soak with the Explorer
   if (!found) {
     for (const spring of ctx.room.hotSprings ?? []) {
       const springLeft = spring.x - spring.w * 0.5;
       const springRight = spring.x + spring.w * 0.5;
-      const beside = (px >= springLeft - 54 && px <= springRight + 54);
-      const atRim = Math.abs(py - (spring.waterY + 10)) < 70;
+      const beside = px >= springLeft - 68 && px <= springRight + 68;
+      const atRim = Math.abs(py - (spring.waterY + 10)) < 85;
       if (beside && atRim) {
+        const promptX = spring.indoor ? Math.max(springLeft + 24, Math.min(springRight - 24, px)) : spring.x;
         found = {
-          x: spring.x,
+          x: promptX,
           y: spring.waterY,
           label: ctx.explorerRecruited ? `Baño en parejas · ${spring.cost} N` : 'Leer letrero',
           action: () => startHotSpring(ctx, spring),
@@ -1094,6 +1229,7 @@ export function checkExits(ctx: ControllerContext): void {
     if (exit.requiresBossDefeated && !ctx.bossDefeated) continue;
     if (exit.requiresTowerBossDefeated && !ctx.towerBossDefeated) continue;
     if (exit.requiresCrimsonGateExploded && !ctx.crimsonGateExploded) continue;
+    if (exit.requiresBambooBossDefeated && !ctx.bambooBossDefeated) continue;
     if (rectsOverlap(p, exit)) {
       ctx.transition = {
         active: true,

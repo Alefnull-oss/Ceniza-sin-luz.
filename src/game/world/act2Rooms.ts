@@ -20,7 +20,8 @@ export type Act2RoomId =
   | 'ciudad_hormigas'
   | 'barrio_canales'
   | 'santuario_hormiguero'
-  | 'comun_lunar';
+  | 'comun_lunar'
+  | 'casa_termas';
 
 export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
   // 1) Deep subterranean breach east of Galería de Seda Negra (no white mycelium nearby!)
@@ -362,7 +363,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     ],
     platforms: [
       { x: -40, y: 0, w: 60, h: 1060, kind: 'mesostone' },
-      { x: 2620, y: 0, w: 80, h: 1060, kind: 'mesostone' },
+      // Right wall split with two scenic openings east: upper parkour (y=430..650) & lower emerald grotto (y=680..890)
+      { x: 2620, y: 0, w: 80, h: 430, kind: 'mesostone' },
+      { x: 2620, y: 650, w: 80, h: 30, kind: 'mesostone' },
+      { x: 2620, y: 890, w: 80, h: 170, kind: 'mesostone' },
       // Ceiling with sinkhole shaft x=1100..1360 back up to Cuevas Carmesíes
       { x: -40, y: -40, w: 1140, h: 100, kind: 'mesostone' },
       { x: 1360, y: -40, w: 1360, h: 100, kind: 'mesostone' },
@@ -398,6 +402,28 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         targetX: 1450,
         targetY: 560,
         direction: 'up',
+      },
+      {
+        id: 'exit_cenote_to_altos',
+        x: 2610,
+        y: 430,
+        w: 55,
+        h: 220,
+        targetRoom: 'cenote_canales_altos',
+        targetX: 88,
+        targetY: 590,
+        direction: 'right',
+      },
+      {
+        id: 'exit_cenote_to_gruta',
+        x: 2610,
+        y: 680,
+        w: 55,
+        h: 210,
+        targetRoom: 'cenote_gruta_verde',
+        targetX: 90,
+        targetY: 785,
+        direction: 'right',
       },
     ],
     loreTablets: [
@@ -459,6 +485,11 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: 2195, y: 650, kind: 'cenoteReed', scale: 1.25 },
       { x: 2280, y: 650, kind: 'crimsonShrine', scale: 0.9 },
       { x: 2520, y: 650, kind: 'mesoColumn', scale: 1.1 },
+      { x: 380, y: 60, kind: 'cenoteWaterfall', scale: 1.2 },
+      { x: 2040, y: 60, kind: 'cenoteWaterfall', scale: 1.15 },
+      { x: 1020, y: 690, kind: 'cenoteLily', scale: 1.1 },
+      { x: 1460, y: 690, kind: 'cenoteLily', scale: 1.2 },
+      { x: 2580, y: 650, kind: 'cenoteReed', scale: 1.3 },
     ],
   },
 
@@ -745,7 +776,8 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     music: 'antCity',
     houses: [
       { id: 'h_city_rot_w', x: 240, y: 900, w: 460, h: 460, variant: 'antCircular', hasWarmLight: true },
-      { id: 'h_city_arch_l', x: 820, y: 900, w: 560, h: 250, variant: 'aqueductArch', hasWarmLight: true },
+      { id: 'h_city_arch_l', x: 780, y: 900, w: 410, h: 250, variant: 'aqueductArch', hasWarmLight: true },
+      { id: 'h_city_bathhouse', x: 1230, y: 900, w: 290, h: 215, variant: 'bathhouse', hasWarmLight: true, doorX: 1375 },
       { id: 'h_city_pyr', x: 1540, y: 900, w: 820, h: 560, variant: 'mesoPyramid', hasWarmLight: true },
       { id: 'h_city_arch_r', x: 2420, y: 900, w: 380, h: 240, variant: 'aqueductArch', hasWarmLight: false },
       { id: 'h_city_rot_e', x: 2880, y: 900, w: 480, h: 480, variant: 'antCircular', hasWarmLight: true },
@@ -766,10 +798,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: -40, y: 760, w: 280, h: 140, kind: 'crimsonbrick' },
       // East departure terrace flush with right exit
       { x: 3600, y: 760, w: 340, h: 140, kind: 'crimsonbrick' },
-      // Circular tiered walkways & bridges across the metropolis
+      // Circular tiered walkways & bridges across the metropolis (kept clear of bathhouse roof at x=1230..1520, topY=685)
       { x: 420, y: 690, w: 360, h: 24, kind: 'antbridge', oneWay: true },
-      { x: 960, y: 635, w: 420, h: 24, kind: 'antbridge', oneWay: true },
-      { x: 1480, y: 720, w: 340, h: 24, kind: 'mesostone', oneWay: true },
+      { x: 920, y: 615, w: 390, h: 24, kind: 'antbridge', oneWay: true },
+      { x: 1550, y: 720, w: 290, h: 24, kind: 'mesostone', oneWay: true },
       { x: 1750, y: 545, w: 420, h: 24, kind: 'antbridge', oneWay: true },
       { x: 1760, y: 365, w: 400, h: 24, kind: 'antbridge', oneWay: true },
       { x: 1820, y: 215, w: 280, h: 24, kind: 'antbridge', oneWay: true },
@@ -812,6 +844,19 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         targetX: 1200,
         targetY: 785,
         direction: 'up',
+      },
+    ],
+    doors: [
+      {
+        id: 'door_ciudad_to_termas',
+        x: 1335,
+        y: 770,
+        w: 80,
+        h: 130,
+        label: 'Entrar · Termas de la Veta',
+        targetRoom: 'casa_termas',
+        targetX: 224,
+        targetY: 750,
       },
     ],
     loreTablets: [
@@ -965,19 +1010,6 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         hostileLines: ['Yo no pregunto de dónde vienes. Yo pregunto si pagas en Naureis.'],
       },
     ],
-    hotSprings: [
-      {
-        id: 'termas_ciudad',
-        name: 'Termas de la Veta',
-        x: 1400,
-        y: 900,
-        w: 150,
-        waterY: 870,
-        cost: 20,
-        seatPlayerX: 1360,
-        seatExplorerX: 1436,
-      },
-    ],
     props: [
       { x: 2050, y: 900, kind: 'antMarketStall', scale: 1.0 },
       { x: 140, y: 760, kind: 'circularArch', scale: 1.05 },
@@ -985,7 +1017,6 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: 680, y: 900, kind: 'redBannerPole', scale: 1.15 },
       { x: 960, y: 900, kind: 'mesoColumn', scale: 1.1 },
       { x: 1185, y: 900, kind: 'crimsonShrine', scale: 1.1 },
-      { x: 1440, y: 900, kind: 'hangingLantern', scale: 1.0 },
       { x: 1740, y: 900, kind: 'circularArch', scale: 1.2 },
       { x: 2180, y: 900, kind: 'circularArch', scale: 1.2 },
       { x: 2380, y: 900, kind: 'redBannerPole', scale: 1.1 },
@@ -1492,6 +1523,133 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: 420, y: 50, kind: 'hangingRoots', scale: 1.2 },
       { x: 980, y: 50, kind: 'hangingRoots', scale: 1.1 },
       { x: 2300, y: 50, kind: 'hangingLantern', scale: 1.0 },
+    ],
+  },
+
+  // 10) NEW — Casa de las Termas: cozy indoor cedar-and-jade bathhouse mini-zone entered from Ciudad de las Hormigas
+  casa_termas: {
+    id: 'casa_termas',
+    name: 'Termas de la Veta',
+    subtitle: 'Cámara de piedra tibia, bambú y vapor mineral',
+    biome: 'bathhouse',
+    width: 1920,
+    height: 920,
+    mapX: 15,
+    mapY: 4,
+    mapW: 2,
+    mapH: 1,
+    ambientLight: 0.72,
+    starDensity: 0,
+    music: 'cenote',
+    platforms: [
+      // Outer masonry walls & timber roof beam
+      { x: -40, y: 0, w: 60, h: 920, kind: 'bathstone' },
+      { x: 1900, y: 0, w: 60, h: 920, kind: 'bathstone' },
+      { x: -40, y: -40, w: 2000, h: 110, kind: 'cedarwood' },
+      // West cedar entry deck
+      { x: -40, y: 800, w: 580, h: 160, kind: 'cedarwood' },
+      // Recessed stone pool floor (water surface at y=806 → 90px deep warm thermal pool)
+      { x: 540, y: 896, w: 840, h: 80, kind: 'bathstone' },
+      // East honed bathstone deck
+      { x: 1380, y: 800, w: 580, h: 160, kind: 'bathstone' },
+      // Upper cedar viewing galleries to admire the misty valley windows
+      { x: 110, y: 650, w: 260, h: 22, kind: 'cedarwood', oneWay: true },
+      { x: 760, y: 615, w: 400, h: 22, kind: 'cedarwood', oneWay: true },
+      { x: 1510, y: 650, w: 280, h: 22, kind: 'cedarwood', oneWay: true },
+    ],
+    breakableWalls: [],
+    spikes: [],
+    exits: [],
+    doors: [
+      {
+        id: 'door_termas_to_ciudad',
+        x: 190,
+        y: 670,
+        w: 84,
+        h: 130,
+        label: 'Salir · Ciudad de las Hormigas',
+        targetRoom: 'ciudad_hormigas',
+        targetX: 1360,
+        targetY: 852,
+      },
+    ],
+    waterZones: [
+      {
+        id: 'wz_termas_pool',
+        x: 540,
+        y: 806,
+        w: 840,
+        h: 92,
+        kind: 'cenote',
+        flowVx: 0,
+      },
+    ],
+    hotSprings: [
+      {
+        id: 'termas_ciudad',
+        name: 'Termas de la Veta',
+        x: 960,
+        y: 896,
+        w: 820,
+        waterY: 806,
+        cost: 20,
+        seatPlayerX: 916,
+        seatExplorerX: 1004,
+        indoor: true,
+      },
+    ],
+    loreTablets: [],
+    braziers: [
+      { id: 'brazier_termas', x: 390, y: 800, name: 'Brasero del Vapor' },
+    ],
+    pickups: [
+      coin('coin_termas_balcony', 960, 593, 10),
+    ],
+    gates: [],
+    enemies: [],
+    npcs: [
+      {
+        id: 'npc_encargada_termas',
+        name: 'Maestro Kuwagata',
+        title: 'Dueño de las Termas',
+        x: 1580,
+        y: 800,
+        visual: 'stagBeetle',
+        facing: -1,
+        introLines: [
+          'Bienvenido bajo el arco redondo, pequeño viajero. Sacude la ceniza de la plaza antes de acercarte al agua.',
+          'Me mudé acá hace mucho tiempo, y aunque la ciudad entera tiembla por el frío, aquí el vapor de la veta nunca descansa.',
+        ],
+        repeatLines: [
+          'Pasa y calienta el caparazón cuanto gustes, viajero. El agua sigue en su punto.',
+        ],
+        hostileLines: [
+          'Aquí dentro nadie alza armas, forastero. En mis baños solo entra quien busca paz.',
+        ],
+        moonLines: [
+          'Algunos clientes hablan ahora de una luna pálida al este. Mientras traigan sus monedas y respeten el vapor, todos son bienvenidos.',
+        ],
+      },
+    ],
+    props: [
+      { x: 232, y: 800, kind: 'circularArch', scale: 1.05 },
+      { x: 96, y: 800, kind: 'bambooPlanter', scale: 1.08 },
+      { x: 318, y: 800, kind: 'bambooPlanter', scale: 0.94, flip: true },
+      { x: 446, y: 800, kind: 'clayPots', scale: 0.92, flip: true },
+      { x: 502, y: 800, kind: 'bambooPlanter', scale: 1.04 },
+      { x: 1384, y: 800, kind: 'bambooSpout', scale: 1.05 },
+      { x: 1456, y: 800, kind: 'bambooPlanter', scale: 1.02, flip: true },
+      { x: 1682, y: 800, kind: 'bambooPlanter', scale: 1.08 },
+      { x: 1756, y: 800, kind: 'clayPots', scale: 0.96 },
+      { x: 1842, y: 800, kind: 'bambooPlanter', scale: 1.04, flip: true },
+      { x: 152, y: 650, kind: 'bambooPlanter', scale: 0.86 },
+      { x: 808, y: 615, kind: 'bambooPlanter', scale: 0.84, flip: true },
+      { x: 1732, y: 650, kind: 'bambooPlanter', scale: 0.88, flip: true },
+      { x: 320, y: 70, kind: 'hangingLantern', scale: 1.1 },
+      { x: 700, y: 70, kind: 'hangingLantern', scale: 1.05 },
+      { x: 960, y: 70, kind: 'hangingLantern', scale: 1.2 },
+      { x: 1220, y: 70, kind: 'hangingLantern', scale: 1.05 },
+      { x: 1620, y: 70, kind: 'hangingLantern', scale: 1.1 },
     ],
   },
 };

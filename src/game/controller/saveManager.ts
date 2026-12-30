@@ -57,6 +57,10 @@ export function persistGameSave(ctx: ControllerContext): boolean {
       naureis: Math.max(0, Math.floor(ctx.naureis)),
       accessories: Array.from(ctx.accessories),
       equippedAccessory: ctx.equippedAccessory,
+      bambooBossDefeated: ctx.bambooBossDefeated,
+      fleaBossDefeated: ctx.fleaBossDefeated,
+      fleaBossIntroSeen: ctx.fleaBossIntroSeen,
+      hasPoisonSabers: ctx.hasPoisonSabers,
     };
     window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveData(data));
     return true;
@@ -121,7 +125,9 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
       maxHp: Math.round(ctx.boss?.maxHp ?? 380),
       displayHp: Math.round(ctx.boss?.displayHp ?? 0),
       phase: ctx.boss?.phase ?? 1,
+      invulnerable: Boolean(ctx.boss?.invulnerable && ctx.boss?.active),
     },
+    bossYellowPhase: Boolean(ctx.boss?.yellowPhase && ctx.boss?.active),
     interactPrompt: ctx.nearbyInteractable?.label ?? null,
     activeLore: ctx.activeLore,
     activeDialogue: ctx.activeDialogue,
@@ -143,5 +149,15 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     equippedAccessory: ctx.equippedAccessory,
     shopOpen: ctx.shopOpen,
     soaking: Boolean(ctx.player.soaking),
+    bambooBossDefeated: ctx.bambooBossDefeated,
+    fleaBossDefeated: ctx.fleaBossDefeated,
+    activeMistFleaIntro: ctx.activeMistFleaIntro,
+    hasPoisonSabers: ctx.hasPoisonSabers,
+    poisonCharge: ctx.player.poisonCharge ?? 6,
+    poisonMaxCharge: ctx.player.poisonMaxCharge ?? 6,
+    poisonRechargePct:
+      (ctx.player.poisonRechargeTimer ?? 0) > 0
+        ? Math.max(0, Math.min(1, 1 - (ctx.player.poisonRechargeTimer ?? 0) / 5.5))
+        : 1,
   };
 }

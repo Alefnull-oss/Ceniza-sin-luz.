@@ -1,0 +1,612 @@
+import type { BossState, MistCloudState } from '../types';
+import type { DrawGlowFn } from './types';
+
+/** Draw a curved Chinese dao saber with punched holes along the sharp edge */
+export function drawPerforatedDaoSaber(
+  ctx: CanvasRenderingContext2D,
+  length: number,
+  poisoned: boolean,
+  flash: boolean,
+  time: number,
+  isSon = false
+): void {
+  const s = isSon ? 0.78 : 1.0;
+  const L = length * s;
+  ctx.save();
+
+  // Subtle emerald poison sheen trailing off the blade holes
+  if (poisoned && !flash) {
+    ctx.save();
+    ctx.globalAlpha = 0.36 + Math.sin(time * 9) * 0.1;
+    ctx.strokeStyle = '#3ef08e';
+    ctx.lineWidth = isSon ? 9 : 12;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(L * 0.2, 0);
+    ctx.quadraticCurveTo(L * 0.65, -L * 0.08, L * 1.0, -L * 0.24);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Curved steel blade body
+  ctx.fillStyle = flash ? '#ffffff' : poisoned ? '#d2ebe0' : '#96a2a8';
+  ctx.strokeStyle = flash ? '#ffffff' : poisoned ? '#2e9e61' : '#262f33';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(0, -3.5 * s);
+  ctx.quadraticCurveTo(L * 0.55, -5.5 * s, L * 0.92, -13 * s);
+  ctx.quadraticCurveTo(L * 1.04, -18 * s, L * 0.88, -21 * s);
+  ctx.quadraticCurveTo(L * 0.52, -12 * s, 0, -7 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Punched circular holes along the sharp blade edge
+  const holes = isSon ? 3 : 4;
+  for (let i = 0; i < holes; i++) {
+    const u = 0.28 + (i / holes) * 0.54;
+    const hx = L * u;
+    const hy = -6 * s - u * u * 11 * s;
+    ctx.fillStyle = poisoned && !flash ? '#3ef08e' : '#101518';
+    ctx.beginPath();
+    ctx.arc(hx, hy, (isSon ? 2.1 : 2.6) * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Gilded Chinese disk guard & wrapped hilt
+  if (!flash) {
+    ctx.fillStyle = '#c89e4e';
+    ctx.fillRect(-3.5, -9 * s, 5.5, 11 * s);
+    ctx.fillStyle = '#1b1a1f';
+    ctx.fillRect(-16 * s, -4.5 * s, 13 * s, 4.5 * s);
+    ctx.strokeStyle = '#c92a3d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-16 * s, -2 * s);
+    ctx.quadraticCurveTo(-22 * s, 3 * s + Math.sin(time * 8) * 2, -26 * s, 8 * s);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawMistClouds(
+  ctx: CanvasRenderingContext2D,
+  clouds: MistCloudState[],
+  time: number
+): void {
+  for (const mc of clouds) {
+    const fadeIn = Math.min(1, (mc.maxLife - mc.life) / 0.25);
+    const fadeOut = Math.min(1, mc.life / 0.65);
+    const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+    if (alpha <= 0.01) continue;
+
+    ctx.save();
+    ctx.translate(mc.x, mc.y);
+    for (let i = 0; i < 6; i++) {
+      const ang = mc.phase * 0.45 + (i / 6) * Math.PI * 2;
+      const ox = Math.cos(ang) * mc.radius * 0.34;
+      const oy = Math.sin(ang * 0.8 + time * 1.4) * mc.radius * 0.14 - i * 3;
+      const r = mc.radius * (0.48 + (i % 3) * 0.16);
+      const grad = ctx.createRadialGradient(ox, oy, 2, ox, oy, r);
+      grad.addColorStop(0, `rgba(92, 245, 156, ${0.3 * alpha})`);
+      grad.addColorStop(0.55, `rgba(34, 155, 88, ${0.19 * alpha})`);
+      grad.addColorStop(1, 'rgba(12, 58, 34, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ox, oy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = `rgba(148, 255, 196, ${0.65 * alpha})`;
+    for (let i = 0; i < 4; i++) {
+      const px = Math.sin(time * 2.1 + i * 2.3 + mc.phase) * mc.radius * 0.55;
+      const py = -((time * 22 + i * 16) % (mc.radius * 0.85));
+      ctx.beginPath();
+      ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawSlashRibbons(ctx: CanvasRenderingContext2D, b: BossState): void {
+  const ribbons = b.slashRibbons;
+  if (!ribbons || ribbons.length === 0) return;
+
+  for (const sr of ribbons) {
+    const t = Math.max(0, Math.min(1, sr.life / sr.maxLife));
+    if (t <= 0.01) continue;
+    const anticlockwise = sr.endAng < sr.startAng;
+
+    ctx.save();
+    ctx.translate(sr.x, sr.y);
+    if (sr.flip) ctx.scale(-1, 1);
+
+    // Outer luminous glow arc
+    ctx.globalAlpha = 0.42 * t;
+    ctx.strokeStyle = sr.glowColor ?? '#2fd87b';
+    ctx.lineWidth = sr.width * 2.1 * t;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, sr.radius, sr.startAng, sr.endAng, anticlockwise);
+    ctx.stroke();
+
+    // Main sharp crescent stroke
+    ctx.globalAlpha = 0.88 * t;
+    ctx.strokeStyle = sr.color;
+    ctx.lineWidth = sr.width * t;
+    ctx.beginPath();
+    ctx.arc(0, 0, sr.radius, sr.startAng, sr.endAng, anticlockwise);
+    ctx.stroke();
+
+    // Razor steel core highlight
+    ctx.globalAlpha = 0.92 * t;
+    ctx.strokeStyle = '#f5fff9';
+    ctx.lineWidth = Math.max(1.5, sr.width * 0.36 * t);
+    ctx.beginPath();
+    ctx.arc(0, 0, sr.radius + 2, sr.startAng, sr.endAng, anticlockwise);
+    ctx.stroke();
+
+    // Leading blade spark at end of arc
+    const tipX = Math.cos(sr.endAng) * sr.radius;
+    const tipY = Math.sin(sr.endAng) * sr.radius;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, Math.max(2, sr.width * 0.42 * t), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+function drawArmoredLeg(
+  ctx: CanvasRenderingContext2D,
+  hipX: number,
+  phaseOff: number,
+  legPhase: number,
+  moveVx: number,
+  crouch: number,
+  kneel: number,
+  footOffsetY: number,
+  flash: boolean,
+  isBack: boolean
+): void {
+  const stride = Math.sin(legPhase + phaseOff) * Math.min(1, Math.abs(moveVx) / 145) * 14;
+  const kneeX = hipX - 18 + stride * 0.38 - crouch * 4;
+  const kneeY = 1 - crouch * 10 + kneel * 11;
+  const footX = hipX + 6 + stride;
+  const footY = footOffsetY;
+
+  // Muscular chitin femur & spring tibia
+  ctx.strokeStyle = flash ? '#ffffff' : isBack ? '#141c1a' : '#22312c';
+  ctx.lineWidth = 7.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(hipX, 8);
+  ctx.lineTo(kneeX, kneeY);
+  ctx.lineTo(footX, footY);
+  ctx.stroke();
+
+  if (flash) return;
+
+  // Armored iron thigh plate & shin greave
+  ctx.strokeStyle = isBack ? '#343e44' : '#53626b';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(hipX - 3, 6);
+  ctx.lineTo(kneeX, kneeY);
+  ctx.stroke();
+
+  ctx.strokeStyle = isBack ? '#2c353a' : '#4a5760';
+  ctx.lineWidth = 3.8;
+  ctx.beginPath();
+  ctx.moveTo(kneeX + 2, kneeY + 3);
+  ctx.lineTo(footX - 1, footY - 4);
+  ctx.stroke();
+
+  // Articulated brass-rimmed knee guard
+  ctx.fillStyle = isBack ? '#3a4348' : '#65757e';
+  ctx.strokeStyle = '#c89e4e';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(kneeX, kneeY, 5.2, 4.2, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Clawed steel sabaton
+  ctx.fillStyle = '#333d42';
+  ctx.beginPath();
+  ctx.moveTo(footX - 4, footY - 2);
+  ctx.lineTo(footX + 9, footY + 1);
+  ctx.lineTo(footX - 1, footY + 2);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawLayeredPauldron(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  tilt: number,
+  flash: boolean,
+  isBack: boolean
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  for (let i = 0; i < 3; i++) {
+    const py = i * 4.5 - 3;
+    const pw = 11 - i * 1.4;
+    ctx.fillStyle = flash ? '#ffffff' : isBack ? '#2c353a' : i === 0 ? '#5c6b73' : '#414d54';
+    ctx.strokeStyle = flash ? '#ffffff' : i === 0 ? '#c89e4e' : '#182024';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-pw * 0.5, py, pw, 5.2, 2.2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawFleaBody(
+  ctx: CanvasRenderingContext2D,
+  b: BossState,
+  time: number,
+  drawGlow: DrawGlowFn,
+  isGhost = false
+): void {
+  const cx = b.x + b.w * 0.5;
+  const floorY = b.y + b.h;
+  const crouch = b.crouch ?? 0;
+  const kneel = b.kneelBlend ?? 0;
+  const flash = !isGhost && b.hitFlashTimer > 0;
+  const breath = Math.sin(time * 4.4) * 1.8;
+  const bodyY = floorY - 46 + crouch * 14 + kneel * 18 + breath * 0.55;
+  const spinning = (b.spinAngle ?? 0) > 0.5;
+
+  ctx.save();
+  ctx.translate(cx, bodyY);
+
+  // Ground shadow
+  if (!isGhost && floorY >= b.floorY - 12) {
+    ctx.fillStyle = 'rgba(0,0,0,0.52)';
+    ctx.beginPath();
+    ctx.ellipse(0, floorY - bodyY + 2, 36, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Luminous golden/yellow protection barrier during yellow-phase attacks!
+  if (!isGhost && b.yellowPhase) {
+    ctx.save();
+    const deflectBoost = (b.deflectFlashTimer ?? 0) > 0 ? 1.35 : 1.0;
+    const pulse = (0.76 + Math.sin(time * 16) * 0.14) * deflectBoost;
+    drawGlow(ctx, 'amber', 0, -6, 84, Math.min(0.65, 0.44 * pulse));
+    ctx.strokeStyle = `rgba(248, 218, 98, ${Math.min(1, 0.9 * pulse)})`;
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 50, 58, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 246, 192, ${Math.min(1, 0.62 * pulse)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, -6, 56, time * 5, time * 5 + Math.PI * 1.25);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -6, 56, time * 5 + Math.PI, time * 5 + Math.PI * 2.25);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Explicit yellow-pause telegraph before Giro Mortal final sweep!
+  if (!isGhost && b.move === 'mfDeathSpin' && b.moveStage === 'active' && b.yellowPauseDone) {
+    ctx.save();
+    const pPulse = 0.78 + Math.sin(time * 24) * 0.2;
+    drawGlow(ctx, 'jade', 0, -4, 62, 0.45 * pPulse);
+    ctx.strokeStyle = `rgba(110, 255, 176, ${pPulse})`;
+    ctx.lineWidth = 2.8;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    ctx.arc(0, -4, 54, -time * 4, -time * 4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Midair grab counterplay aura (strike in air to stun!)
+  if (!isGhost && b.move === 'mfGrabLeap' && b.moveStage === 'active' && !b.grabHitDone) {
+    drawGlow(ctx, 'crimson', 0, 10, 56, 0.56);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 92, 118, ${0.72 + Math.sin(time * 20) * 0.2})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 4, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Coiled leg spring aura during Agarre windup
+  if (!isGhost && b.move === 'mfGrabLeap' && b.moveStage === 'windup') {
+    drawGlow(ctx, 'jade', 0, floorY - bodyY - 4, 42, 0.46);
+  }
+
+  // Whirlwind rotating sword-wheel rings when spinning rapidly!
+  if (!isGhost && spinning) {
+    const sp = b.spinPhase ?? time * 24;
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    ctx.strokeStyle = b.yellowPhase ? '#f7dc74' : '#7affb8';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 62, 24, 0.14, sp, sp + Math.PI * 1.45);
+    ctx.stroke();
+    ctx.strokeStyle = '#effff6';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 56, 20, -0.18, -sp, -sp + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const leanTilt = (b.danceLean ?? 0) * 0.72 + (b.bodyTilt ?? 0);
+  ctx.rotate(leanTilt);
+  ctx.scale(b.facing * (1 + crouch * 0.08), 1 - crouch * 0.11);
+
+  // Flowing tattered cloak/cape behind the flea (world-relative smooth ribbon)
+  if (!isGhost && b.capePoints && b.capePoints.length >= 2) {
+    ctx.save();
+    ctx.scale(b.facing, 1);
+    const pts = b.capePoints;
+    // Emerald inner silk lining
+    ctx.fillStyle = flash ? '#ffffff' : '#1f3b31';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x - cx, pts[0].y - bodyY - 6);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x - cx, pts[i].y - bodyY - 2);
+    for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x - cx, pts[i].y - bodyY + 21 + i * 2.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Obsidian outer cape
+    ctx.fillStyle = flash ? '#ffffff' : '#151e1c';
+    ctx.strokeStyle = flash ? '#ffffff' : '#356651';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x - cx, pts[0].y - bodyY - 9);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x - cx, pts[i].y - bodyY - 5);
+    for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x - cx, pts[i].y - bodyY + 15 + i * 2.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Off-hand (Son Saber) behind torso when poised back
+  const mAngle = b.motherAngle ?? 0.25 + Math.sin(time * 5.2) * 0.08;
+  const sAngle = b.sonAngle ?? -0.55 + Math.cos(time * 5.2) * 0.08;
+  const respectFade = b.move === 'mfRespect' ? Math.max(0, 1 - (b.respectTimer ?? 0) * 0.5) : 1;
+
+  // Back hind leg (armored)
+  drawArmoredLeg(ctx, -8, Math.PI, b.legPhase, b.vx, crouch, kneel, floorY - bodyY - 2, flash, true);
+
+  // Back shoulder pauldron & Son saber arm
+  if (!isGhost) {
+    drawLayeredPauldron(ctx, -8, -16, -0.25, flash, true);
+  }
+  ctx.save();
+  ctx.globalAlpha *= respectFade;
+  ctx.translate(-5, -8);
+  ctx.rotate(sAngle);
+  if (!flash) {
+    // Armored forearm vambrace
+    ctx.fillStyle = '#3c484e';
+    ctx.strokeStyle = '#c89e4e';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-2, -3.5, 16, 7, 2.5);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.translate(12, 0);
+  drawPerforatedDaoSaber(ctx, 48, true, flash, time, true);
+  ctx.restore();
+
+  // Hunched flea thorax & curved abdomen
+  ctx.fillStyle = flash ? '#ffffff' : '#182120';
+  ctx.strokeStyle = flash ? '#ffffff' : '#354f44';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(-10, 7, 17, 22, -0.42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Layered chitin-steel abdomen tasset plates (hip armor!)
+  if (!flash) {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#3a464c' : '#293237';
+      ctx.strokeStyle = '#c89e4e';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(-12 + i * 3, 2 + i * 7, 13 - i * 1.4, 5.2, -0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Thorax body + Lamellar Chest Cuirass
+  ctx.fillStyle = flash ? '#ffffff' : '#1c2625';
+  ctx.strokeStyle = flash ? '#ffffff' : '#375247';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(2, -8, 15.5, 19.5, 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (!flash) {
+    // Segmented dark-steel lamellar breastplate with jade cord lacing & brass centerpiece
+    const armorGrad = ctx.createLinearGradient(-10, -22, 16, 8);
+    armorGrad.addColorStop(0, '#6a7a82');
+    armorGrad.addColorStop(0.55, '#3b464d');
+    armorGrad.addColorStop(1, '#1d2428');
+    ctx.fillStyle = armorGrad;
+    ctx.strokeStyle = '#c89e4e';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-8, -21, 23, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Horizontal lamellar plate seams & jade lacing
+    ctx.strokeStyle = '#38c77a';
+    ctx.lineWidth = 1.2;
+    for (const ly of [-14, -7, 0]) {
+      ctx.beginPath();
+      ctx.moveTo(-6, ly);
+      ctx.lineTo(13, ly);
+      ctx.stroke();
+    }
+
+    // Brass belt buckle & trailing emerald-trimmed sash
+    ctx.fillStyle = '#c89e4e';
+    ctx.fillRect(-10, 2, 26, 4.5);
+    ctx.fillStyle = '#4be38f';
+    ctx.beginPath();
+    ctx.arc(6, 4.2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fluttering waist sash ribbon
+    ctx.strokeStyle = '#b92639';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7, 5);
+    ctx.quadraticCurveTo(-18, 14 + Math.sin(time * 9) * 3, -24, 24 + Math.cos(time * 7) * 3);
+    ctx.stroke();
+  }
+
+  // Front armored hind leg
+  drawArmoredLeg(ctx, 4, 0, b.legPhase, b.vx, crouch, kneel, floorY - bodyY - 2, flash, false);
+
+  // Iconic Circular Tubular Metal Helmet with Riveted Brass Bands & Many Perforated Holes!
+  ctx.save();
+  ctx.translate(4, -30 + kneel * 8);
+  ctx.rotate(0.14);
+  if (!flash) {
+    const hg = ctx.createLinearGradient(-15, -18, 17, 18);
+    hg.addColorStop(0, '#96a4aa');
+    hg.addColorStop(0.5, '#4c575c');
+    hg.addColorStop(1, '#22282b');
+    ctx.fillStyle = hg;
+  } else {
+    ctx.fillStyle = '#ffffff';
+  }
+  ctx.strokeStyle = flash ? '#ffffff' : '#181e21';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-14.5, -17.5, 29, 35, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  if (!flash) {
+    // Top & bottom beveled brass/steel tube rims
+    ctx.fillStyle = '#b99148';
+    ctx.fillRect(-15.5, -18.5, 31, 4.2);
+    ctx.fillRect(-15.5, 14.5, 31, 4.2);
+    ctx.fillStyle = '#adbac0';
+    ctx.fillRect(-15, -15.5, 30, 2);
+    ctx.fillRect(-15, 13, 30, 2);
+
+    // Many dark perforated holes across the circular tubular helmet!
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 4; col++) {
+        const hx = -9 + col * 6 + (row % 2 === 1 ? 1.5 : 0);
+        const hy = -9 + row * 9;
+        const isEyePort = row === 1 && (col === 2 || col === 3);
+        ctx.fillStyle = isEyePort ? '#6effb0' : '#080e0c';
+        ctx.beginPath();
+        ctx.arc(hx, hy, isEyePort ? 2.9 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    drawGlow(ctx, 'jade', 6, 0, 24, 0.42);
+  }
+  ctx.restore();
+
+  // Front layered shoulder pauldron
+  drawLayeredPauldron(ctx, 8, -15, 0.16, flash, false);
+
+  // Front arm & Mother Saber (毒雾子母刀 - Mǔ dāo)
+  ctx.save();
+  ctx.globalAlpha *= respectFade;
+  ctx.translate(10, -8);
+  ctx.rotate(mAngle);
+  if (!flash) {
+    ctx.fillStyle = '#55656e';
+    ctx.strokeStyle = '#c89e4e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-2, -4, 18, 8, 3);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.translate(14, 0);
+  drawPerforatedDaoSaber(ctx, 54, true, flash, time, false);
+  ctx.restore();
+
+  // Floating paired sabers gently descending after defeat (respect!)
+  if (!isGhost && b.move === 'mfRespect' && !b.defeated) {
+    const hoverY = -50 + Math.sin(time * 3.5) * 6;
+    drawGlow(ctx, 'jade', 0, hoverY, 56, 0.52);
+    ctx.save();
+    ctx.translate(-6, hoverY);
+    ctx.rotate(-0.45);
+    drawPerforatedDaoSaber(ctx, 48, true, false, time, false);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(6, hoverY + 8);
+    ctx.rotate(0.55);
+    drawPerforatedDaoSaber(ctx, 44, true, false, time, true);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+export function drawMistFleaBoss(
+  ctx: CanvasRenderingContext2D,
+  b: BossState,
+  time: number,
+  drawGlow: DrawGlowFn
+): void {
+  // Subtle afterimage mist ghosts during fast dashes & spins
+  for (const g of b.mistGhosts ?? []) {
+    ctx.save();
+    ctx.globalAlpha = g.alpha * 0.45;
+    drawFleaBody(
+      ctx,
+      { ...b, x: g.x, y: g.y, facing: g.facing, spinAngle: g.spin },
+      time,
+      drawGlow,
+      true
+    );
+    ctx.restore();
+  }
+
+  drawFleaBody(ctx, b, time, drawGlow, false);
+
+  // Render sweeping dancing slash ribbons in world space!
+  drawSlashRibbons(ctx, b);
+
+  // Brief stun halo stars/wisps when player interrupts Agarre Peligroso midair!
+  if (b.move === 'mfStunned') {
+    const cx = b.x + b.w * 0.5;
+    const ty = b.y - 12;
+    ctx.save();
+    ctx.strokeStyle = '#9dffcb';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 3; i++) {
+      const a = time * 6 + (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 20, ty + Math.sin(a) * 6, 3.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}

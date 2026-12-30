@@ -3,6 +3,14 @@ import { getSlashHitbox } from '../physics';
 import type { PlayerState } from '../types';
 import type { DrawGlowFn } from './types';
 import { drawSoakingPilgrim, drawSwimmingPilgrim } from './swimRenderer';
+import {
+  drawAshCloakDetails,
+  drawCopperAntennaAccessory,
+  drawFireflyLanternAccessory,
+  drawJadeMaskAccessory,
+  drawSaltHatAccessory,
+} from './accessoryRenderer';
+import { drawPerforatedDaoSaber } from './mistFleaRenderer';
 
 export function drawDashGhost(
   ctx: CanvasRenderingContext2D,
@@ -644,6 +652,14 @@ export function drawPlayer(
     ctx.rotate(Math.PI / 2);
     if (isBell) {
       drawHarkenbellWeapon(ctx, 64, flash, true, time, 0.35);
+    } else if (p.equippedWeapon === 'poisonSabers') {
+      const poisoned = (p.poisonCharge ?? 0) > 0 && (p.poisonRechargeTimer ?? 0) <= 0;
+      drawPerforatedDaoSaber(ctx, 48, poisoned, flash, time, false);
+      ctx.save();
+      ctx.translate(4, 12);
+      ctx.rotate(-0.18);
+      drawPerforatedDaoSaber(ctx, 42, poisoned, flash, time, true);
+      ctx.restore();
     } else {
       drawSerratedGreatsword(ctx, 64, flash, true);
     }
@@ -754,6 +770,14 @@ export function drawPlayer(
             ctx.fill();
           }
         }
+      } else if (p.equippedWeapon === 'poisonSabers') {
+        const poisoned = (p.poisonCharge ?? 0) > 0 && (p.poisonRechargeTimer ?? 0) <= 0;
+        drawPerforatedDaoSaber(ctx, 44, poisoned, flash, time, false);
+        ctx.save();
+        ctx.translate(6, 10);
+        ctx.rotate(0.42);
+        drawPerforatedDaoSaber(ctx, 38, poisoned, flash, time, true);
+        ctx.restore();
       } else {
         drawSerratedGreatsword(ctx, openingPose ? 58 : 56, flash, false);
       }
@@ -847,46 +871,32 @@ export function drawPlayer(
   ctx.stroke();
 
   if (!flash) {
-    ctx.strokeStyle = '#d89a56';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-10, -19 + gaitBob + sitDrop);
-    ctx.quadraticCurveTo(0, -17 + gaitBob + sitDrop, 10, -19 + gaitBob + sitDrop);
-    ctx.stroke();
-    ctx.fillStyle = '#efe0b8';
-    ctx.fillRect(1, -21 + gaitBob + sitDrop, 3.5, 4);
+    if (ashCloak) {
+      drawAshCloakDetails(ctx, gaitBob + sitDrop, hemSpread);
+    } else {
+      ctx.strokeStyle = '#d89a56';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-10, -19 + gaitBob + sitDrop);
+      ctx.quadraticCurveTo(0, -17 + gaitBob + sitDrop, 10, -19 + gaitBob + sitDrop);
+      ctx.stroke();
+      ctx.fillStyle = '#efe0b8';
+      ctx.fillRect(1, -21 + gaitBob + sitDrop, 3.5, 4);
 
-    ctx.strokeStyle = 'rgba(224,162,92,0.52)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-15 - hemSpread * 0.4, -20 + gaitBob + sitDrop);
-    ctx.lineTo(-10, -13 + gaitBob + sitDrop);
-    ctx.lineTo(-1, -18 + gaitBob + sitDrop);
-    ctx.lineTo(6, -12 + gaitBob + sitDrop);
-    ctx.lineTo(15 + hemSpread * 0.4, -16 + gaitBob + sitDrop);
-    ctx.stroke();
+      ctx.strokeStyle = 'rgba(224,162,92,0.52)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-15 - hemSpread * 0.4, -20 + gaitBob + sitDrop);
+      ctx.lineTo(-10, -13 + gaitBob + sitDrop);
+      ctx.lineTo(-1, -18 + gaitBob + sitDrop);
+      ctx.lineTo(6, -12 + gaitBob + sitDrop);
+      ctx.lineTo(15 + hemSpread * 0.4, -16 + gaitBob + sitDrop);
+      ctx.stroke();
+    }
 
     if (accessory === 'fireflyLantern') {
-      // Little cage lantern swinging from the back strap, its firefly glowing
       const swing = Math.sin(time * 3.2 + p.walkDistance * 0.03) * 2.4;
-      drawGlow(ctx, 'amber', -16 + swing, -22 + gaitBob + sitDrop, 30, 0.58);
-      ctx.strokeStyle = '#3a2a1e';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-11, -26 + gaitBob + sitDrop);
-      ctx.lineTo(-14 + swing * 0.5, -27 + gaitBob + sitDrop);
-      ctx.stroke();
-      ctx.fillStyle = '#2d221c';
-      ctx.strokeStyle = '#d4a664';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.rect(-19.5 + swing, -26 + gaitBob + sitDrop, 7, 10);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffe89c';
-      ctx.beginPath();
-      ctx.ellipse(-16 + swing, -21.5 + gaitBob + sitDrop, 1.6 + Math.sin(time * 9) * 0.2, 2.3, 0, 0, Math.PI * 2);
-      ctx.fill();
+      drawFireflyLanternAccessory(ctx, drawGlow, time, -11, -27 + gaitBob + sitDrop, swing, 1);
     }
   }
 
@@ -905,6 +915,10 @@ export function drawPlayer(
   if (flash) {
     hoodGrad.addColorStop(0, '#ffffff');
     hoodGrad.addColorStop(1, '#ffffff');
+  } else if (ashCloak) {
+    hoodGrad.addColorStop(0, '#dfd4c6');
+    hoodGrad.addColorStop(0.55, '#a89a8e');
+    hoodGrad.addColorStop(1, '#584c48');
   } else {
     hoodGrad.addColorStop(0, '#db3745');
     hoodGrad.addColorStop(0.55, '#9d1d2a');
@@ -925,8 +939,8 @@ export function drawPlayer(
   ctx.stroke();
 
   if (!flash) {
-    ctx.strokeStyle = 'rgba(248, 134, 128, 0.72)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = ashCloak ? 'rgba(186, 48, 60, 0.85)' : 'rgba(248, 134, 128, 0.72)';
+    ctx.lineWidth = ashCloak ? 1.7 : 1.4;
     ctx.beginPath();
     ctx.moveTo(-19, -45 + hoodBob);
     ctx.quadraticCurveTo(-8, -53 + hoodBob, 5, -51 + hoodBob);
@@ -954,72 +968,15 @@ export function drawPlayer(
     ctx.ellipse(9.6 + eyeShiftX, -38 + hoodBob, 1.8, 1.25 * eyeBlink, -0.22, 0, Math.PI * 2);
     ctx.fill();
     if (accessory === 'jadeMask') {
-      // Jade half-mask over the lower face, leaving the eyes bare
-      ctx.fillStyle = '#5fb59f';
-      ctx.strokeStyle = '#1d4a40';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(-2.5, -36.5 + hoodBob);
-      ctx.quadraticCurveTo(5, -33.5 + hoodBob, 12.5, -36 + hoodBob);
-      ctx.lineTo(11, -30 + hoodBob);
-      ctx.quadraticCurveTo(4, -27.5 + hoodBob, 0, -31 + hoodBob);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(233, 255, 247, 0.55)';
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(1, -34.5 + hoodBob);
-      ctx.lineTo(9, -33.5 + hoodBob);
-      ctx.stroke();
+      drawJadeMaskAccessory(ctx, hoodBob, time);
     }
   }
   // Head accessories sit on the hood's crown
   if (accessory === 'saltHat' && !flash) {
-    ctx.fillStyle = '#d9c58a';
-    ctx.strokeStyle = '#6b5a33';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.ellipse(-4, -47 + hoodBob, 21, 4.2, -0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-15, -48 + hoodBob);
-    ctx.quadraticCurveTo(-13, -60 + hoodBob, -3, -59 + hoodBob);
-    ctx.quadraticCurveTo(7, -57 + hoodBob, 8, -46 + hoodBob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#b92635';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-14, -49 + hoodBob);
-    ctx.lineTo(7, -48 + hoodBob);
-    ctx.stroke();
+    drawSaltHatAccessory(ctx, hoodBob, time, p.vx * p.facing);
   }
   if (accessory === 'antennaCopper') {
-    const sway = Math.sin(time * 2.4) * 0.14 - p.vx * 0.0004;
-    ctx.save();
-    ctx.translate(-6, -50 + hoodBob);
-    ctx.rotate(-0.45 + sway);
-    ctx.strokeStyle = flash ? '#ffffff' : '#b5794a';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -15);
-    ctx.stroke();
-    drawGlow(ctx, 'silver', 0, -17, 8, 0.5);
-    ctx.fillStyle = flash ? '#ffffff' : '#e6ecf6';
-    ctx.beginPath();
-    ctx.arc(0, -17, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    if (!flash) {
-      ctx.fillStyle = '#7c88a6';
-      ctx.beginPath();
-      ctx.arc(0.9, -17.4, 2.2, 0, Math.PI * 2, true);
-      ctx.fill();
-    }
-    ctx.restore();
+    drawCopperAntennaAccessory(ctx, drawGlow, hoodBob, time, p.vx * p.facing, flash, -6, -50);
   }
   ctx.restore();
 
@@ -1071,6 +1028,75 @@ export function drawPlayer(
         time,
         true
       );
+      return;
+    }
+
+    if (p.equippedWeapon === 'poisonSabers') {
+      const poisoned = Boolean(p.lastSlashPoisoned);
+      ctx.save();
+      ctx.translate(scx, scy);
+      if (p.slashDir === 'left') ctx.scale(-1, 1);
+      else if (p.slashDir === 'up') ctx.rotate(-Math.PI / 2);
+      else if (p.slashDir === 'down') ctx.rotate(Math.PI / 2);
+
+      // Ferocious twin criss-cross Chinese dao slash arcs (mother + son blades!)
+      const alpha = Math.min(1, t * 1.55);
+      const primaryOuter = poisoned ? '#1da35a' : '#4a5a60';
+      const primaryInner = poisoned ? '#8dffbe' : '#dce6ea';
+      const secondaryRibbon = poisoned ? '#3ef08e' : '#8fa2aa';
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      // Wide outer sweeping arc (mother saber)
+      ctx.strokeStyle = primaryOuter;
+      ctx.lineWidth = 17 * t + 4;
+      ctx.beginPath();
+      ctx.arc(-14, p.attackCombo === 0 ? -4 : 4, 42, -1.22, 1.15);
+      ctx.stroke();
+
+      ctx.strokeStyle = primaryInner;
+      ctx.lineWidth = 6.5 * t + 2;
+      ctx.beginPath();
+      ctx.arc(-12, p.attackCombo === 0 ? -4 : 4, 41, -1.08, 1.02);
+      ctx.stroke();
+
+      // Secondary ferocious counter-slash crescent (son saber!)
+      ctx.strokeStyle = secondaryRibbon;
+      ctx.lineWidth = 10 * t + 2;
+      ctx.beginPath();
+      ctx.arc(-18, p.attackCombo === 0 ? 7 : -7, 36, -0.95, 1.18);
+      ctx.stroke();
+
+      // Poison mist trail flecks bursting through blade holes
+      if (poisoned) {
+        ctx.fillStyle = 'rgba(130, 255, 186, 0.85)';
+        for (let i = 0; i < 6; i++) {
+          const ang = -0.95 + i * 0.38;
+          const r = 34 + ((i * 7 + time * 40) % 14);
+          ctx.beginPath();
+          ctx.arc(-12 + Math.cos(ang) * r, Math.sin(ang) * r, 2.8 * t + 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // Dual saber swing motion blur silhouettes
+      ctx.save();
+      ctx.translate(-18, -4);
+      const a1 = p.attackCombo === 0 ? -1.35 + progress * 2.7 : 1.35 - progress * 2.7;
+      ctx.rotate(a1);
+      drawPerforatedDaoSaber(ctx, 48, poisoned, false, time, false);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(-22, 6);
+      const a2 = p.attackCombo === 0 ? 1.15 - progress * 2.3 : -1.15 + progress * 2.3;
+      ctx.rotate(a2);
+      drawPerforatedDaoSaber(ctx, 42, poisoned, false, time, true);
+      ctx.restore();
+
+      ctx.restore();
       return;
     }
 

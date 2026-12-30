@@ -1,6 +1,7 @@
 import type { BossState, EnemyState, Particle, ProjectileState } from '../types';
 import { drawSeedOfLife } from './fungalRenderer';
 import { drawAct2Enemy } from './act2Renderer';
+import { drawKabutoProjectile } from './kabutoRenderer';
 import { drawTowerEnemy } from './towerRenderer';
 import type { DrawGlowFn } from './types';
 
@@ -674,6 +675,7 @@ export function drawProjectiles(
   drawGlow: DrawGlowFn
 ): void {
   for (const pr of list) {
+    if (drawKabutoProjectile(ctx, pr, time, drawGlow)) continue;
     // ---- Act 2 crimson-fauna projectile styles --------------------------------
     if (pr.style === 'wave' && pr.floorY !== undefined && pr.color === 'scarlet') {
       // Racing crest of veta glass shards sent by the brute's slam

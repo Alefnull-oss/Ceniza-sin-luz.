@@ -99,7 +99,8 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
       if (!visited.has(r.id)) continue;
       const rx = padX + (r.mapX - minMapX) * cellW + (r.mapW * cellW) / 2;
       const ry = padY + (r.mapY - minMapY) * cellH + (r.mapH * cellH) / 2;
-      for (const ex of r.exits) {
+      const links = [...r.exits, ...(r.doors ?? [])];
+      for (const ex of links) {
         const dest = WORLD_ROOMS[ex.targetRoom];
         if (!dest) continue;
         const pairKey = [r.id, dest.id].sort().join('--');
@@ -129,6 +130,10 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
       const isAct2Crimson = r.biome === 'crimsonCaves' || r.biome === 'antCity';
       const isCenote = r.biome === 'cenote';
       const isMoon = r.biome === 'moonCommune';
+      const isBathhouse = r.biome === 'bathhouse';
+      const isBambooForest = r.biome === 'bambooForest';
+      const isBambooCity = r.biome === 'bambooCity';
+      const isMistSanctuary = r.biome === 'mistSanctuary';
 
       rc.rectangle(x, y, w, h, {
         seed: r.id.length * 13 + r.mapX * 7,
@@ -136,17 +141,25 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
         fill: isCurrent
           ? 'rgba(150, 32, 46, 0.35)'
           : isVisited
-            ? r.isBossRoom
-              ? 'rgba(130, 50, 38, 0.32)'
-              : isMoon
-                ? 'rgba(150, 160, 186, 0.42)'
-                : isCenote
-                  ? 'rgba(26, 94, 102, 0.38)'
-                  : isAct2Crimson
-                  ? 'rgba(92, 24, 34, 0.42)'
-                  : r.isSecret
-                    ? 'rgba(42, 62, 82, 0.34)'
-                    : 'rgba(30, 34, 48, 0.65)'
+            ? isMistSanctuary
+              ? 'rgba(20, 62, 44, 0.48)'
+              : r.isBossRoom
+                ? 'rgba(130, 50, 38, 0.32)'
+                : isMoon
+                  ? 'rgba(150, 160, 186, 0.42)'
+                  : isBathhouse
+                    ? 'rgba(116, 108, 72, 0.46)'
+                    : isBambooCity
+                      ? 'rgba(156, 98, 52, 0.42)'
+                      : isBambooForest
+                        ? 'rgba(42, 98, 62, 0.44)'
+                        : isCenote
+                          ? 'rgba(26, 94, 102, 0.38)'
+                          : isAct2Crimson
+                            ? 'rgba(92, 24, 34, 0.42)'
+                            : r.isSecret
+                              ? 'rgba(42, 62, 82, 0.34)'
+                              : 'rgba(30, 34, 48, 0.65)'
             : 'rgba(16, 17, 25, 0.5)',
         fillStyle: isVisited ? 'hachure' : 'solid',
         hachureAngle: isCurrent ? -35 : 42,
@@ -154,17 +167,25 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
         stroke: isCurrent
           ? '#efe7d6'
           : isVisited
-            ? r.isBossRoom
-              ? '#d89a56'
-              : isMoon
-                ? '#dde6f4'
-                : isCenote
-                  ? '#64ccc4'
-                  : isAct2Crimson
-                  ? '#b84252'
-                  : r.isSecret
-                    ? '#a8c7d8'
-                    : '#7c8299'
+            ? isMistSanctuary
+              ? '#4be38f'
+              : r.isBossRoom
+                ? '#d89a56'
+                : isMoon
+                  ? '#dde6f4'
+                  : isBathhouse
+                    ? '#8dd8c2'
+                    : isBambooCity
+                      ? '#f2be7a'
+                      : isBambooForest
+                        ? '#7ad195'
+                        : isCenote
+                          ? '#64ccc4'
+                          : isAct2Crimson
+                            ? '#b84252'
+                            : r.isSecret
+                              ? '#a8c7d8'
+                              : '#7c8299'
             : '#2c2f3f',
         strokeWidth: isCurrent ? 2.2 : 1.25,
         strokeLineDash: isVisited ? undefined : [4, 4],
@@ -179,11 +200,31 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
 
         if (r.isBossRoom) {
           const isTowerBoss = r.bossKind === 'bellKnight';
-          const defeated = isTowerBoss ? hud.towerBossDefeated : hud.bossDefeated;
-          ctx.fillStyle = defeated ? '#a8c7d8' : '#e09a52';
+          const isKabutoBoss = r.bossKind === 'kabutoWarden';
+          const isFleaBoss = r.bossKind === 'mistFlea';
+          const defeated = isTowerBoss
+            ? hud.towerBossDefeated
+            : isKabutoBoss
+              ? hud.bambooBossDefeated
+              : isFleaBoss
+                ? hud.fleaBossDefeated
+                : hud.bossDefeated;
+          ctx.fillStyle = defeated ? '#a8c7d8' : isFleaBoss ? '#4be38f' : '#e09a52';
           ctx.font = 'italic 8.5px "Lora", Georgia, serif';
           ctx.fillText(
-            defeated ? 'Liberada' : isTowerBoss ? 'Jefe · Campanario' : 'Jefe · Nana',
+            defeated
+              ? isKabutoBoss
+                ? 'Paso abierto'
+                : isFleaBoss
+                  ? 'Sables obtenidos'
+                  : 'Liberada'
+              : isTowerBoss
+                ? 'Jefe · Campanario'
+                : isKabutoBoss
+                  ? 'Jefe · Kurokabu'
+                  : isFleaBoss
+                    ? 'Opcional · Pulga'
+                    : 'Jefe · Nana',
             x + w / 2,
             y + h / 2 + 10
           );
@@ -207,7 +248,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
         ctx.stroke();
       }
     }
-  }, [hud.bossDefeated, hud.towerBossDefeated, hud.litBraziers, hud.roomId, hud.visitedRooms, mapH, mapW, minMapX, minMapY, rooms, visited]);
+  }, [hud.bambooBossDefeated, hud.bossDefeated, hud.towerBossDefeated, hud.litBraziers, hud.roomId, hud.visitedRooms, mapH, mapW, minMapX, minMapY, rooms, visited]);
 
   return (
     <motion.div

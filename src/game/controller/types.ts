@@ -4,12 +4,15 @@ import type {
   AccessoryId,
   ActiveDialogue,
   BossState,
+  BouncePadRuntimeState,
   CompanionState,
+  CrumbleRuntimeState,
   EndReason,
   EnemyState,
   GamePhase,
   HudSnapshot,
   LoreTablet,
+  MistCloudState,
   NpcAnimState,
   Particle,
   PlayerState,
@@ -55,12 +58,20 @@ export interface ControllerContext {
   towerGateIntroSeen: boolean;
   towerExitIntroSeen: boolean;
   crimsonGateExploded: boolean;
+  bambooBossDefeated: boolean;
+  fleaBossDefeated: boolean;
+  fleaBossIntroSeen: boolean;
+  activeMistFleaIntro: boolean;
+  hasPoisonSabers: boolean;
+  mistClouds: MistCloudState[];
   gateSceneMode: 'enter' | 'exit';
   activeBossIntro: boolean;
   activeBossOutro: boolean;
   activeDomeScene: boolean;
   activeGateIntro: boolean;
   bellStates: Record<string, BellRuntimeState>;
+  crumbleStates: Record<string, CrumbleRuntimeState>;
+  bounceStates: Record<string, BouncePadRuntimeState>;
   endingReached: boolean;
   elapsedSeconds: number;
   relicsFound: number;
@@ -142,5 +153,8 @@ export interface ControllerContext {
   finishDomeExecution: () => void;
   equipWeapon: (weapon: WeaponId) => void;
   equipAccessory: (id: AccessoryId | null) => void;
+  triggerMistFleaIntro: () => void;
+  finishMistFleaIntro: () => void;
+  grantPoisonSabersRelic: () => void;
   enterActTwo: () => void;
 }

@@ -10,6 +10,7 @@ function formatTime(totalSeconds: number): string {
 }
 
 export function LoreOverlay({ lore, onClose }: { lore: LoreTablet; onClose: () => void }) {
+  const isScroll = lore.kind === 'bambooScroll';
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -24,20 +25,39 @@ export function LoreOverlay({ lore, onClose }: { lore: LoreTablet; onClose: () =
         initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-[580px] border border-[#efe7d6]/30 bg-[#0b0c12] p-8 sm:p-10 text-center shadow-2xl"
+        className={`w-full max-w-[580px] p-8 sm:p-10 text-center shadow-2xl border ${
+          isScroll
+            ? 'border-[#d4b686]/45 bg-[#121614]'
+            : 'border-[#efe7d6]/30 bg-[#0b0c12]'
+        }`}
       >
-        <p className="font-display text-xs tracking-[0.22em] uppercase text-[#a8c7d8]">
+        <p
+          className={`font-display text-xs tracking-[0.22em] uppercase ${
+            isScroll ? 'text-[#9ec6a8]' : 'text-[#a8c7d8]'
+          }`}
+        >
           {lore.subtitle}
         </p>
         <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-[0.12em] text-[#efe7d6] mt-2">
           {lore.title}
         </h2>
-        <div className="mx-auto my-5 h-px w-24 bg-[#b92635]/65" />
-        <div className="space-y-3 font-body text-base sm:text-lg leading-relaxed text-[#efe7d6]/90 italic">
+        <div
+          className={`mx-auto my-5 h-px w-24 ${
+            isScroll ? 'bg-[#d4a25e]/70' : 'bg-[#b92635]/65'
+          }`}
+        />
+        <div
+          className={`space-y-3 font-body text-base sm:text-lg leading-relaxed italic ${
+            isScroll ? 'text-[#efe6d0]/95 whitespace-pre-line' : 'text-[#efe7d6]/90'
+          }`}
+        >
           {lore.lines.map((line, i) => (
             <p key={i}>{line}</p>
           ))}
         </div>
+        {isScroll && (
+          <div className="mx-auto mt-5 h-5 w-5 border border-[#e05b62]/75 bg-[#b92635]/80" aria-hidden="true" />
+        )}
         <button
           type="button"
           onClick={onClose}

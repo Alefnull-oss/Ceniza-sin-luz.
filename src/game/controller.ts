@@ -9,6 +9,8 @@ import {
   updateEnemies,
   updateProjectiles,
 } from './controller/enemySystem';
+import { triggerKabutoDuel } from './controller/kabutoBossSystem';
+import { startMistFleaFight } from './controller/mistFleaBossSystem';
 import { InputManager, type TouchAction } from './controller/inputManager';
 import { ParticlePool } from './controller/particlePool';
 import { updateCloak, updatePlayerState } from './controller/playerSystem';
@@ -38,12 +40,15 @@ import type {
   AccessoryId,
   ActiveDialogue,
   BossState,
+  BouncePadRuntimeState,
   CompanionState,
+  CrumbleRuntimeState,
   EndReason,
   EnemyState,
   GamePhase,
   HudSnapshot,
   LoreTablet,
+  MistCloudState,
   NpcAnimState,
   PlayerState,
   ProjectileState,
@@ -96,6 +101,12 @@ export class GameController implements ControllerContext {
   public towerGateIntroSeen = false;
   public towerExitIntroSeen = false;
   public crimsonGateExploded = false;
+  public bambooBossDefeated = false;
+  public fleaBossDefeated = false;
+  public fleaBossIntroSeen = false;
+  public activeMistFleaIntro = false;
+  public hasPoisonSabers = false;
+  public mistClouds: MistCloudState[] = [];
   public gateSceneMode: 'enter' | 'exit' = 'enter';
   public domeNpcMet = false;
   public domeWatcherKilled = false;
@@ -107,6 +118,8 @@ export class GameController implements ControllerContext {
   public activeDomeScene = false;
   public activeGateIntro = false;
   public bellStates: Record<string, BellRuntimeState> = {};
+  public crumbleStates: Record<string, CrumbleRuntimeState> = {};
+  public bounceStates: Record<string, BouncePadRuntimeState> = {};
   public endingReached = false;
 
   public elapsedSeconds = 0;
@@ -287,6 +300,12 @@ export class GameController implements ControllerContext {
     this.towerGateIntroSeen = false;
     this.towerExitIntroSeen = false;
     this.crimsonGateExploded = false;
+    this.bambooBossDefeated = false;
+    this.fleaBossDefeated = false;
+    this.fleaBossIntroSeen = false;
+    this.activeMistFleaIntro = false;
+    this.hasPoisonSabers = false;
+    this.mistClouds = [];
     this.gateSceneMode = 'enter';
     this.domeNpcMet = false;
     this.domeWatcherKilled = false;
@@ -393,12 +412,23 @@ export class GameController implements ControllerContext {
     this.towerGateIntroSeen = Boolean(save.towerGateIntroSeen);
     this.towerExitIntroSeen = Boolean(save.towerExitIntroSeen);
     this.crimsonGateExploded = Boolean(save.crimsonGateExploded);
+    this.bambooBossDefeated = Boolean(save.bambooBossDefeated);
+    this.fleaBossDefeated = Boolean(save.fleaBossDefeated);
+    this.fleaBossIntroSeen = Boolean(save.fleaBossIntroSeen);
+    this.activeMistFleaIntro = false;
+    this.hasPoisonSabers = Boolean(save.hasPoisonSabers);
+    this.mistClouds = [];
     this.gateSceneMode = 'enter';
     this.domeNpcMet = Boolean(save.domeNpcMet);
     this.domeWatcherKilled = Boolean(save.domeWatcherKilled);
     this.domeSceneMode = 'dialogue';
     this.hasHarkenbell = Boolean(save.hasHarkenbell);
-    this.equippedWeapon = save.equippedWeapon === 'harkenbell' && this.hasHarkenbell ? 'harkenbell' : 'greatsword';
+    this.equippedWeapon =
+      save.equippedWeapon === 'harkenbell' && this.hasHarkenbell
+        ? 'harkenbell'
+        : save.equippedWeapon === 'poisonSabers' && this.hasPoisonSabers
+          ? 'poisonSabers'
+          : 'greatsword';
     this.activeBossIntro = false;
     this.activeBossOutro = false;
     this.activeDomeScene = false;
@@ -425,6 +455,7 @@ export class GameController implements ControllerContext {
     this.player.hasDash = save.hasDash;
     this.player.hasDoubleJump = save.hasDoubleJump;
     this.player.hasHarkenbell = this.hasHarkenbell;
+    this.player.hasPoisonSabers = this.hasPoisonSabers;
     this.player.equippedWeapon = this.equippedWeapon;
     this.player.checkpointRoom = save.checkpointRoom;
     this.player.checkpointX = save.checkpointX;
@@ -498,6 +529,8 @@ export class GameController implements ControllerContext {
     this.activeBossOutro = false;
     this.activeDomeScene = false;
     this.activeGateIntro = false;
+    this.activeMistFleaIntro = false;
+    this.mistClouds = [];
     this.gateSceneMode = 'enter';
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
@@ -642,6 +675,15 @@ export class GameController implements ControllerContext {
       return;
     }
 
+    if (chosen.startsKabutoDuel) {
+      this.npcAnims[this.activeDialogue.npcId] = { kind: 'talking', timer: 0, triggeredSurprise: true };
+      this.audio.playNpcVoice(this.activeDialogue.visual, 'hostile');
+      this.activeDialogue = null;
+      this.audio.setDialogueDuck(false);
+      triggerKabutoDuel(this);
+      return;
+    }
+
     if (chosen.setsStarmakerChoice) {
       this.starmakerChoice = chosen.setsStarmakerChoice;
     }
@@ -761,6 +803,8 @@ export class GameController implements ControllerContext {
     this.dashGhosts = [];
     this.npcAnims = {};
     this.bellStates = {};
+    this.crumbleStates = {};
+    this.bounceStates = {};
     this.shopOpen = false;
     this.hotSpringReturn = null;
     this.player.soaking = false;
@@ -774,8 +818,24 @@ export class GameController implements ControllerContext {
         swingVel: 0,
       };
     }
+    for (const plat of this.room.platforms) {
+      if (plat.crumble && plat.id) {
+        this.crumbleStates[plat.id] = { stage: 'solid', timer: 0 };
+      }
+    }
+    for (const pad of this.room.bouncePads ?? []) {
+      this.bounceStates[pad.id] = { compress: 0 };
+    }
     this.enemies = spawnEnemiesForRoom(this.room, this.crimsonGateExploded);
-    const bossAlreadyDefeated = this.room.bossKind === 'bellKnight' ? this.towerBossDefeated : this.bossDefeated;
+    this.mistClouds = [];
+    const bossAlreadyDefeated =
+      this.room.bossKind === 'bellKnight'
+        ? this.towerBossDefeated
+        : this.room.bossKind === 'kabutoWarden'
+          ? this.bambooBossDefeated
+          : this.room.bossKind === 'mistFlea'
+            ? this.fleaBossDefeated
+            : this.bossDefeated;
     this.boss = createBossState(this.room, bossAlreadyDefeated);
     syncCompanionForRoom(this);
     this.audio.setBossPhase(1);
@@ -788,7 +848,11 @@ export class GameController implements ControllerContext {
             ? 'sanctuary'
             : this.room.music === 'towerBoss' && this.towerBossDefeated
               ? 'tower'
-              : this.room.music;
+              : this.room.music === 'beetleBoss'
+                ? 'bambooForest'
+                : this.room.music === 'mistFleaBoss' && this.fleaBossDefeated
+                  ? 'cenote'
+                  : this.room.music;
     this.audio.setMood(resolvedMood);
     if (this.room.biome === 'fungal' && this.phase !== 'title') {
       this.audio.playWatchfulGaze(1.0);
@@ -826,7 +890,11 @@ export class GameController implements ControllerContext {
       this.defeatBeatTimer = 0.65;
       this.deathMessage =
         this.boss && !this.boss.defeated && this.room.isBossRoom
-          ? 'Su canción de cuna apagó tu paso.'
+          ? this.boss.kind === 'kabutoWarden'
+            ? 'Kurokabu bajó su lanza. «Descansa e inténtalo de nuevo.»'
+            : this.boss.kind === 'mistFlea'
+              ? 'La niebla de 毒雾子母刀 te envolvió.'
+              : 'Su canción de cuna apagó tu paso.'
           : 'Tu capucha roja se tiñó de sal negra.';
       this.burstParticles(this.player.x + 14, this.player.y + 24, 28, '#efe7d6', 250, 220, 'crack');
     }
@@ -844,7 +912,8 @@ export class GameController implements ControllerContext {
       this.activeBossIntro ||
       this.activeBossOutro ||
       this.activeDomeScene ||
-      this.activeGateIntro
+      this.activeGateIntro ||
+      this.activeMistFleaIntro
     ) {
       this.rafId = requestAnimationFrame(this.loop);
       return;
@@ -965,8 +1034,11 @@ export class GameController implements ControllerContext {
       towerBossDefeated: this.towerBossDefeated,
       domeWatcherKilled: this.domeWatcherKilled,
       crimsonGateExploded: this.crimsonGateExploded,
+      bambooBossDefeated: this.bambooBossDefeated,
       questMarkAccepted: this.talkedNpcs.has('quest_mark_accepted'),
       bellStates: this.bellStates,
+      crumbleStates: this.crumbleStates,
+      bounceStates: this.bounceStates,
       starmakerChoice: this.starmakerChoice,
       npcAnims: this.npcAnims,
       nearbyInteractable: this.nearbyInteractable
@@ -976,6 +1048,7 @@ export class GameController implements ControllerContext {
       explorerRecruited: this.explorerRecruited,
       npcFlags: this.talkedNpcs,
       shopOpen: this.shopOpen,
+      mistClouds: this.mistClouds,
     });
 
     this.hudSyncTimer += dt;
@@ -1196,12 +1269,63 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
+  public triggerMistFleaIntro = (): void => {
+    if (this.activeMistFleaIntro || this.fleaBossIntroSeen || this.fleaBossDefeated) return;
+    this.clearInputs();
+    this.activeMistFleaIntro = true;
+    this.audio.setMood('silence');
+    this.emitHud();
+  };
+
+  public finishMistFleaIntro = (): void => {
+    if (!this.activeMistFleaIntro) return;
+    this.activeMistFleaIntro = false;
+    this.fleaBossIntroSeen = true;
+    this.clearInputs();
+    this.player.vx = 0;
+    this.player.vy = 0;
+    startMistFleaFight(this);
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public grantPoisonSabersRelic = (): void => {
+    if (!this.collectedPickups.has('relic_duwuzimudao')) {
+      this.collectedPickups.add('relic_duwuzimudao');
+      this.relicsFound += 1;
+    }
+    this.fleaBossDefeated = true;
+    this.hasPoisonSabers = true;
+    this.player.hasPoisonSabers = true;
+    this.player.poisonCharge = this.player.poisonMaxCharge ?? 6;
+    this.player.poisonRechargeTimer = 0;
+    this.equippedWeapon = 'poisonSabers';
+    this.player.equippedWeapon = 'poisonSabers';
+    this.audio.setMood('cenote');
+    this.audio.playPoisonMistSfx();
+    this.audio.playSacredBell(1.08, 0.72);
+    this.activeDiscovery = {
+      title: '毒雾子母刀 (Dú wù zǐ mǔ dāo)',
+      subtitle: 'Arma y Reliquia · Sables madre-hijo de niebla venenosa',
+      description:
+        'Tras ceder el espíritu de la pulga, los sables perforados reconocen tu temple.\n• Cortes feroces con niebla verde venenosa (daño continuo).\n• El veneno se agota tras 6 cortes y regresa automáticamente.\n• Desventaja: menor alcance, pogo más corto y daño reducido sin veneno.',
+      kind: 'poisonSabers',
+    };
+    this.persistSave();
+    this.emitHud();
+  };
+
   public equipWeapon = (weapon: WeaponId): void => {
     if (weapon === 'harkenbell' && !this.hasHarkenbell) return;
+    if (weapon === 'poisonSabers' && !this.hasPoisonSabers) return;
     if (this.equippedWeapon === weapon) return;
     this.equippedWeapon = weapon;
     this.player.equippedWeapon = weapon;
-    this.audio.playSacredBell(weapon === 'harkenbell' ? 1.18 : 0.78, 0.35);
+    if (weapon === 'poisonSabers') {
+      this.audio.playSaberSlashSfx(true, (this.player.poisonCharge ?? 0) > 0);
+    } else {
+      this.audio.playSacredBell(weapon === 'harkenbell' ? 1.18 : 0.78, 0.35);
+    }
     this.persistSave();
     this.emitHud();
   };

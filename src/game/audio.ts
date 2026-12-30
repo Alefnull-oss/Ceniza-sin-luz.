@@ -8,8 +8,12 @@ import {
   tickAtmosphericMusic,
 } from './audio/musicEngine';
 import {
+  playArmorDeflectSfx,
+  playArrowReleaseSfx,
+  playBambooClackSfx,
   playBossShriekSfx,
   playBossSlamSfx,
+  playBowDrawSfx,
   playCoinSfx,
   playDashSfx,
   playDiscoverySfx,
@@ -30,6 +34,7 @@ import {
   playSacredBellSfx,
   playSandFootstepSfx,
   playSlashSfx,
+  playSpearWhooshSfx,
   playTabletOpenSfx,
   playWallCrackSfx,
   playWatchfulGazeSfx,
@@ -432,6 +437,144 @@ export class SoundEngine {
   public playHarkenbellDiveSfx(): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     playHarkenbellDiveSfx(this.ctx, this.sfxGain);
+  }
+
+  public playArmorDeflect(pitchMult = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playArmorDeflectSfx(this.ctx, this.sfxGain, pitchMult);
+  }
+
+  public playBowDraw(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playBowDrawSfx(this.ctx, this.sfxGain);
+  }
+
+  public playArrowRelease(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playArrowReleaseSfx(this.ctx, this.sfxGain);
+  }
+
+  public playSpearWhoosh(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playSpearWhooshSfx(this.ctx, this.sfxGain);
+  }
+
+  public playBambooClack(pitchMult = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playBambooClackSfx(this.ctx, this.sfxGain, pitchMult);
+  }
+
+  public playPoisonMistSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const bufLen = Math.floor(this.ctx.sampleRate * 0.42);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.52));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(1600, now);
+    filt.frequency.exponentialRampToValueAtTime(520, now + 0.4);
+    filt.Q.value = 1.9;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    src.connect(filt).connect(g).connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.43);
+  }
+
+  public playSaberSlashSfx(ferocious: boolean, poisoned: boolean): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = ferocious ? 0.16 : 0.11;
+    const bufLen = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufLen) * Math.PI);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(ferocious ? 2900 : 2100, now);
+    filt.frequency.exponentialRampToValueAtTime(ferocious ? 720 : 950, now + dur);
+    filt.Q.value = 2.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(ferocious ? 0.34 : 0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filt).connect(g).connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + dur + 0.01);
+
+    // Metallic ring from perforated blade holes
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(poisoned ? 1240 : 1580, now);
+    osc.frequency.exponentialRampToValueAtTime(poisoned ? 610 : 880, now + dur);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.09, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(og).connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  }
+
+  public playYellowGuardClang(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const [freq, amp] of [
+      [980, 0.22],
+      [1470, 0.14],
+      [2160, 0.08],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, now + 0.26);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(amp, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(g).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.29);
+    }
+  }
+
+  public playFleaGrabSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g).connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
+  public playFleaInterruptStunSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const [freq, dur] of [
+      [523.25, 0.26],
+      [784.0, 0.34],
+      [1318.5, 0.4],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.2, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
   }
 
   public setWindLevel(level: number, timeConstant = 0.9): void {

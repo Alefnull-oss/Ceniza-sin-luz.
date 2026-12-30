@@ -40,6 +40,10 @@ export interface SaveData {
   /** Owned cosmetic accessories */
   accessories?: AccessoryId[];
   equippedAccessory?: AccessoryId | null;
+  bambooBossDefeated?: boolean;
+  fleaBossDefeated?: boolean;
+  fleaBossIntroSeen?: boolean;
+  hasPoisonSabers?: boolean;
 }
 
 export interface HudSnapshot {
@@ -83,6 +87,7 @@ export interface HudSnapshot {
     maxHp: number;
     displayHp: number;
     phase: 1 | 2;
+    invulnerable?: boolean;
   };
   interactPrompt: string | null;
   activeLore: LoreTablet | null;
@@ -125,4 +130,12 @@ export interface HudSnapshot {
   shopOpen: boolean;
   /** True while the pilgrim and the Explorer are soaking in a hot spring */
   soaking: boolean;
+  bambooBossDefeated: boolean;
+  fleaBossDefeated: boolean;
+  activeMistFleaIntro: boolean;
+  hasPoisonSabers: boolean;
+  poisonCharge: number;
+  poisonMaxCharge: number;
+  poisonRechargePct: number;
+  bossYellowPhase?: boolean;
 }

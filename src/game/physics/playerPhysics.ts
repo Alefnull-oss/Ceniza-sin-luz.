@@ -3,23 +3,27 @@ import { PHYSICS, getSolidRectsForRoom, rectsOverlap } from './constants';
 
 export function getSlashHitbox(player: PlayerState): Rect {
   const isBell = player.equippedWeapon === 'harkenbell';
-  const reachX = isBell ? 148 : 76;
-  const reachY = isBell ? 114 : 66;
+  const isSabers = player.equippedWeapon === 'poisonSabers';
+  // 毒雾子母刀 tradeoff: noticeably shorter reach than greatsword for aggressive spacing
+  const reachX = isBell ? 148 : isSabers ? 60 : 76;
+  const reachY = isBell ? 114 : isSabers ? 58 : 66;
   const cx = player.x + player.w / 2;
   const cy = player.y + player.h / 2;
   if (player.slashDir === 'up') {
-    return { x: cx - (isBell ? 48 : 38), y: player.y - reachY + 8, w: isBell ? 96 : 76, h: reachY };
+    const upW = isBell ? 96 : isSabers ? 64 : 76;
+    return { x: cx - upW / 2, y: player.y - reachY + 8, w: upW, h: reachY };
   }
   if (player.slashDir === 'down') {
-    // Harkenbell keeps a smaller, less reliable downward pogo arc than the greatsword
-    const downW = isBell ? 44 : 76;
-    const downH = isBell ? 46 : reachY;
+    // Harkenbell keeps a smaller arc; poison sabers also trade a tighter pogo arc
+    const downW = isBell ? 44 : isSabers ? 54 : 76;
+    const downH = isBell ? 46 : isSabers ? 52 : reachY;
     return { x: cx - downW / 2, y: player.y + player.h - 8, w: downW, h: downH };
   }
+  const sideH = isBell ? 76 : isSabers ? 64 : 60;
   if (player.slashDir === 'left') {
-    return { x: player.x - reachX + 10, y: cy - (isBell ? 38 : 30), w: reachX, h: isBell ? 76 : 60 };
+    return { x: player.x - reachX + 10, y: cy - sideH / 2, w: reachX, h: sideH };
   }
-  return { x: player.x + player.w - 10, y: cy - (isBell ? 38 : 30), w: reachX, h: isBell ? 76 : 60 };
+  return { x: player.x + player.w - 10, y: cy - sideH / 2, w: reachX, h: sideH };
 }
 
 export function determineSlashDirection(
@@ -104,6 +108,11 @@ export function createInitialPlayer(x = 300, y = 650): PlayerState {
     sitState: 'none',
     sitTimer: 0,
     hasHarkenbell: false,
+    hasPoisonSabers: false,
+    poisonCharge: 6,
+    poisonMaxCharge: 6,
+    poisonRechargeTimer: 0,
+    lastSlashPoisoned: false,
     equippedWeapon: 'greatsword',
     dropThroughTimer: 0,
     swimming: false,
@@ -120,6 +129,10 @@ export function createInitialPlayer(x = 300, y = 650): PlayerState {
     drinkSips: 0,
     equippedAccessory: null,
     soaking: false,
+    swimBlend: 0,
+    swimPitch: 0.5,
+    swimStrokePhase: 0,
+    swimPlungeTimer: 10,
   };
 }
 
@@ -129,11 +142,19 @@ export function moveAndCollidePlayer(
   room: RoomDef,
   brokenWalls: Set<string>,
   openedGates: Set<string>,
-  dropThroughOneWay: boolean
+  dropThroughOneWay: boolean,
+  disabledPlatformIds?: Set<string>
 ): { landed: boolean; impactSpeed: number } {
   const wasGrounded = player.grounded;
-  const solids = getSolidRectsForRoom(room, brokenWalls, openedGates);
-  const oneWays = room.platforms.filter((p) => p.oneWay);
+  const activeRoom =
+    disabledPlatformIds && disabledPlatformIds.size > 0
+      ? {
+          ...room,
+          platforms: room.platforms.filter((p) => !(p.id && disabledPlatformIds.has(p.id))),
+        }
+      : room;
+  const solids = getSolidRectsForRoom(activeRoom, brokenWalls, openedGates);
+  const oneWays = activeRoom.platforms.filter((p) => p.oneWay);
 
   // Horizontal move & collide with gentle ledge step-up forgiveness (<= 10px)
   player.x += player.vx * dt;

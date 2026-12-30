@@ -130,6 +130,22 @@ function WeaponEmblem({ weapon }: { weapon: WeaponId }) {
       </svg>
     );
   }
+  if (weapon === 'poisonSabers') {
+    return (
+      <svg viewBox="0 0 40 40" className="h-11 w-11 shrink-0 drop-shadow-[0_2px_10px_rgba(75,227,143,0.38)]" aria-hidden="true">
+        <rect x="4" y="4" width="32" height="32" fill="#07150e" stroke="#4be38f" strokeWidth="1.6" />
+        {/* Mother curved saber with punched holes */}
+        <path d="M9 28 Q18 22 30 10 Q32 14 26 22 Q18 27 11 30 Z" fill="#cce6da" stroke="#227d4a" strokeWidth="1" />
+        <circle cx="17" cy="24" r="1.2" fill="#3ef08e" />
+        <circle cx="22" cy="19" r="1.3" fill="#3ef08e" />
+        <circle cx="26" cy="15" r="1.1" fill="#3ef08e" />
+        {/* Son saber crossing */}
+        <path d="M12 11 Q21 17 29 29 Q24 27 18 21 Q13 16 10 13 Z" fill="#9fcbb8" stroke="#1d6a3e" strokeWidth="1" />
+        <circle cx="18" cy="19" r="1.1" fill="#3ef08e" />
+        <circle cx="23" cy="24" r="1.1" fill="#3ef08e" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 40 40" className="h-11 w-11 shrink-0 drop-shadow-[0_2px_8px_rgba(185,38,53,0.3)]" aria-hidden="true">
       <rect x="4" y="4" width="32" height="32" fill="#141016" stroke="#b92635" strokeWidth="1.6" />
@@ -323,14 +339,66 @@ export function InventoryModal({ hud, onClose, onEquipWeapon, onEquipAccessory }
                   </span>
                 </>
               )}
+              {hud.equippedWeapon === 'poisonSabers' && (
+                <>
+                  <span aria-hidden="true" className="text-[#efe7d6]/30">·</span>
+                  <span className="font-mono-tabular text-[#7dffb5]">
+                    毒雾子母刀: <strong>{Math.max(6, Math.round(hud.nailDamage * (hud.poisonCharge > 0 ? 0.95 : 0.78)))}</strong>
+                  </span>
+                </>
+              )}
             </div>
 
-            {hud.hasHarkenbell && (
+            {(hud.hasHarkenbell || hud.hasPoisonSabers) && (
               <div className="mt-4 border-b border-[#efe7d6]/12 pb-4">
                 <p className="font-display text-[11px] tracking-[0.18em] uppercase text-[#a8c7d8] mb-2.5">
                   Armamento del Peregrino
                 </p>
                 <div className="grid grid-cols-1 gap-3">
+                  {hud.hasPoisonSabers && (
+                    <div
+                      className={`flex items-start gap-3.5 p-3.5 border transition-colors ${
+                        hud.equippedWeapon === 'poisonSabers'
+                          ? 'border-[#4be38f]/75 bg-[#081911]/95'
+                          : 'border-[#efe7d6]/18 bg-[#0c0e15]/80'
+                      }`}
+                    >
+                      <WeaponEmblem weapon="poisonSabers" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-sm tracking-[0.08em] text-[#e6fff1]">
+                              毒雾子母刀 <span className="text-[#76e8aa] text-xs font-normal">(Dú wù zǐ mǔ dāo)</span>
+                            </h3>
+                            <p className="text-[11px] font-display tracking-[0.08em] text-[#66cf95]">
+                              Sables madre-hijo de niebla venenosa · Arma y Reliquia
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onEquipWeapon(hud.equippedWeapon === 'poisonSabers' ? 'greatsword' : 'poisonSabers')
+                            }
+                            className={`px-3 py-1.5 text-[11px] font-display tracking-[0.14em] uppercase border transition-colors whitespace-nowrap shrink-0 ${
+                              hud.equippedWeapon === 'poisonSabers'
+                                ? 'border-[#e05b62]/65 bg-[#36131a] text-[#f6d9da] hover:bg-[#5b1b26]'
+                                : 'border-[#4be38f]/65 bg-[#102b1d] text-[#e6fff1] hover:bg-[#19422c]'
+                            }`}
+                          >
+                            {hud.equippedWeapon === 'poisonSabers' ? 'Desequipar' : 'Equipar'}
+                          </button>
+                        </div>
+                        <p className="mt-2 font-body text-[11px] leading-relaxed text-[#d7f5e4]/85">
+                          Hojas curvas perforadas que sueltan niebla verde venenosa con cortes feroces y cadencia rápida (6 cargas; aplica veneno continuo). Cuando el veneno se agota, desaparece del acero y se recarga automáticamente tras unos segundos.
+                        </p>
+                        <p className="mt-1.5 font-body text-[11px] leading-relaxed text-[#f2b5a2]/90">
+                          Desventaja: menor alcance, pogo más corto y daño reducido cuando el veneno se ha agotado.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {hud.hasHarkenbell && (
                   <div
                     className={`flex items-start gap-3.5 p-3.5 border transition-colors ${
                       hud.equippedWeapon === 'harkenbell'
@@ -371,6 +439,7 @@ export function InventoryModal({ hud, onClose, onEquipWeapon, onEquipAccessory }
                       </p>
                     </div>
                   </div>
+                  )}
 
                   <div
                     className={`flex items-center justify-between gap-3.5 px-3.5 py-2.5 border transition-colors ${
@@ -407,7 +476,7 @@ export function InventoryModal({ hud, onClose, onEquipWeapon, onEquipAccessory }
               </div>
             )}
 
-            {collectedPassives.length === 0 && !hud.hasHarkenbell ? (
+            {collectedPassives.length === 0 && !hud.hasHarkenbell && !hud.hasPoisonSabers ? (
               <div className="my-8 border border-[#efe7d6]/12 bg-[#0b0c12]/70 px-6 py-8 text-center">
                 <p className="font-display text-sm tracking-[0.12em] uppercase text-[#efe7d6]/78">
                   Sin pasivas recolectadas todavía

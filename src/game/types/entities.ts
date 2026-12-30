@@ -99,6 +99,14 @@ export interface PlayerState {
   equippedAccessory?: AccessoryId | null;
   /** True while soaking in a hot spring with the Explorer (head above the water) */
   soaking?: boolean;
+  /** Smooth 0..1 blend between upright/air pose and horizontal swimming pose */
+  swimBlend?: number;
+  /** Smoothed torso pitch angle (rad) while swimming */
+  swimPitch?: number;
+  /** Continuously integrated stroke phase so idle↔swim transitions never snap */
+  swimStrokePhase?: number;
+  /** Seconds elapsed since entering water (drives smooth entry splash & plunge curve) */
+  swimPlungeTimer?: number;
   /** Lingering spectral afterimage trail left behind after a Harkenbell censer swing */
   bellEcho?: {
     x: number;
@@ -108,6 +116,15 @@ export interface PlayerState {
     timer: number;
     maxTimer: number;
   };
+  /** Owned 毒雾子母刀 (Dú wù zǐ mǔ dāo) twin perforated poison sabers */
+  hasPoisonSabers?: boolean;
+  /** Remaining poison charges on the twin sabers (0 = dry steel, auto-recharges after cooldown) */
+  poisonCharge?: number;
+  poisonMaxCharge?: number;
+  /** Seconds left until poison mist returns to the blades */
+  poisonRechargeTimer?: number;
+  /** True when the active slash was coated in venomous green mist */
+  lastSlashPoisoned?: boolean;
 }
 
 export interface EnemyState {
@@ -142,6 +159,12 @@ export interface EnemyState {
   bounceCount?: number;
   /** Aquatic enemies: world y of the water surface they are swimming on (undefined = hovering) */
   swimSurfaceY?: number;
+  /** Smoothly interpolated pitch and swim blend for aquatic NPCs */
+  swimPitch?: number;
+  swimBlend?: number;
+  /** Brief green venom mist DoT applied by 毒雾子母刀 */
+  poisonTimer?: number;
+  poisonTickTimer?: number;
 }
 
 export type BossMove =
@@ -159,12 +182,35 @@ export type BossMove =
   | 'pendulumToll'
   | 'childWail'
   | 'grandCarillon'
+  // Puertas de la Ciudad del Bambú — Kabuto Warden (non-lethal honor duel, spear + bow)
+  | 'kbIdle'
+  | 'kbStalk'
+  | 'kbSpearLunge'
+  | 'kbSpearSweep'
+  | 'kbBowShot'
+  | 'kbIronGuard'
+  | 'kbPerchArrows'
+  | 'kbAerialBarrage'
+  | 'kbPhaseShift'
+  | 'kbYield'
+  // Santuario de la Niebla Venenosa — Flea Avatar of 毒雾子母刀 (optional harder boss)
+  | 'mfIdle'
+  | 'mfStalk'
+  | 'mfDeathSpin'
+  | 'mfGrabLeap'
+  | 'mfDashSweep'
+  | 'mfSwordBlossom'
+  | 'mfFastAttack'
+  | 'mfSlowAttack'
+  | 'mfStunned'
+  | 'mfPhaseShift'
+  | 'mfRespect'
   | 'ko';
 
 export interface BossState {
   active: boolean;
   defeated: boolean;
-  kind?: 'spider' | 'bellKnight';
+  kind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea';
   name: string;
   title: string;
   x: number;
@@ -208,6 +254,94 @@ export interface BossState {
   /** Seconds the hammer chain has been swinging during pendulumToll */
   pendulumTime?: number;
   frenzyTimer?: number;
+  // Kabuto Warden (Japanese Rhinoceros Beetle) expressive animation & duel state
+  /** True during dodge-only attack phases where hits deflect cleanly */
+  invulnerable?: boolean;
+  /** Currently wielded weapon for animated spear ↔ bow swaps */
+  weapon?: 'spear' | 'bow';
+  /** Smooth 0..1 bowstring pull factor */
+  bowDraw?: number;
+  /** World-space aim angle (rad) for spear thrusts & bow shots */
+  aimAngle?: number;
+  /** Perch coordinate when vaulted high above the arena */
+  perchX?: number;
+  perchY?: number;
+  /** Physics-driven multi-segment crimson samurai scarf trail */
+  scarfPoints?: { x: number; y: number }[];
+  /** Afterimages left behind during blazing spear dashes & vaults */
+  afterimages?: { x: number; y: number; facing: 1 | -1; alpha: number; weapon: 'spear' | 'bow'; crouch: number }[];
+  /** 0..1 crouch compression for fluid anticipation/landing squash */
+  crouch?: number;
+  /** 0..1 respectful bow/kneel blend used in kbYield and post-duel guard state */
+  kneelBlend?: number;
+  /** 0..1 spear-thrust extension amount */
+  spearThrust?: number;
+  /** Sub-step counter for arrow volleys and sweeps */
+  volleyStep?: number;
+  /** Flash timer for golden armor deflect shimmer */
+  deflectFlashTimer?: number;
+  /** Non-lethal flag: boss yields instead of dying when HP hits 0 */
+  yielded?: boolean;
+  /** Optional body pitch tilt (rad) during leaps & charges */
+  bodyTilt?: number;
+  /** Flea Avatar (mistFlea) poison mist DoT, yellow protection, grab & cape simulation */
+  poisonTimer?: number;
+  poisonTickTimer?: number;
+  /** Luminous yellow-phase guard aura (paused explicitly before Giro Mortal sweep) */
+  yellowPhase?: boolean;
+  /** 0..1 sword-raise anticipation pose */
+  poseBlend?: number;
+  /** Active spin speed multiplier for Giro Mortal / dash-sweep */
+  spinAngle?: number;
+  /** Grab state tracking when the flea pins the pilgrim for the 2-mask neck/clavicle strike */
+  grabTimer?: number;
+  grabHitDone?: boolean;
+  /** Pause timer inside Giro Mortal where yellow protection drops before final sweep */
+  yellowPauseDone?: boolean;
+  /** Sub-step counter for 4-slash spin, 5-slash blossom, fast/slow chains */
+  comboCount?: number;
+  /** Whether a flourish chain was inserted in Ataque Lento */
+  flourishPending?: boolean;
+  /** Subtle cape trail points */
+  capePoints?: { x: number; y: number }[];
+  /** Afterimage ghost silhouettes for lightning-fast flea lunges */
+  mistGhosts?: { x: number; y: number; facing: 1 | -1; alpha: number; spin: number }[];
+  /** Floating dual saber animation factor during respect/defeat */
+  respectTimer?: number;
+  /** Independent Mother (mǔ dāo) & Son (zǐ dāo) arm/blade angles for fluid blade-dance */
+  motherAngle?: number;
+  sonAngle?: number;
+  /** Torso pitch/lean for fluid dancer choreography */
+  danceLean?: number;
+  /** Continuous whirlwind phase for spinning sword wheels & cape swirl */
+  spinPhase?: number;
+  /** Active sub-stage of Agarre Peligroso (neck slash followed by clavicle stab) */
+  grabStage?: 'none' | 'neckCut' | 'clavicleStab';
+  /** Sweeping crescent slash ribbons left by dancing blade arcs */
+  slashRibbons?: {
+    x: number;
+    y: number;
+    radius: number;
+    startAng: number;
+    endAng: number;
+    color: string;
+    glowColor?: string;
+    life: number;
+    maxLife: number;
+    width: number;
+    flip?: boolean;
+  }[];
+}
+
+export interface MistCloudState {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  fromBoss: boolean;
+  phase: number;
 }
 
 export type CompanionAction =
@@ -257,6 +391,9 @@ export interface CompanionState {
   waterSurfaceY?: number;
   /** True while soaking in a hot spring next to the pilgrim */
   soaking?: boolean;
+  /** Smoothly interpolated pitch angle and swim blend for fluid water entry */
+  swimPitch?: number;
+  swimBlend?: number;
 }
 
 /**
@@ -287,11 +424,13 @@ export interface ProjectileState {
   life: number;
   maxLife: number;
   color: 'ivory' | 'amber' | 'silver' | 'scarlet' | 'pale';
-  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail' | 'seedWave' | 'fungalTentacle';
+  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail' | 'seedWave' | 'fungalTentacle' | 'arrow' | 'arrowRain' | 'spearWave';
   tell?: number;
   size?: number;
   homing?: number;
   floorY?: number;
+  /** Target line angle (rad) for telegraphing arrow trajectories */
+  angle?: number;
   /** Recent world positions used to render flowing motion ribbons / comet trails */
   trail?: { x: number; y: number }[];
 }

@@ -23,6 +23,12 @@ export const COMPANION_ROOMS = new Set<RoomId>([
   'ciudad_hormigas',
   'barrio_canales',
   'santuario_hormiguero',
+  'casa_termas',
+  'cenote_canales_altos',
+  'cenote_gruta_verde',
+  'bosque_bambu',
+  'puertas_bambu',
+  'ciudad_bambu',
 ]);
 
 const COMPANION_GRAVITY = 1520;
@@ -452,29 +458,46 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
   comp.x += comp.vx * dt;
   comp.x = Math.max(48, Math.min(ctx.room.width - 48, comp.x));
 
-  // Act 2 water: the explorer never sinks — he floats on the surface, legs paddling
+  // Act 2 water: the explorer eases softly into the water and floats with smooth spring-damper buoyancy
   const compWater = ctx.room.waterZones?.find((wz) => comp.x >= wz.x - 10 && comp.x <= wz.x + wz.w + 10) ?? null;
   const compFloatY = compWater ? compWater.y + COMPANION_FLOAT_DEPTH : null;
   if (compWater && compFloatY !== null && comp.y > compFloatY - 4) {
     if (!comp.swimming) {
-      ctx.audio?.playSplash?.(0.5);
-      ctx.burstParticles(comp.x, compWater.y, 8, '#9df2f7', 120, 200, 'spark');
+      // Preserve gentle plunge momentum instead of freezing vy to 0
+      comp.vy = Math.max(-60, Math.min(240, comp.vy * 0.45));
+      comp.vx *= 0.8;
+      if (comp.vy > 45) {
+        ctx.audio?.playSplash?.(Math.min(0.75, Math.max(0.28, comp.vy / 260)));
+        ctx.burstParticles(comp.x, compWater.y, 7, '#9df2f7', 105, 180, 'spark');
+      }
     }
     comp.swimming = true;
     comp.waterSurfaceY = compWater.y;
     comp.grounded = false;
     comp.springStretch = 0;
-    comp.vy = 0;
-    const bobbedY = compFloatY + Math.sin(comp.animTime * 2.6) * 1.4;
-    // bobbing at the surface; a body that sank deeper (hurt, KO) paddles its way back up
-    comp.y = comp.y > bobbedY + 24 ? Math.max(bobbedY, comp.y - 150 * dt) : bobbedY;
-    comp.legPhase += dt * 2.4 + Math.abs(comp.vx) * dt * 0.06;
+    const bobbedY = compFloatY + Math.sin(comp.animTime * 2.2) * 1.8;
+    // Overdamped buoyancy: smooth sink on entry, calm rise back to rest depth without cork-bouncing out
+    const diff = bobbedY - comp.y;
+    comp.vy += diff * 14 * dt;
+    comp.vy *= Math.pow(0.008, dt);
+    if (diff < -18) {
+      comp.vy = Math.max(-160, comp.vy);
+    } else if (diff < 0 && comp.y <= bobbedY + 4) {
+      comp.vy = Math.max(-35, comp.vy);
+    }
+    comp.y += comp.vy * dt;
+    comp.swimBlend = (comp.swimBlend ?? 0) + (1 - (comp.swimBlend ?? 0)) * Math.min(1, dt * 6);
+    const targetPitch = Math.max(-0.22, Math.min(0.24, comp.vy * 0.0012 - (comp.vx * comp.facing) * 0.0004));
+    comp.swimPitch = (comp.swimPitch ?? 0) + (targetPitch - (comp.swimPitch ?? 0)) * Math.min(1, dt * 5.5);
+    comp.legPhase += dt * (2.2 + Math.min(3.5, Math.abs(comp.vx) * 0.025));
     comp.stamina = Math.min(comp.maxStamina, comp.stamina + 10 * dt);
     // (water flow carries the explorer along, gently)
     comp.x += (compWater.flowVx ?? 0) * dt * 0.35;
     comp.x = Math.max(48, Math.min(ctx.room.width - 48, comp.x));
   } else {
     comp.swimming = false;
+    comp.swimBlend = (comp.swimBlend ?? 0) * Math.pow(0.02, dt);
+    comp.swimPitch = (comp.swimPitch ?? 0) * Math.pow(0.02, dt);
   }
 
   // Vertical physics & platform grounding

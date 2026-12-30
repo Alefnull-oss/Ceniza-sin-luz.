@@ -1,6 +1,12 @@
 import { fbm, type ArtTextureLibrary } from '../artTextures';
 import type { CompanionState, HotSpringDef, PlayerState } from '../types';
 import type { DrawGlowFn } from './types';
+import {
+  drawCopperAntennaAccessory,
+  drawFireflyLanternAccessory,
+  drawJadeMaskAccessory,
+  drawSaltHatAccessory,
+} from './accessoryRenderer';
 
 /**
  * Water poses: the pilgrim swimming / soaking and the Explorer paddling on the surface.
@@ -43,21 +49,28 @@ export function drawSurfaceRipples(
   ctx.restore();
 }
 
-/** Droplets flying up the moment a body enters the water (driven by `waterEnterTimer`). */
+/** Droplets flying up when a body plunges into water (driven by `swimPlungeTimer`). */
 export function drawWaterEntrySplash(ctx: CanvasRenderingContext2D, p: PlayerState, time: number): void {
-  const t = p.waterEnterTimer;
-  if (t > 0.42) return;
-  const u = t / 0.42;
+  const t = p.swimPlungeTimer ?? 10;
+  if (t > 0.48) return;
+  const u = t / 0.48;
   ctx.save();
-  ctx.globalAlpha = (1 - u) * 0.8;
+  ctx.globalAlpha = (1 - u) * 0.78;
+  // Soft expanding entry ring on the surface
+  ctx.strokeStyle = '#dffefe';
+  ctx.lineWidth = 1.6 * (1 - u * 0.6);
+  ctx.beginPath();
+  ctx.ellipse(p.x + p.w * 0.5, p.waterSurfaceY + 1, 10 + u * 34, 2.2 + u * 5.2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
   ctx.fillStyle = '#d9fbfd';
-  for (let i = 0; i < 9; i++) {
-    const ang = -Math.PI * 0.85 + (i / 8) * Math.PI * 0.7 + Math.sin(i * 3.1) * 0.18;
-    const speed = 95 + (i % 3) * 45;
+  for (let i = 0; i < 8; i++) {
+    const ang = -Math.PI * 0.82 + (i / 7) * Math.PI * 0.64 + Math.sin(i * 3.1 + time * 0.1) * 0.12;
+    const speed = 82 + (i % 3) * 34;
     const dx = Math.cos(ang) * speed * t;
-    const dy = Math.sin(ang) * speed * t + 320 * t * t;
+    const dy = Math.sin(ang) * speed * t + 260 * t * t;
     ctx.beginPath();
-    ctx.ellipse(p.x + p.w * 0.5 + dx, p.waterSurfaceY - 2 + dy, 2.2 - u, 3.2 - u * 1.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x + p.w * 0.5 + dx, p.waterSurfaceY - 2 + dy, Math.max(0.5, 2.1 - u * 1.1), Math.max(0.7, 2.9 - u * 1.5), 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -116,7 +129,9 @@ export function drawSwimmingPilgrim(
   const drinkProgress = drinking ? Math.max(0, Math.min(1, (2.6 - p.drinkTimer) / 0.4, p.drinkTimer / 0.3)) : 0;
   const sip = drinking ? Math.max(0, Math.sin(time * 11)) : 0;
   const calm = 1 - drinkProgress;
-  const stroke = time * (treading ? 3.2 : 5.2);
+  const stroke = p.swimStrokePhase ?? time * (treading ? 3.0 : 4.8);
+  const swimBlend = p.swimBlend ?? 1;
+  const smoothPitch = p.swimPitch ?? (treading ? 0.46 : 0.9);
   const accessory = p.equippedAccessory ?? null;
   const ash = accessory === 'ashCloak';
 
@@ -125,14 +140,17 @@ export function drawSwimmingPilgrim(
   drawGlow(ctx, 'crimson', cx, waterY - 12, 46, 0.2);
 
   ctx.save();
-  // Pinned to the waterline while floating; follows the hitbox once the body is genuinely underwater
-  const anchorY = Math.max(waterY + 3, p.y + p.h * 0.3);
+  // Smooth plunge vertical easing: glides downward softly instead of snapping onto the waterline
+  const targetAnchorY = Math.max(waterY + 3, p.y + p.h * 0.3);
+  const plungeT = Math.min(1, (p.swimPlungeTimer ?? 10) / 0.38);
+  const plungeDip = plungeT < 1 ? Math.sin(plungeT * Math.PI) * 7 : 0;
+  const anchorY = targetAnchorY + plungeDip;
   ctx.translate(cx, anchorY);
   ctx.scale(p.facing, 1);
 
-  // Pitch: rising lifts the head, diving drops it; treading water is nearly upright
-  const pitch = treading ? 0.5 : 0.95 - Math.max(-0.3, Math.min(0.3, p.vy * 0.0012)) + Math.sin(stroke * 0.5) * 0.04;
-  const kick = Math.sin(stroke) * (treading ? 4 : 6.5) * calm;
+  // Smoothly interpolated pitch: blends from upright air entry into horizontal swimming
+  const pitch = smoothPitch * swimBlend + Math.sin(stroke * 0.5) * 0.035 * calm;
+  const kick = Math.sin(stroke) * (treading ? 3.6 : 6.2) * calm;
   const armStroke = Math.sin(stroke) * calm;
   const wind = Math.sin(time * 4.5) * 3 + fbm(art.noise, cx * 0.01, time * 1.2, 2) * 3;
 
@@ -247,8 +265,8 @@ export function drawSwimmingPilgrim(
     ctx.fill();
     ctx.stroke();
     if (!flash) {
-      ctx.strokeStyle = 'rgba(248, 134, 128, 0.72)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = ash ? 'rgba(186, 48, 60, 0.85)' : 'rgba(248, 134, 128, 0.72)';
+      ctx.lineWidth = ash ? 1.7 : 1.4;
       ctx.beginPath();
       ctx.moveTo(-19, -7);
       ctx.quadraticCurveTo(-8, -15, 5, -13);
@@ -256,68 +274,26 @@ export function drawSwimmingPilgrim(
       ctx.stroke();
       drawGlow(ctx, 'ivory', 8, 0, 10, 0.5);
       const blink = Math.sin(time * 1.2) > 0.96 ? 0.2 : 1;
-      if (accessory === 'jadeMask') {
-        ctx.fillStyle = '#5fb59f';
-        ctx.strokeStyle = '#1d4a40';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(1, 3);
-        ctx.quadraticCurveTo(8, 6, 14, 1);
-        ctx.lineTo(13, -7);
-        ctx.quadraticCurveTo(7, -5, 3, -2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
       ctx.fillStyle = '#f8f0dc';
       ctx.beginPath();
       ctx.ellipse(5, -1, 2.2, 1.4 * blink, -0.15, 0, Math.PI * 2);
       ctx.ellipse(10, -1, 1.8, 1.25 * blink, -0.22, 0, Math.PI * 2);
       ctx.fill();
-      // Accessories worn on the head
+      if (accessory === 'jadeMask') {
+        ctx.save();
+        ctx.translate(1.5, 37.5);
+        drawJadeMaskAccessory(ctx, 0, time);
+        ctx.restore();
+      }
+      // Accessories worn on the head (shared sculpted versions aligned to swimming hood origin)
       if (accessory === 'saltHat') {
-        ctx.fillStyle = '#d9c58a';
-        ctx.strokeStyle = '#6b5a33';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.ellipse(2, -12, 19, 3.8, -0.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(-9, -13);
-        ctx.quadraticCurveTo(-6, -24, 4, -22);
-        ctx.quadraticCurveTo(12, -20, 13, -11);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = '#b92635';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-8, -14);
-        ctx.lineTo(12, -13);
-        ctx.stroke();
+        ctx.save();
+        ctx.translate(4.5, 35.5);
+        drawSaltHatAccessory(ctx, 0, time, p.vx * p.facing);
+        ctx.restore();
       }
       if (accessory === 'antennaCopper') {
-        const sway = Math.sin(time * 2.4) * 0.14 - p.vx * 0.0004;
-        ctx.save();
-        ctx.translate(-2, -13);
-        ctx.rotate(-0.5 + sway);
-        ctx.strokeStyle = '#b5794a';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, -14);
-        ctx.stroke();
-        drawGlow(ctx, 'silver', 0, -16, 7, 0.5);
-        ctx.fillStyle = '#e6ecf6';
-        ctx.beginPath();
-        ctx.arc(0, -16, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#7c88a6';
-        ctx.beginPath();
-        ctx.arc(0.8, -16.4, 2, 0, Math.PI * 2, true);
-        ctx.fill();
-        ctx.restore();
+        drawCopperAntennaAccessory(ctx, drawGlow, 0, time, p.vx * p.facing, flash, -2, -13);
       }
     }
     ctx.restore();
@@ -350,16 +326,16 @@ export function drawSwimmingPilgrim(
 
   // Crimson cloak floating on the surface behind him
   ctx.save();
-  ctx.strokeStyle = flash ? '#ffffff' : '#e0585e';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = flash ? '#ffffff' : ash ? '#c83440' : '#e0585e';
+  ctx.lineWidth = 1.2;
   const cloakGrad = ctx.createLinearGradient(0, -4, -46, 6);
   if (flash) {
     cloakGrad.addColorStop(0, '#ffffff');
     cloakGrad.addColorStop(1, '#ffffff');
   } else if (ash) {
-    cloakGrad.addColorStop(0, '#d8cdbf');
-    cloakGrad.addColorStop(0.6, '#a89b90');
-    cloakGrad.addColorStop(1, '#5c514d');
+    cloakGrad.addColorStop(0, '#dfd4c6');
+    cloakGrad.addColorStop(0.6, '#a89a8e');
+    cloakGrad.addColorStop(1, '#584c48');
   } else {
     cloakGrad.addColorStop(0, '#b92635');
     cloakGrad.addColorStop(0.6, '#871622');
@@ -376,12 +352,8 @@ export function drawSwimmingPilgrim(
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  if (accessory === 'fireflyLantern') {
-    drawGlow(ctx, 'amber', -14, 0, 26, 0.6);
-    ctx.fillStyle = '#ffe89c';
-    ctx.beginPath();
-    ctx.arc(-14 + Math.sin(time * 3) * 2, -3, 2.2, 0, Math.PI * 2);
-    ctx.fill();
+  if (accessory === 'fireflyLantern' && !flash) {
+    drawFireflyLanternAccessory(ctx, drawGlow, time, -10, -10, Math.sin(time * 2.6) * 1.8, 0.9);
   }
   ctx.restore();
 
@@ -423,8 +395,8 @@ export function drawSoakingPilgrim(
   ctx.lineWidth = 1.4;
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(248, 134, 128, 0.72)';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = accessory === 'ashCloak' ? 'rgba(186, 48, 60, 0.85)' : 'rgba(248, 134, 128, 0.72)';
+  ctx.lineWidth = accessory === 'ashCloak' ? 1.7 : 1.4;
   ctx.beginPath();
   ctx.moveTo(-19, -7);
   ctx.quadraticCurveTo(-8, -15, 5, -13);
@@ -446,42 +418,23 @@ export function drawSoakingPilgrim(
   ctx.beginPath();
   ctx.arc(8, 4.2, 2, Math.PI * 0.15, Math.PI * 0.85);
   ctx.stroke();
+  if (accessory === 'jadeMask') {
+    ctx.save();
+    ctx.translate(1.5, 37.5);
+    drawJadeMaskAccessory(ctx, 0, time);
+    ctx.restore();
+  }
+  if (accessory === 'fireflyLantern') {
+    drawFireflyLanternAccessory(ctx, drawGlow, time, -13, -2, Math.sin(time * 2.1) * 1.4, 0.86);
+  }
   if (accessory === 'saltHat') {
-    ctx.fillStyle = '#d9c58a';
-    ctx.strokeStyle = '#6b5a33';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.ellipse(2, -12, 19, 3.8, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-9, -13);
-    ctx.quadraticCurveTo(-6, -24, 4, -22);
-    ctx.quadraticCurveTo(12, -20, 13, -11);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.save();
+    ctx.translate(4.5, 35.5);
+    drawSaltHatAccessory(ctx, 0, time, 0);
+    ctx.restore();
   }
   if (accessory === 'antennaCopper') {
-    ctx.save();
-    ctx.translate(-2, -13);
-    ctx.rotate(-0.5 + Math.sin(time * 2.4) * 0.14);
-    ctx.strokeStyle = '#b5794a';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -14);
-    ctx.stroke();
-    drawGlow(ctx, 'silver', 0, -16, 7, 0.5);
-    ctx.fillStyle = '#e6ecf6';
-    ctx.beginPath();
-    ctx.arc(0, -16, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7c88a6';
-    ctx.beginPath();
-    ctx.arc(0.8, -16.4, 2, 0, Math.PI * 2, true);
-    ctx.fill();
-    ctx.restore();
+    drawCopperAntennaAccessory(ctx, drawGlow, 0, time, 0, false, -2, -13);
   }
   ctx.restore();
   drawSurfaceRipples(ctx, cx, waterY + 1, time, 24, 0.4, '#ffe6cf', 1.9);
@@ -638,12 +591,14 @@ export function drawSwimmingExplorer(
   drawGlow: DrawGlowFn
 ): void {
   const flash = comp.hitFlashTimer > 0;
-  const bob = Math.sin(time * 2.4) * 1.4;
+  const bob = Math.sin(time * 2.2) * 1.6;
+  const sinkOffset = Math.max(-12, Math.min(22, comp.y - (waterY + 16)));
   ctx.save();
   if (comp.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) ctx.globalAlpha = 0.62;
-  drawGlow(ctx, 'amber', comp.x, waterY - 26, 70, 0.3);
-  ctx.translate(comp.x, waterY + 2 + bob);
+  drawGlow(ctx, 'amber', comp.x, waterY - 26 + sinkOffset * 0.5, 70, 0.3);
+  ctx.translate(comp.x, waterY + 2 + bob + sinkOffset * 0.65);
   ctx.scale(comp.facing, 1);
+  ctx.rotate((comp.swimPitch ?? 0) * (comp.swimBlend ?? 1));
 
   const body = (alpha: number): void => {
     ctx.save();
@@ -773,6 +728,60 @@ export function drawHotSpringBasin(
   const right = spring.x + spring.w * 0.5;
   const top = spring.waterY - 8;
   ctx.save();
+
+  if (spring.indoor) {
+    // Grand recessed indoor cedar-and-jade thermal pool: water comes from drawWaterZones below,
+    // so we add crisp wooden coping rims, gentle steam plumes, and the copper "TERMAS PARA DOS" sign
+    drawGlow(ctx, 'amber', spring.x, spring.waterY - 12, spring.w * 0.42, 0.24);
+
+    // Cedar edge coping blocks flanking the pool
+    ctx.fillStyle = '#5c3926';
+    ctx.strokeStyle = '#d49a62';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(left - 18, top - 2, 22, 16);
+    ctx.strokeRect(left - 18, top - 2, 22, 16);
+    ctx.fillRect(right - 4, top - 2, 22, 16);
+    ctx.strokeRect(right - 4, top - 2, 22, 16);
+
+    // Lazy warm steam wisps drifting gently across the whole mineral pool
+    ctx.strokeStyle = 'rgba(244, 240, 228, 0.24)';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const u = ((time * 0.18 + i * 0.19) % 1 + 1) % 1;
+      const sx = left + 60 + ((i * 97) % (spring.w - 120)) + Math.sin(u * 5 + i) * 12;
+      ctx.globalAlpha = Math.sin(u * Math.PI) * 0.48;
+      ctx.beginPath();
+      ctx.moveTo(sx, spring.waterY - u * 84);
+      ctx.lineTo(sx + Math.sin(u * 8 + i) * 11, spring.waterY - u * 84 - 24);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Copper sign mounted on the west cedar deck edge so entering players see it immediately
+    const signX = left - 18;
+    const deckY = spring.waterY - 6;
+    ctx.strokeStyle = '#5c4034';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(signX, deckY);
+    ctx.lineTo(signX, deckY - 46);
+    ctx.stroke();
+    drawGlow(ctx, 'amber', signX, deckY - 46, 36, 0.36);
+    ctx.fillStyle = '#3a2519';
+    ctx.strokeStyle = '#d49e62';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(signX - 24, deckY - 64, 48, 24);
+    ctx.strokeRect(signX - 24, deckY - 64, 48, 24);
+    ctx.fillStyle = '#f0bc7e';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(signX - 18 + i * 9, deckY - 58, 6, 2);
+      ctx.fillRect(signX - 18 + ((i + 1) % 4) * 9, deckY - 51, 6, 2);
+    }
+    ctx.restore();
+    return;
+  }
+
   drawGlow(ctx, 'amber', spring.x, spring.waterY, spring.w * 0.8, 0.32);
 
   // Basin walls

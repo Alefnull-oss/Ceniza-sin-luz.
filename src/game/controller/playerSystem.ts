@@ -13,7 +13,10 @@ import {
 } from '../physics';
 import type { BossState, EnemyState, LoreTablet, PlayerState, WaterZone } from '../types';
 import { naureisDroppedFor } from '../world/accessories';
+import { interruptFleaGrab } from './mistFleaBossSystem';
 import type { ControllerContext } from './types';
+
+export const POISON_RECHARGE_DURATION = 5.5;
 
 /** Act 2 fauna and ants carry Naureis: award them on a kill (no coin modal, just a chime and sparks) */
 export function awardNaureisForKill(ctx: ControllerContext, e: EnemyState): void {
@@ -236,6 +239,19 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
   if (p.bellEcho) {
     p.bellEcho.timer = Math.max(0, p.bellEcho.timer - dt);
     if (p.bellEcho.timer <= 0) p.bellEcho = undefined;
+  }
+  // 毒雾子母刀: regenerate green venom mist automatically after depletion cooldown
+  if ((p.poisonRechargeTimer ?? 0) > 0) {
+    p.poisonRechargeTimer = Math.max(0, (p.poisonRechargeTimer ?? 0) - dt);
+    if (p.poisonRechargeTimer === 0) {
+      p.poisonCharge = p.poisonMaxCharge ?? 6;
+      if (p.equippedWeapon === 'poisonSabers') {
+        ctx.audio.playPoisonMistSfx();
+        ctx.spawnParticle(p.x + p.w * 0.5, p.y + p.h * 0.45, 0, 0, 38, 0.36, '#4be38f', 0, 'ring');
+        ctx.burstParticles(p.x + p.w * 0.5, p.y + p.h * 0.45, 10, '#4be38f', 120, -40, 'silk');
+      }
+      ctx.emitHud();
+    }
   }
   if (
     left ||
@@ -479,6 +495,10 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     if (p.equippedWeapon === 'harkenbell') {
       ctx.audio.playHarkenbellSlashSfx(false);
       ctx.spawnParticle(p.x + p.w / 2, p.y + p.h / 2, 0, 0, 32, 0.28, '#dcebff', 0, 'ring');
+    } else if (p.equippedWeapon === 'poisonSabers') {
+      const poisoned = (p.poisonCharge ?? 0) > 0 && (p.poisonRechargeTimer ?? 0) <= 0;
+      ctx.audio.playSaberSlashSfx(true, poisoned);
+      ctx.spawnParticle(p.x + p.w / 2, p.y + p.h / 2, 0, 0, 30, 0.24, poisoned ? '#4be38f' : '#a8b8c0', 0, 'ring');
     } else {
       ctx.audio.playSlash();
       ctx.spawnParticle(p.x + p.w / 2, p.y + p.h / 2, 0, 0, 30, 0.25, '#d93746', 0, 'ring');
@@ -636,23 +656,25 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
         );
       }
     } else if (activeWater.kind === 'cenote') {
-      // Buoyant swimming: the pilgrim floats. Hold Down to dive, hold Jump to swim up faster, and
-      // release everything to drift back to the waterline, where the body settles into a buoyant
-      // rest (hood just above the surface) — a real, stable "standing still in the pool".
-      // Gravity applied earlier this frame is cancelled: in the pool, buoyancy carries the body.
+      // Buoyant swimming: the pilgrim floats smoothly. Falling fast into the pool yields
+      // soft hydrodynamic deceleration + a gentle plunge instead of an abrupt velocity clamp,
+      // then buoyancy springs the body back to the waterline.
       p.vy -= PHYSICS.gravity * dt;
       if (down) {
-        p.vy = Math.min(240, p.vy + 460 * dt);
+        p.vy = Math.min(250, p.vy + 460 * dt);
       } else if (jumpHeld) {
         p.vy = Math.max(-295, p.vy - 1080 * dt);
       } else if (p.y < activeWater.y + FLOAT_REST_MARGIN) {
-        p.vy += (activeWater.y - FLOAT_REST_DEPTH - p.y) * 14 * dt;
-        p.vy *= Math.pow(0.02, dt);
+        const depthErr = activeWater.y - FLOAT_REST_DEPTH - p.y;
+        p.vy += depthErr * 10.5 * dt;
+        // Soft exponential damping lets high falls sink gracefully then settle without snapping
+        p.vy *= Math.pow(p.vy > 120 ? 0.08 : 0.035, dt);
       } else {
-        // deep and hands off: buoyancy carries the body back up at a steady pace
-        p.vy += (-FLOAT_RISE_SPEED - p.vy) * Math.min(1, 3 * dt);
+        // deep and hands off: buoyancy carries the body back up smoothly
+        p.vy += (-FLOAT_RISE_SPEED - p.vy) * Math.min(1, 2.8 * dt);
       }
-      p.vy = Math.min(p.vy, 175);
+      // Gentle upper cap on entry plunge speed (decays naturally via drag above)
+      if (p.vy > 360) p.vy = 360;
       if (p.jumpBufferTimer > 0 && p.y < activeWater.y + 24) {
         p.vy = -565;
         p.jumpBufferTimer = 0;
@@ -681,23 +703,49 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     }
   }
 
-  // Swim state: the body is in the water (drives the swimming pose and the entry splash)
+  // Swim state: smooth entry plunge, blended pose, and continuous stroke phase
   p.swimStrokeCooldown = Math.max(0, p.swimStrokeCooldown - dt);
   const wasSwimming = p.swimming;
   if (activeWater && p.y + p.h * 0.5 > activeWater.y + 2) {
-    if (!wasSwimming && p.waterEnterTimer > 0.25 && p.vy > 70) {
-      const impact = Math.max(0.35, Math.min(1, Math.abs(p.vy) / 620));
-      ctx.audio?.playSplash?.(impact);
-      ctx.burstParticles(p.x + p.w * 0.5, activeWater.y, Math.round(8 + impact * 8), '#9df2f7', 150, 240, 'spark');
+    if (!wasSwimming) {
+      // Absorb harsh vertical entry smoothly rather than stopping dead on frame 1
+      if (p.vy > 180) {
+        p.vy *= 0.62;
+        p.vx *= 0.85;
+      }
+      if (p.waterEnterTimer > 0.2 && p.vy > 60) {
+        const impact = Math.max(0.25, Math.min(1, Math.abs(p.vy) / 560));
+        ctx.audio?.playSplash?.(impact);
+        ctx.burstParticles(p.x + p.w * 0.5, activeWater.y, Math.round(6 + impact * 7), '#9df2f7', 120, 210, 'spark');
+        p.swimPlungeTimer = 0;
+      } else {
+        p.swimPlungeTimer = 10;
+      }
+    } else {
+      p.swimPlungeTimer = (p.swimPlungeTimer ?? 10) + dt;
     }
     p.swimming = true;
     p.waterSurfaceY = activeWater.y;
     p.waterKind = activeWater.kind;
     p.waterEnterTimer = 0;
+
+    // Smoothly blend pose, torso pitch, and continuous stroke phase (zero sudden snaps!)
+    const blendRate = Math.min(1, dt * 6.5);
+    p.swimBlend = (p.swimBlend ?? 0) + (1 - (p.swimBlend ?? 0)) * blendRate;
+    const treading = Math.abs(p.vx) < 30 && Math.abs(p.vy) < 40;
+    const targetPitch = treading
+      ? 0.46
+      : 0.9 - Math.max(-0.34, Math.min(0.38, p.vy * 0.0014));
+    p.swimPitch = (p.swimPitch ?? 0.46) + (targetPitch - (p.swimPitch ?? 0.46)) * Math.min(1, dt * 5.2);
+    const strokeRate = treading ? 3.0 : 4.8 + Math.min(1.6, Math.abs(p.vx) * 0.004);
+    p.swimStrokePhase = (p.swimStrokePhase ?? 0) + dt * strokeRate;
   } else {
     p.swimming = false;
     p.waterKind = 'none';
     p.waterEnterTimer += dt;
+    p.swimPlungeTimer = 10;
+    p.swimBlend = (p.swimBlend ?? 0) * Math.pow(0.01, dt);
+    p.swimPitch = (p.swimPitch ?? 0.46) + (0.28 - (p.swimPitch ?? 0.46)) * Math.min(1, dt * 4);
   }
   // Stillness in calm water is what invites a sip
   if (
@@ -767,8 +815,92 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     }
   }
   const dropThrough = (p.dropThroughTimer ?? 0) > 0;
+  const disabledPlatforms = new Set<string>();
+  for (const plat of ctx.room.platforms) {
+    if (!plat.crumble || !plat.id) continue;
+    const st = ctx.crumbleStates[plat.id];
+    if (!st) continue;
+    if (st.stage === 'gone') {
+      st.timer -= dt;
+      disabledPlatforms.add(plat.id);
+      if (st.timer <= 0) {
+        st.stage = 'solid';
+        st.timer = 0;
+        ctx.burstParticles(plat.x + plat.w * 0.5, plat.y + 8, 8, '#76df9b', 80, -30, 'silk');
+      }
+    } else if (st.stage === 'shaking') {
+      st.timer -= dt;
+      if (Math.random() < dt * 16) {
+        ctx.spawnParticle(
+          plat.x + Math.random() * plat.w,
+          plat.y + plat.h,
+          (Math.random() - 0.5) * 40,
+          40 + Math.random() * 50,
+          2.6,
+          0.45,
+          '#5b8c6e',
+          240,
+          'dust'
+        );
+      }
+      if (st.timer <= 0) {
+        st.stage = 'gone';
+        st.timer = 2.6;
+        disabledPlatforms.add(plat.id);
+        ctx.audio.playBambooClack(0.72);
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.14);
+        ctx.burstParticles(plat.x + plat.w * 0.5, plat.y + 8, 12, '#6ca17d', 150, 90, 'dust');
+      }
+    }
+  }
   const prevX = p.x;
-  const res = moveAndCollidePlayer(p, dt, ctx.room, ctx.brokenWalls, ctx.openedGates, dropThrough);
+  const prevFootY = p.y + p.h;
+  const res = moveAndCollidePlayer(p, dt, ctx.room, ctx.brokenWalls, ctx.openedGates, dropThrough, disabledPlatforms);
+
+  // Trigger crumbling ledges the player stands on
+  if (p.grounded) {
+    const footY = p.y + p.h;
+    for (const plat of ctx.room.platforms) {
+      if (!plat.crumble || !plat.id) continue;
+      const st = ctx.crumbleStates[plat.id];
+      if (!st || st.stage !== 'solid') continue;
+      if (p.x + p.w > plat.x + 2 && p.x < plat.x + plat.w - 2 && Math.abs(footY - plat.y) <= 6) {
+        st.stage = 'shaking';
+        st.timer = plat.crumbleDelay ?? 0.55;
+        ctx.audio.playBambooClack(0.9);
+      }
+    }
+  }
+
+  // Elastic bamboo bounce pads (step-on launch + animation decay)
+  for (const pad of ctx.room.bouncePads ?? []) {
+    let bst = ctx.bounceStates[pad.id];
+    if (!bst) {
+      bst = { compress: 0 };
+      ctx.bounceStates[pad.id] = bst;
+    }
+    if (bst.compress > 0) bst.compress = Math.max(0, bst.compress - dt * 5.0);
+    const padOverlapX = p.x + p.w > pad.x + 4 && p.x < pad.x + pad.w - 4;
+    if (padOverlapX && p.vy >= 0 && prevFootY <= pad.y + 18 && p.y + p.h >= pad.y - 6) {
+      p.y = pad.y - p.h;
+      p.vy = -pad.power;
+      p.grounded = false;
+      p.diveActive = false;
+      p.doubleJumpUsed = false;
+      p.airDashesUsed = 0;
+      p.pogoBounceCount = 0;
+      p.coyoteTimer = 0;
+      p.airPeakY = p.y;
+      p.maxAirFallSpeed = 0;
+      p.squashX = 0.72;
+      p.squashY = 1.28;
+      bst.compress = 1;
+      ctx.audio.playBambooClack(1.25);
+      ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.14);
+      ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 34, 0.28, '#95f0b6', 0, 'ring');
+      ctx.burstParticles(pad.x + pad.w * 0.5, pad.y - 2, 10, '#78dfa0', 170, -140, 'silk');
+    }
+  }
 
   // Act 2 — Living shield-ant door solidly blocks forward traversal until blown apart by Harkenbell
   for (const e of ctx.enemies) {
@@ -874,7 +1006,31 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
         ctx.spawnParticle(cx + ox * 0.3, cy + oy * 0.3, 0, 0, 46, 0.32, '#9ec2e6', 0, 'ring');
         ctx.emitHud();
       }
+    } else if (p.equippedWeapon === 'poisonSabers') {
+      const maxCh = p.poisonMaxCharge ?? 6;
+      const curCh = p.poisonCharge ?? maxCh;
+      const poisoned = curCh > 0 && (p.poisonRechargeTimer ?? 0) <= 0;
+      p.lastSlashPoisoned = poisoned;
+      // Ferocious faster attack cadence compared to greatsword
+      p.slashCooldown = Math.max(0.18, PHYSICS.slashCooldown * 0.78);
+      if (poisoned) {
+        const nextCh = Math.max(0, curCh - 1);
+        p.poisonCharge = nextCh;
+        if (nextCh === 0) {
+          p.poisonRechargeTimer = POISON_RECHARGE_DURATION;
+        }
+        ctx.audio.playSaberSlashSfx(true, true);
+        const cx = p.x + p.w * 0.5;
+        const cy = p.y + p.h * 0.45;
+        const ox = p.slashDir === 'left' ? -36 : p.slashDir === 'right' ? 36 : 0;
+        const oy = p.slashDir === 'up' ? -36 : p.slashDir === 'down' ? 32 : 0;
+        ctx.burstParticles(cx + ox, cy + oy, 9, '#4be38f', 155, -24, 'silk');
+        ctx.emitHud();
+      } else {
+        ctx.audio.playSaberSlashSfx(false, false);
+      }
     } else {
+      p.lastSlashPoisoned = false;
       ctx.audio.playSlash();
     }
   }
@@ -1046,8 +1202,19 @@ export function executeDiveImpact(ctx: ControllerContext): void {
 export function resolveSlashHits(ctx: ControllerContext): void {
   const p = ctx.player;
   const isBell = p.equippedWeapon === 'harkenbell';
-  const slashDmg = isBell ? Math.max(5, Math.round(p.nailDamage * 0.68)) : p.nailDamage;
-  const pogoVel = isBell ? PHYSICS.pogoVelocity * 0.64 : PHYSICS.pogoVelocity;
+  const isSabers = p.equippedWeapon === 'poisonSabers';
+  const saberPoisoned = isSabers && Boolean(p.lastSlashPoisoned);
+  // 毒雾子母刀 tradeoff: slightly weaker base strike (especially when poison is dry!)
+  const slashDmg = isBell
+    ? Math.max(5, Math.round(p.nailDamage * 0.68))
+    : isSabers
+      ? Math.max(6, Math.round(p.nailDamage * (saberPoisoned ? 0.95 : 0.78)))
+      : p.nailDamage;
+  const pogoVel = isBell
+    ? PHYSICS.pogoVelocity * 0.64
+    : isSabers
+      ? PHYSICS.pogoVelocity * 0.88
+      : PHYSICS.pogoVelocity;
   const box = getSlashHitbox(p);
 
   for (const wall of ctx.room.breakableWalls) {
@@ -1142,6 +1309,30 @@ export function resolveSlashHits(ctx: ControllerContext): void {
     }
   }
 
+  if (p.slashDir === 'down') {
+    for (const pad of ctx.room.bouncePads ?? []) {
+      const padRect = { x: pad.x - 4, y: pad.y - 10, w: pad.w + 8, h: 28 };
+      if (!p.slashHitIds.has(`pad_${pad.id}`) && rectsOverlap(box, padRect)) {
+        p.slashHitIds.add(`pad_${pad.id}`);
+        let bst = ctx.bounceStates[pad.id];
+        if (!bst) {
+          bst = { compress: 0 };
+          ctx.bounceStates[pad.id] = bst;
+        }
+        bst.compress = 1;
+        p.vy = -Math.max(pad.power * 0.96, 820);
+        p.doubleJumpUsed = false;
+        p.airDashesUsed = 0;
+        p.pogoBounceCount = 0;
+        p.squashX = 0.74;
+        p.squashY = 1.25;
+        ctx.audio.playBambooClack(1.38);
+        ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 34, 0.26, '#a8f8c4', 0, 'ring');
+        ctx.burstParticles(pad.x + pad.w * 0.5, pad.y, 8, '#76df9b', 160, -120, 'silk');
+      }
+    }
+  }
+
   for (const e of ctx.enemies) {
     if (e.state === 'ko' || p.slashHitIds.has(e.id)) continue;
     if (rectsOverlap(box, e)) {
@@ -1200,6 +1391,10 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         awardNaureisForKill(ctx, e);
       } else if (isBell) {
         applyHarkenbellFactionEffect(ctx, e, false);
+      } else if (saberPoisoned) {
+        e.poisonTimer = 2.6;
+        e.poisonTickTimer = 0.25;
+        ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, 8, '#4be38f', 135, -35, 'silk');
       }
     }
   }
@@ -1218,9 +1413,66 @@ export function resolveSlashHits(ctx: ControllerContext): void {
     }
   }
 
-  if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && !p.slashHitIds.has('boss')) {
+  if (
+    ctx.boss &&
+    !ctx.boss.defeated &&
+    ctx.boss.move !== 'ko' &&
+    ctx.boss.move !== 'kbYield' &&
+    ctx.boss.move !== 'mfRespect' &&
+    !p.slashHitIds.has('boss')
+  ) {
     if (rectsOverlap(box, ctx.boss)) {
       p.slashHitIds.add('boss');
+      // Interruptible Agarre Peligroso: striking the flea midair stuns her!
+      if (ctx.boss.kind === 'mistFlea' && ctx.boss.move === 'mfGrabLeap' && ctx.boss.moveStage === 'active') {
+        if (interruptFleaGrab(ctx, ctx.boss)) {
+          if (p.slashDir === 'down') {
+            p.vy = pogoVel;
+            p.doubleJumpUsed = false;
+            p.airDashesUsed = 0;
+          }
+          ctx.emitHud();
+          return;
+        }
+      }
+      if (ctx.boss.invulnerable) {
+        ctx.boss.deflectFlashTimer = 0.28;
+        ctx.hitstopTimer = 0.045;
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.22);
+        p.vx = p.slashDir === 'right' ? -240 : 240;
+        if (p.slashDir === 'down') {
+          p.vy = pogoVel;
+          p.doubleJumpUsed = false;
+          p.airDashesUsed = 0;
+        }
+        if (ctx.boss.yellowPhase) {
+          ctx.audio.playYellowGuardClang();
+        } else {
+          ctx.audio.playArmorDeflect(1.0);
+        }
+        ctx.burstParticles(
+          ctx.boss.x + ctx.boss.w / 2,
+          ctx.boss.y + ctx.boss.h * 0.42,
+          14,
+          '#f2c272',
+          260,
+          180,
+          'spark'
+        );
+        ctx.spawnParticle(
+          ctx.boss.x + ctx.boss.w / 2,
+          ctx.boss.y + ctx.boss.h * 0.42,
+          0,
+          0,
+          44,
+          0.26,
+          '#f2c272',
+          0,
+          'ring'
+        );
+        ctx.emitHud();
+        return;
+      }
       const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, slashDmg);
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10);
       if (p.slashDir === 'down') {
@@ -1240,7 +1492,9 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         phaseChanged || defeatedNow
           ? ctx.boss.kind === 'bellKnight'
             ? '#eef4ff'
-            : '#d89a56'
+            : ctx.boss.kind === 'kabutoWarden'
+              ? '#f2c272'
+              : '#d89a56'
           : isBell
             ? '#e8f2ff'
             : '#efe7d6',
@@ -1259,12 +1513,23 @@ export function resolveSlashHits(ctx: ControllerContext): void {
       );
 
       if (phaseChanged) {
-        ctx.boss.move = 'phaseShift';
+        ctx.boss.move =
+          ctx.boss.kind === 'kabutoWarden'
+            ? 'kbPhaseShift'
+            : ctx.boss.kind === 'mistFlea'
+              ? 'mfPhaseShift'
+              : 'phaseShift';
         ctx.boss.moveStage = 'windup';
         ctx.boss.moveTimer = 1.05;
         ctx.audio.setBossPhase(2);
         if (ctx.boss.kind === 'bellKnight') {
           ctx.audio.playSacredBell(0.72, 1.0);
+        } else if (ctx.boss.kind === 'kabutoWarden') {
+          ctx.audio.playBambooClack(1.22);
+          ctx.audio.playSpearWhoosh();
+        } else if (ctx.boss.kind === 'mistFlea') {
+          ctx.audio.playPoisonMistSfx();
+          ctx.audio.playSaberSlashSfx(true, true);
         } else {
           ctx.audio.playBossShriek(true);
         }
@@ -1273,12 +1538,20 @@ export function resolveSlashHits(ctx: ControllerContext): void {
           ctx.boss.koTimer = 3.0;
           ctx.audio.playInfantCry();
           ctx.audio.setMood('tower');
+        } else if (ctx.boss.kind === 'kabutoWarden') {
+          ctx.audio.playBambooClack(0.85);
+        } else if (ctx.boss.kind === 'mistFlea') {
+          ctx.audio.playPoisonMistSfx();
         } else {
           ctx.audio.playBossShriek(true);
           ctx.audio.setMood('sanctuary');
         }
       } else if (isBell) {
         applyHarkenbellFactionEffect(ctx, ctx.boss, true);
+      } else if (saberPoisoned) {
+        ctx.boss.poisonTimer = 2.6;
+        ctx.boss.poisonTickTimer = 0.25;
+        ctx.burstParticles(ctx.boss.x + ctx.boss.w / 2, ctx.boss.y + ctx.boss.h / 2, 10, '#4be38f', 150, -30, 'silk');
       }
       ctx.emitHud();
     }

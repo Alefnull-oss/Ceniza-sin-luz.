@@ -19,6 +19,11 @@ export interface MusicInstrumentRack {
   playSandBrush(duration: number, time: number, velocity: number): void;
   playReedPulse(note: string, duration: number, time: number, velocity: number): void;
   playTranscendentLead(note: string, duration: number, time: number, velocity: number): void;
+  playKoto(note: string, duration: number, time: number, velocity: number): void;
+  playShakuhachi(note: string, duration: number, time: number, velocity: number): void;
+  playTaiko(note: string, duration: number, time: number, velocity: number): void;
+  playHyoshigi(time: number, velocity: number): void;
+  playSuikinkutsu(note: string, duration: number, time: number, velocity: number): void;
 
   dispose(): void;
 }
@@ -980,6 +985,266 @@ export function createMusicInstrumentRack(
       osc2.start(t0);
       osc1.stop(stopTime + 0.05);
       osc2.stop(stopTime + 0.05);
+    },
+
+    playKoto(note, duration, time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = Math.max(rawCtx.currentTime + 0.005, time);
+      const dur = Math.max(0.18, Math.min(2.6, duration));
+      const freq = Math.max(82, Math.min(2093, resolveNoteFreq(note, 293.66)));
+      const amp = Math.max(0.01, Math.min(0.24, velocity * 0.21));
+
+      // Plucked silk-string saw+triangle with crisp oshite attack bend
+      const osc = rawCtx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq * 1.019, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq, t0 + 0.036);
+
+      const oscTri = rawCtx.createOscillator();
+      oscTri.type = 'triangle';
+      oscTri.frequency.setValueAtTime(freq * 2, t0);
+      oscTri.frequency.exponentialRampToValueAtTime(freq * 2, t0 + dur);
+
+      const bodyLp = rawCtx.createBiquadFilter();
+      bodyLp.type = 'lowpass';
+      bodyLp.frequency.setValueAtTime(Math.min(6200, freq * 8.5), t0);
+      bodyLp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 2.1), t0 + Math.min(0.6, dur));
+      bodyLp.Q.value = 1.8;
+
+      const paulowniaBody = rawCtx.createBiquadFilter();
+      paulowniaBody.type = 'peaking';
+      paulowniaBody.frequency.value = 780;
+      paulowniaBody.Q.value = 2.2;
+      paulowniaBody.gain.value = 5.5;
+
+      const triGain = rawCtx.createGain();
+      triGain.gain.value = 0.28;
+
+      const env = rawCtx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(amp, t0 + 0.005);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0001, amp * 0.34), t0 + 0.14);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const pan = createPanNode(rawCtx, (Math.random() - 0.5) * 0.42);
+      osc.connect(bodyLp);
+      oscTri.connect(triGain);
+      triGain.connect(bodyLp);
+      bodyLp.connect(paulowniaBody);
+      paulowniaBody.connect(env);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
+      pan.connect(delaySend);
+
+      trackVoice(osc, [osc, oscTri, triGain, bodyLp, paulowniaBody, env, pan]);
+      osc.start(t0);
+      oscTri.start(t0);
+      osc.stop(t0 + dur + 0.05);
+      oscTri.stop(t0 + dur + 0.05);
+    },
+
+    playShakuhachi(note, duration, time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = Math.max(rawCtx.currentTime + 0.005, time);
+      const dur = Math.max(0.35, Math.min(4.8, duration));
+      const freq = Math.max(196, Math.min(1396, resolveNoteFreq(note, 392.0)));
+      const amp = Math.max(0.01, Math.min(0.2, velocity * 0.16));
+
+      // Warm bamboo bore fundamental with classic upward merikomi scoop & gentle yuri vibrato
+      const osc = rawCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 0.962, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq, t0 + Math.min(0.14, dur * 0.25));
+
+      const oscSub = rawCtx.createOscillator();
+      oscSub.type = 'sine';
+      oscSub.frequency.setValueAtTime(freq * 2.0, t0);
+
+      const vib = rawCtx.createOscillator();
+      vib.type = 'sine';
+      vib.frequency.value = 5.1;
+      const vibGain = rawCtx.createGain();
+      vibGain.gain.setValueAtTime(0, t0);
+      vibGain.gain.linearRampToValueAtTime(freq * 0.008, t0 + Math.min(0.45, dur * 0.55));
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+
+      // Filtered breath chiff noise through narrow bamboo air-jet resonance
+      const breath = rawCtx.createBufferSource();
+      breath.buffer = sandBuffer;
+      breath.loop = true;
+      const breathBp = rawCtx.createBiquadFilter();
+      breathBp.type = 'bandpass';
+      breathBp.frequency.value = Math.min(3600, freq * 2.4);
+      breathBp.Q.value = 4.2;
+      const breathGain = rawCtx.createGain();
+      breathGain.gain.setValueAtTime(0.0001, t0);
+      breathGain.gain.linearRampToValueAtTime(amp * 0.55, t0 + 0.045);
+      breathGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, amp * 0.14), t0 + 0.24);
+      breathGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const lp = rawCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = Math.min(3200, freq * 4.5);
+
+      const overGain = rawCtx.createGain();
+      overGain.gain.value = 0.18;
+
+      const env = rawCtx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(amp, t0 + Math.min(0.16, dur * 0.28));
+      env.gain.setValueAtTime(amp * 0.88, t0 + Math.max(0.2, dur * 0.7));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const pan = createPanNode(rawCtx, 0.12);
+      osc.connect(lp);
+      oscSub.connect(overGain);
+      overGain.connect(lp);
+      lp.connect(env);
+      breath.connect(breathBp);
+      breathBp.connect(breathGain);
+      breathGain.connect(pan);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
+      pan.connect(delaySend);
+
+      trackVoice(osc, [osc, oscSub, overGain, vib, vibGain, breath, breathBp, breathGain, lp, env, pan]);
+      osc.start(t0);
+      oscSub.start(t0);
+      vib.start(t0);
+      breath.start(t0);
+      const stopT = t0 + dur + 0.08;
+      osc.stop(stopT);
+      oscSub.stop(stopT);
+      vib.stop(stopT);
+      breath.stop(stopT);
+    },
+
+    playTaiko(note, duration, time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = Math.max(rawCtx.currentTime + 0.005, time);
+      const dur = Math.max(0.24, Math.min(1.6, duration));
+      const baseHz = Math.max(42, Math.min(130, resolveNoteFreq(note, 58)));
+      const amp = Math.max(0.02, Math.min(0.38, velocity * 0.36));
+
+      // Deep booming skin resonance with pitch drop
+      const osc = rawCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseHz * 2.25, t0);
+      osc.frequency.exponentialRampToValueAtTime(baseHz, t0 + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(baseHz * 0.84, t0 + dur);
+
+      const env = rawCtx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(amp, t0 + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      // Bachi wooden stick slap transient
+      const slap = rawCtx.createBufferSource();
+      slap.buffer = sandBuffer;
+      const slapBp = rawCtx.createBiquadFilter();
+      slapBp.type = 'bandpass';
+      slapBp.frequency.value = 620;
+      slapBp.Q.value = 1.6;
+      const slapEnv = rawCtx.createGain();
+      slapEnv.gain.setValueAtTime(0.0001, t0);
+      slapEnv.gain.linearRampToValueAtTime(amp * 0.65, t0 + 0.004);
+      slapEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+
+      osc.connect(env);
+      slap.connect(slapBp);
+      slapBp.connect(slapEnv);
+      env.connect(musicBus);
+      env.connect(reverbSend);
+      slapEnv.connect(musicBus);
+
+      trackVoice(osc, [osc, env, slap, slapBp, slapEnv]);
+      osc.start(t0);
+      slap.start(t0);
+      osc.stop(t0 + dur + 0.06);
+      slap.stop(t0 + 0.1);
+    },
+
+    playHyoshigi(time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = Math.max(rawCtx.currentTime + 0.005, time);
+      const amp = Math.max(0.01, Math.min(0.24, velocity * 0.22));
+
+      // Crisp twin hardwood clapper resonances
+      const src = rawCtx.createBufferSource();
+      src.buffer = sandBuffer;
+      const bp1 = rawCtx.createBiquadFilter();
+      bp1.type = 'bandpass';
+      bp1.frequency.value = 2160;
+      bp1.Q.value = 12;
+
+      const osc = rawCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(2680, t0);
+      osc.frequency.exponentialRampToValueAtTime(2240, t0 + 0.032);
+
+      const env = rawCtx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(amp, t0 + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.085);
+
+      const pan = createPanNode(rawCtx, -0.22);
+      src.connect(bp1);
+      bp1.connect(env);
+      osc.connect(env);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
+
+      trackVoice(osc, [src, bp1, osc, env, pan]);
+      src.start(t0);
+      osc.start(t0);
+      src.stop(t0 + 0.1);
+      osc.stop(t0 + 0.1);
+    },
+
+    playSuikinkutsu(note, duration, time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = Math.max(rawCtx.currentTime + 0.005, time);
+      const dur = Math.max(0.45, Math.min(3.4, duration));
+      const freq = Math.max(440, Math.min(3520, resolveNoteFreq(note, 1046.5)));
+      const amp = Math.max(0.008, Math.min(0.16, velocity * 0.14));
+
+      // Crystalline subterranean water-jar bell harmonics + droplet chirp
+      const osc1 = rawCtx.createOscillator();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(freq * 0.92, t0);
+      osc1.frequency.exponentialRampToValueAtTime(freq, t0 + 0.022);
+
+      const osc2 = rawCtx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.value = freq * 2.756;
+
+      const overGain = rawCtx.createGain();
+      overGain.gain.setValueAtTime(amp * 0.42, t0);
+      overGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 0.48);
+
+      const env = rawCtx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(amp, t0 + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const pan = createPanNode(rawCtx, (Math.random() - 0.5) * 0.72);
+      osc1.connect(env);
+      osc2.connect(overGain);
+      overGain.connect(pan);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
+      pan.connect(delaySend);
+
+      trackVoice(osc1, [osc1, osc2, overGain, env, pan]);
+      osc1.start(t0);
+      osc2.start(t0);
+      osc1.stop(t0 + dur + 0.05);
+      osc2.stop(t0 + dur + 0.05);
     },
 
     dispose() {

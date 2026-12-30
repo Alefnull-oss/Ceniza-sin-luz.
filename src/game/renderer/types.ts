@@ -1,7 +1,10 @@
 import type {
   BossState,
+  BouncePadRuntimeState,
   CompanionState,
+  CrumbleRuntimeState,
   EnemyState,
+  MistCloudState,
   NpcAnimState,
   Particle,
   PlayerState,
@@ -47,7 +50,7 @@ export interface SkyAssets {
   ashMotes: AshMote[];
 }
 
-export type GlowKey = 'ivory' | 'amber' | 'silver' | 'crimson';
+export type GlowKey = 'ivory' | 'amber' | 'silver' | 'crimson' | 'jade';
 
 export type DrawGlowFn = (
   ctx: CanvasRenderingContext2D,
@@ -88,12 +91,17 @@ export interface RenderState {
   towerBossDefeated?: boolean;
   domeWatcherKilled?: boolean;
   crimsonGateExploded?: boolean;
+  bambooBossDefeated?: boolean;
   questMarkAccepted?: boolean;
   bellStates?: Record<string, BellRuntimeState>;
+  crumbleStates?: Record<string, CrumbleRuntimeState>;
+  bounceStates?: Record<string, BouncePadRuntimeState>;
   /** Persisted flags (talkedNpcs); gates NPCs with `requiresFlag` */
   npcFlags?: Set<string>;
   /** True while the merchant's shop panel is open */
   shopOpen?: boolean;
+  /** Active poisonous green mist clouds in the arena */
+  mistClouds?: MistCloudState[];
 }
 
 export interface BellRuntimeState {

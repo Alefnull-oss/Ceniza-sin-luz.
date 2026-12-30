@@ -523,6 +523,120 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         metalPulse: getPattern(3, 16),
       };
 
+    case 'cenoteParkour':
+      // Energetic emerald cascade parkour (120 BPM C Lydian + crystalline koto/suikinkutsu drive)
+      return {
+        bpm: 120,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C lydian',
+        droneMidis: [36, 43, 48],
+        windLevel: 0.028,
+        droneLevel: 0.044,
+        reverbWet: 0.66,
+        delayWet: 0.34,
+        progressionA: ['Cmaj9', 'D/C', 'Am11', 'Em7'],
+        progressionB: ['Fmaj7#11', 'G6', 'Am9', 'Gmaj7'],
+        melodyA: [0, 4, 6, 7, 9, 7, 6, 4, 2, 4, 7, 9, null, 7, 6, 4],
+        melodyB: [7, 9, 11, 9, 7, 6, 4, 2, 4, 6, 7, null, 6, 4, 2, null],
+        chimePattern: [7, null, null, 11, null, 9, null, 12, null, 11, null, 7, null, null, 9, null],
+        harpPulse: getPattern(11, 16),
+        drumPulse: getPattern(5, 16),
+        metalPulse: getPattern(4, 16),
+      };
+
+    case 'bambooForest':
+      // Contemplative Japanese Yo pentatonic with authentic Ma silence pauses (D major pentatonic, 72 BPM)
+      return {
+        bpm: 72,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D major pentatonic',
+        droneMidis: [38, 45, 50],
+        windLevel: 0.04,
+        droneLevel: 0.04,
+        reverbWet: 0.72,
+        delayWet: 0.38,
+        progressionA: ['Dadd9', 'Bm7', 'Gmaj9', 'Asus4'],
+        progressionB: ['Em9', 'G6', 'Dadd9', 'A6'],
+        melodyA: [0, null, null, 2, 4, null, null, null, 3, null, 2, null, null, null, 0, null],
+        melodyB: [4, null, 5, null, null, 4, 2, null, null, 3, null, null, 2, null, 0, null],
+        chimePattern: [null, null, 5, null, null, null, 9, null, null, null, 7, null, null, null, null, null],
+        harpPulse: getPattern(5, 16),
+        drumPulse: getPattern(2, 16),
+        metalPulse: getPattern(2, 16),
+      };
+
+    case 'bambooCity':
+      // Cheerful, unmistakable Japanese festival town (G Yo pentatonic, 112 BPM)
+      return {
+        bpm: 112,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'G major pentatonic',
+        droneMidis: [43, 50, 55],
+        windLevel: 0.018,
+        droneLevel: 0.032,
+        reverbWet: 0.44,
+        delayWet: 0.2,
+        progressionA: ['G6', 'Em7', 'Cmaj9', 'D6'],
+        progressionB: ['Am9', 'Cmaj7', 'Em7', 'Dsus4'],
+        melodyA: [0, 2, 3, null, 4, 5, 4, 2, 3, null, 4, 2, 0, 2, 3, null],
+        melodyB: [5, null, 4, 3, 5, 7, 5, null, 4, 3, 2, null, 3, 4, 2, null],
+        chimePattern: [5, null, 7, null, 9, null, 7, null, 5, null, null, 9, 7, null, 5, null],
+        harpPulse: getPattern(10, 16),
+        drumPulse: getPattern(5, 16),
+        metalPulse: getPattern(4, 16),
+      };
+
+    case 'beetleBoss':
+      // Intense kabuki-samurai honor duel (D Phrygian In-Sen feel, 138 -> 154 BPM)
+      return {
+        bpm: 138,
+        bpmPhase2: 154,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D phrygian',
+        droneMidis: [38, 45, 50],
+        windLevel: 0.025,
+        droneLevel: 0.088,
+        reverbWet: 0.46,
+        delayWet: 0.22,
+        progressionA: ['Dm', 'Eb', 'Dm', 'Csus4'],
+        progressionB: ['Gm', 'F', 'Eb', 'Asus4'],
+        melodyA: [0, 1, 4, null, 3, 1, 4, 6, 4, 3, 1, 0, 4, 3, 1, null],
+        melodyB: [4, 6, 7, 6, 4, null, 3, 1, 4, 6, 7, 4, 3, 1, 0, null],
+        chimePattern: [7, null, 8, null, 11, null, 8, null, 7, null, 11, null, 12, null, 8, null],
+        harpPulse: getPattern(13, 16),
+        drumPulse: getPattern(7, 16),
+        drumPulsePhase2: getPattern(11, 16),
+        metalPulse: getPattern(6, 16),
+      };
+
+    case 'mistFleaBoss':
+      // Epic venomous blade duel — relentless C# harmonic minor (144 -> 162 BPM)
+      return {
+        bpm: 144,
+        bpmPhase2: 162,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C# harmonic minor',
+        droneMidis: [37, 44, 49],
+        windLevel: 0.032,
+        droneLevel: 0.105,
+        reverbWet: 0.5,
+        delayWet: 0.24,
+        progressionA: ['C#m', 'A', 'F#m', 'G#7'],
+        progressionB: ['C#m', 'G#7', 'A', 'F#m'],
+        melodyA: [0, 4, 6, 4, 7, 6, 4, 3, 4, 6, 7, 9, 7, 6, 4, 6],
+        melodyB: [7, 6, 7, 9, 11, 9, 7, 6, 4, 6, 7, 6, 4, 3, 0, null],
+        chimePattern: [7, null, 11, 10, 7, null, 9, null, 11, null, 12, 11, 7, null, 6, null],
+        harpPulse: getPattern(15, 16),
+        drumPulse: getPattern(9, 16),
+        drumPulsePhase2: getPattern(13, 16),
+        metalPulse: getPattern(9, 16),
+      };
+
     case 'silence':
       return {
         bpm: 44,

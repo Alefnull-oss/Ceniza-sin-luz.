@@ -19,7 +19,12 @@ export type MusicMood =
   | 'crimsonCaves'
   | 'cenote'
   | 'antCity'
-  | 'moonCommune';
+  | 'moonCommune'
+  | 'cenoteParkour'
+  | 'bambooForest'
+  | 'bambooCity'
+  | 'beetleBoss'
+  | 'mistFleaBoss';
 
 export type Biome =
   | 'town'
@@ -35,7 +40,11 @@ export type Biome =
   | 'crimsonCaves'
   | 'cenote'
   | 'antCity'
-  | 'moonCommune';
+  | 'moonCommune'
+  | 'bathhouse'
+  | 'bambooForest'
+  | 'bambooCity'
+  | 'mistSanctuary';
 
 export type RoomId =
   | 'aldea_ceniza'
@@ -64,7 +73,16 @@ export type RoomId =
   | 'ciudad_hormigas'
   | 'barrio_canales'
   | 'santuario_hormiguero'
-  | 'comun_lunar';
+  | 'comun_lunar'
+  | 'casa_termas'
+  | 'cenote_canales_altos'
+  | 'cenote_gruta_verde'
+  | 'bosque_bambu'
+  | 'puertas_bambu'
+  | 'ciudad_bambu'
+  | 'foso_esmeralda'
+  | 'galeria_raices_verdes'
+  | 'camara_niebla_venenosa';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
@@ -86,7 +104,7 @@ export type EnemyKind =
   | 'crystalScarab'
   | 'moonAcolyte';
 
-export type WeaponId = 'greatsword' | 'harkenbell';
+export type WeaponId = 'greatsword' | 'harkenbell' | 'poisonSabers';
 
 export type PickupKind =
   | 'maskShard'
@@ -96,6 +114,7 @@ export type PickupKind =
   | 'dashShrine'
   | 'doubleJumpShrine'
   | 'harkenbell'
+  | 'poisonSabers'
   | 'questCrystal'
   /** Ant-minted copper coin — the game's currency (amount is carried in `amount`) */
   | 'naurei';
@@ -125,10 +144,43 @@ export interface Platform extends Rect {
     | 'mesostone'
     | 'antbridge'
     | 'crimsonbrick'
-    | 'moonashlar';
+    | 'moonashlar'
+    | 'cedarwood'
+    | 'bathstone'
+    | 'mossystone'
+    | 'bamboobridge'
+    | 'japanesewood'
+    | 'tatamistone'
+    | 'sanctuaryStone';
   oneWay?: boolean;
   /** Optional cracked appearance hinting at hidden paths */
   hintGlow?: boolean;
+  /** Optional unique ID for dynamic crumbling ledges */
+  id?: string;
+  /** If true, ledge shakes when stood on, crumbles, and regrows */
+  crumble?: boolean;
+  /** Seconds standing before crumble (default 0.55) */
+  crumbleDelay?: number;
+  /** Ground Y coordinate to draw vertical cedar/bamboo support stilts down to */
+  supportsToY?: number;
+}
+
+export interface BouncePad {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  /** Upward launch velocity (positive magnitude, e.g. 880) */
+  power: number;
+}
+
+export interface CrumbleRuntimeState {
+  stage: 'solid' | 'shaking' | 'gone';
+  timer: number;
+}
+
+export interface BouncePadRuntimeState {
+  compress: number; // 0..1 spring compression flash
 }
 
 export interface WaterZone extends Rect {
@@ -161,7 +213,17 @@ export interface RoomExit extends Rect {
   requiresBossDefeated?: boolean;
   requiresTowerBossDefeated?: boolean;
   requiresCrimsonGateExploded?: boolean;
+  requiresBambooBossDefeated?: boolean;
   gateId?: string;
+}
+
+/** Interactable doorway that transitions between exterior and interior rooms when pressed */
+export interface RoomDoor extends Rect {
+  id: string;
+  label: string;
+  targetRoom: RoomId;
+  targetX: number;
+  targetY: number;
 }
 
 export interface LoreTablet {
@@ -171,7 +233,7 @@ export interface LoreTablet {
   title: string;
   subtitle: string;
   lines: string[];
-  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'bellAltar' | 'mesoStele';
+  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'bellAltar' | 'mesoStele' | 'bambooScroll';
 }
 
 export interface BellNode {
@@ -241,7 +303,14 @@ export type NpcVisualKind =
   | 'antZealot'
   | 'moonEngineer'
   | 'moonConvert'
-  | 'antMerchant';
+  | 'antMerchant'
+  | 'stagBeetle'
+  | 'kabutoGuard'
+  | 'beetleCitizen'
+  | 'beetleTeaMaster'
+  | 'beetleArtisan'
+  | 'beetleChild'
+  | 'beetleMerchant';
 
 export interface DialogueOption {
   id: string;
@@ -257,6 +326,8 @@ export interface DialogueOption {
   completesQuest?: 'markQuest';
   /** Closes the dialogue and opens the merchant's shop */
   opensShop?: boolean;
+  /** Starts the non-lethal honor duel against Kurokabu outside the Bamboo City gate */
+  startsKabutoDuel?: boolean;
 }
 
 /** Cosmetic accessory sold by the merchants; drawn on the pilgrim, equipped from the inventory */
@@ -285,6 +356,8 @@ export interface HotSpringDef {
   /** Sitting spots (player left edge / explorer centre) for the soak scene */
   seatPlayerX: number;
   seatExplorerX: number;
+  /** True when recessed inside the indoor bathhouse mini-zone */
+  indoor?: boolean;
 }
 
 export type NpcAnimKind = 'idle' | 'surprised' | 'talking' | 'hostile' | 'silent';
@@ -361,7 +434,13 @@ export interface HouseDeco {
     | 'viaduct'
     | 'antCircular'
     | 'mesoPyramid'
-    | 'aqueductArch';
+    | 'aqueductArch'
+    | 'bathhouse'
+    | 'jpGatehouse'
+    | 'jpTeahouse'
+    | 'jpMachiya'
+    | 'jpPagoda'
+    | 'jpWorkshop';
   hasWarmLight?: boolean;
   /** True when the dwelling stands deserted with no inhabitant inside */
   empty?: boolean;
@@ -430,9 +509,39 @@ export interface PropDeco {
     | 'crimsonShrine'
     | 'moonProjector'
     | 'moonBanner'
-    | 'moonChalk';
+    | 'moonChalk'
+    | 'bambooPlanter'
+    | 'bambooSpout'
+    | 'toriiGate'
+    | 'stoneLantern'
+    | 'bambooGrove'
+    | 'shishiOdoshi'
+    | 'norenArch'
+    | 'chochinString'
+    | 'teaCart'
+    | 'sakuraTree'
+    | 'bambooFence'
+    | 'carpBanner'
+    | 'weaponRack'
+    | 'woodBridgeRail'
+    | 'cenoteWaterfall'
+    | 'cenoteLily'
+    | 'bambooScrollBoard'
+    | 'indigoClothRack'
+    | 'dangoStall'
+    | 'lanternPole'
+    | 'sakeBarrels'
+    | 'teaBench'
+    | 'crimsonCaveCrystal'
+    | 'koiBridge'
+    | 'hangingMossCurtain'
+    | 'bonsaiStand'
+    | 'woodenArchBridge';
   scale?: number;
   flip?: boolean;
+  /** Optional extra height for lanternPole / hangingMossCurtain / woodenArchBridge span width */
+  height?: number;
+  width?: number;
 }
 
 export interface RoomDef {
@@ -457,6 +566,8 @@ export interface RoomDef {
   breakableWalls: BreakableWall[];
   spikes: SpikeHazard[];
   exits: RoomExit[];
+  /** Optional interactable building doorways */
+  doors?: RoomDoor[];
   loreTablets: LoreTablet[];
   braziers: Brazier[];
   pickups: PickupItem[];
@@ -469,6 +580,8 @@ export interface RoomDef {
   waterZones?: WaterZone[];
   /** Paid hot springs where the pilgrim and the Explorer soak together */
   hotSprings?: HotSpringDef[];
-  bossKind?: 'spider' | 'bellKnight';
+  /** Elastic bamboo drum bounce pads for Act 2 parkour */
+  bouncePads?: BouncePad[];
+  bossKind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea';
   bossSpawn?: { x: number; y: number; arenaMinX: number; arenaMaxX: number; floorY: number };
 }

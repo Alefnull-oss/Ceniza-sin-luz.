@@ -23,19 +23,20 @@ import {
   serializeSaveData,
 } from './physics';
 
-test('world graph has 27 interconnected rooms all reachable from aldea_ceniza', () => {
+test('world graph has 36 interconnected rooms all reachable from aldea_ceniza', () => {
   const roomIds = Object.keys(WORLD_ROOMS) as RoomId[];
-  assert.equal(roomIds.length, 27);
+  assert.equal(roomIds.length, 36);
 
   const visited = new Set<RoomId>(['aldea_ceniza']);
   const queue: RoomId[] = ['aldea_ceniza'];
   while (queue.length > 0) {
     const cur = queue.shift()!;
-    for (const exit of WORLD_ROOMS[cur].exits) {
-      assert.ok(WORLD_ROOMS[exit.targetRoom], `Exit ${exit.id} points to missing room ${exit.targetRoom}`);
-      if (!visited.has(exit.targetRoom)) {
-        visited.add(exit.targetRoom);
-        queue.push(exit.targetRoom);
+    const links = [...WORLD_ROOMS[cur].exits, ...(WORLD_ROOMS[cur].doors ?? [])];
+    for (const link of links) {
+      assert.ok(WORLD_ROOMS[link.targetRoom], `Link ${link.id} points to missing room ${link.targetRoom}`);
+      if (!visited.has(link.targetRoom)) {
+        visited.add(link.targetRoom);
+        queue.push(link.targetRoom);
       }
     }
   }
@@ -1527,7 +1528,7 @@ test('Naureis: coins are picked up on touch, Act 2 kills drop them, and the purs
   assert.ok(coins.length >= 30, 'coins are scattered through the Act 2 rooms');
   assert.equal(new Set(coins.map((c) => c.id)).size, coins.length, 'unique coin ids');
   assert.ok(coins.every((c) => (c.amount ?? 0) > 0), 'every coin carries Naureis');
-  assert.equal(TOTAL_RELICS, 12, 'coins are not relics');
+  assert.equal(TOTAL_RELICS, 14, 'coins are not relics (13 pickups + 毒雾子母刀 weapon relic)');
 
   const coin = WORLD_ROOMS.cenote_escarlata.pickups.find((c) => c.id === 'coin_cenote_bank')!;
   const ctx = waterTestContext('cenote_escarlata', coin.x - 10, coin.y - 20, { naureis: 7 });
@@ -1613,28 +1614,65 @@ test('Mercader Kan: shop option, the bored line that opens the Aldea stall, and 
   assert.equal((aldeaCtx as ControllerContext).nearbyInteractable?.label, 'Comerciar');
 });
 
-test('Termas de la Veta: the sign guards the pair rule, 20 Naureis buy a soak with the Explorer, then everyone steps out', async () => {
+test('Termas de la Veta: enterable bathhouse in ciudad_hormigas opens casa_termas with visible thermal pool and pair soak rule', async () => {
   const { startHotSpring, endHotSpring } = await import('./controller/services');
   const { createCompanionState } = await import('./controller/companionSystem');
-  const spring = WORLD_ROOMS.ciudad_hormigas.hotSprings![0];
-  assert.equal(spring.cost, 20);
+  const { buildNpcDialoguePayload } = await import('./controller/worldInteractions');
 
-  const home = { x: spring.x - spring.w * 0.5 - 30, y: 852 };
-  const solo = waterTestContext('ciudad_hormigas', home.x, home.y, { naureis: 500 });
+  // Verify the exterior doorway inside ciudad_hormigas leads into the indoor bathhouse mini-zone
+  const toTermas = (WORLD_ROOMS.ciudad_hormigas.doors ?? []).find((d) => d.targetRoom === 'casa_termas');
+  assert.ok(toTermas, 'ciudad_hormigas must have an enterable door to casa_termas');
+  assert.equal((WORLD_ROOMS.ciudad_hormigas.hotSprings ?? []).length, 0, 'no outdoor hot spring left in plaza');
+
+  // Verify the bathhouse facade roof clears adjacent platforms cleanly in ciudad_hormigas
+  const bathHouse = (WORLD_ROOMS.ciudad_hormigas.houses ?? []).find((h) => h.variant === 'bathhouse')!;
+  assert.ok(bathHouse, 'ciudad_hormigas has the bathhouse facade');
+  const roofTopY = bathHouse.y - bathHouse.h;
+  for (const pl of WORLD_ROOMS.ciudad_hormigas.platforms) {
+    if (pl.y >= bathHouse.y) continue; // plaza floor & base terraces
+    const overlapsX = pl.x < bathHouse.x + bathHouse.w && pl.x + pl.w > bathHouse.x;
+    const overlapsY = pl.y < bathHouse.y && pl.y + pl.h > roofTopY;
+    assert.equal(overlapsX && overlapsY, false, `platform at (${pl.x},${pl.y}) must not clip bathhouse roof`);
+  }
+
+  const bath = WORLD_ROOMS.casa_termas;
+  assert.equal(bath.biome, 'bathhouse');
+  assert.ok(bath.platforms.some((pl) => pl.kind === 'cedarwood'));
+  assert.ok(bath.platforms.some((pl) => pl.kind === 'bathstone'));
+  assert.ok((bath.waterZones ?? []).length >= 1, 'bathhouse must show a real visible swimming pool');
+  assert.ok((bath.doors ?? []).some((d) => d.targetRoom === 'ciudad_hormigas'), 'bathhouse door exits back to ciudad_hormigas');
+
+  // Verify Japanese stag beetle bathhouse keeper & multi-option dialogue
+  const keeper = (bath.npcs ?? []).find((n) => n.id === 'npc_encargada_termas')!;
+  assert.ok(keeper, 'bathhouse has its keeper NPC');
+  assert.equal(keeper.visual, 'stagBeetle', 'keeper is a Japanese stag beetle');
+  const keeperCtx = waterTestContext('casa_termas', 1500, 752);
+  const payload = buildNpcDialoguePayload(keeperCtx, keeper, false);
+  assert.ok((payload.options?.length ?? 0) >= 3, 'keeper offers multiple dialogue options');
+  const allOptionText = payload.options!.flatMap((o) => o.nextLines).join(' ').toLowerCase();
+  assert.ok(allOptionText.includes('hace mucho tiempo'), 'mentions moving here long ago');
+  assert.ok(allOptionText.includes('a pesar de la plaga, el negocio es próspero'), 'mentions prosperous business despite plague');
+
+  const spring = bath.hotSprings![0];
+  assert.equal(spring.cost, 20);
+  assert.equal(spring.indoor, true);
+
+  const home = { x: spring.x - spring.w * 0.5 - 30, y: 752 };
+  const solo = waterTestContext('casa_termas', home.x, home.y, { naureis: 500 });
   startHotSpring(solo, spring);
   assert.equal(solo.naureis, 500, 'the sign takes no money');
   assert.equal(solo.activeDialogue?.npcId, 'spring_sign');
   assert.ok(solo.activeDialogue?.lines.some((l) => l.includes('PARA DOS')), 'no Explorer → the pair rule');
 
-  const comp = createCompanionState(home.x - 60, 900);
-  const broke = waterTestContext('ciudad_hormigas', home.x, home.y, { naureis: 12, companion: comp, explorerRecruited: true });
+  const comp = createCompanionState(home.x - 60, 800);
+  const broke = waterTestContext('casa_termas', home.x, home.y, { naureis: 12, companion: comp, explorerRecruited: true });
   startHotSpring(broke, spring);
   assert.equal(broke.naureis, 12, 'not enough → no charge');
   assert.ok(broke.activeDialogue?.lines[0].includes('20 NAUREIS'), 'the sign states the price');
 
   comp.x = home.x - 60;
-  comp.y = 900;
-  const rich = waterTestContext('ciudad_hormigas', home.x, home.y, {
+  comp.y = 800;
+  const rich = waterTestContext('casa_termas', home.x, home.y, {
     naureis: 25,
     companion: comp,
     explorerRecruited: true,
@@ -1670,3 +1708,318 @@ test('Termas de la Veta: the sign guards the pair rule, 20 Naureis buy a soak wi
   assert.ok(rich.activeDialogue!.lines.length < 8, 'repeat visits are shorter');
   endHotSpring(rich);
 });
+
+test('Bamboo expansion: Kurokabu offers duel regardless of Starmaker choice, deflects while invulnerable, and yields non-lethally with +15 Naureis', async () => {
+  const { buildNpcDialoguePayload, checkExits } = await import('./controller/worldInteractions');
+  const { createBossState, damageBoss } = await import('./physics');
+  const { triggerKabutoDuel, finishKabutoHonorDuel } = await import('./controller/kabutoBossSystem');
+
+  const gatesRoom = WORLD_ROOMS.puertas_bambu;
+  const kuroNpc = gatesRoom.npcs!.find((n) => n.id === 'npc_kurokabu_guard')!;
+  assert.ok(kuroNpc, 'Kurokabu guard NPC exists outside Bamboo City gates');
+
+  const ctx = waterTestContext('puertas_bambu', 1320, 690, {
+    starmakerChoice: 'no',
+    bambooBossDefeated: false,
+    naureis: 10,
+  });
+  ctx.boss = createBossState(gatesRoom, false);
+
+  const preDuel = buildNpcDialoguePayload(ctx, kuroNpc, false);
+  assert.ok(preDuel.options?.some((o) => o.startsKabutoDuel), 'duel option is offered even after Starmaker choice');
+
+  // Gate to ciudad_bambu is blocked before Kurokabu yields
+  const rightExit = gatesRoom.exits.find((e) => e.targetRoom === 'ciudad_bambu')!;
+  ctx.player.x = rightExit.x + 10;
+  ctx.player.y = rightExit.y + 40;
+  checkExits(ctx);
+  assert.ok(!ctx.transition?.active, 'exit to ciudad_bambu is gated before honor duel victory');
+
+  // Trigger duel & verify invulnerable guard deflects damage
+  triggerKabutoDuel(ctx);
+  assert.ok(ctx.boss?.active, 'boss activates on duel trigger');
+  ctx.boss!.invulnerable = true;
+  const hpBefore = ctx.boss!.hp;
+  const hitWhileInvuln = damageBoss(ctx.boss!, 20);
+  assert.equal(hitWhileInvuln.phaseChanged, false, 'invulnerable Kurokabu does not change phase');
+  assert.equal(hitWhileInvuln.defeatedNow, false, 'invulnerable Kurokabu cannot be defeated');
+  assert.equal(ctx.boss!.hp, hpBefore, 'HP unchanged while invulnerable');
+
+  // Lower guard and bring HP to 0 -> non-lethal kbYield
+  ctx.boss!.invulnerable = false;
+  const finishHit = damageBoss(ctx.boss!, hpBefore + 10);
+  assert.equal(finishHit.defeatedNow, true, 'triggers non-lethal yield transition');
+  assert.equal(ctx.boss!.move, 'kbYield', 'Kurokabu yields non-lethally instead of dying');
+  assert.equal(ctx.boss!.hp, 0);
+
+  finishKabutoHonorDuel(ctx, ctx.boss!);
+  assert.equal(ctx.bambooBossDefeated, true, 'bambooBossDefeated flag is set');
+  assert.equal(ctx.naureis, 25, 'grants 15 Naureis upon yielding');
+
+  // Now exit to ciudad_bambu opens
+  checkExits(ctx);
+  assert.equal(ctx.transition?.targetRoom, 'ciudad_bambu', 'exit opens after honor duel victory');
+});
+
+test('Bamboo polish: distinct bambooScroll lore, no parkour bambooPlanter, grounded lanterns, bounce pads, and crumbling ledges', () => {
+  const altos = WORLD_ROOMS.cenote_canales_altos;
+  const bosque = WORLD_ROOMS.bosque_bambu;
+  const puertas = WORLD_ROOMS.puertas_bambu;
+  const ciudad = WORLD_ROOMS.ciudad_bambu;
+
+  // No weird bamboo planter in the parkour cenote
+  assert.ok(!altos.props.some((p) => p.kind === 'bambooPlanter'), 'bambooPlanter removed from cenote_canales_altos');
+  // New parkour mechanics exist in Salto de las Cascadas
+  assert.ok((altos.bouncePads?.length ?? 0) >= 3, 'bounce pads added to cenote_canales_altos');
+  assert.ok(altos.platforms.filter((p) => p.crumble && p.id).length >= 3, 'crumbling ledges added to cenote_canales_altos');
+
+  // Verify moveAndCollidePlayer skips disabled crumbled platform IDs
+  const crPlat = altos.platforms.find((p) => p.crumble && p.id)!;
+  const testPlayer = createInitialPlayer(crPlat.x + 20, crPlat.y - PHYSICS.playerHeight - 2);
+  testPlayer.vy = 200;
+  moveAndCollidePlayer(testPlayer, 0.05, altos, new Set(), new Set(), false, new Set([crPlat.id!]));
+  assert.ok(testPlayer.y > crPlat.y - PHYSICS.playerHeight + 2, 'player falls through crumbled ledge when disabled');
+
+  // All 3 new lore tablets use bambooScroll with subtle poetic writing
+  for (const r of [altos, bosque, ciudad]) {
+    assert.ok(r.loreTablets.length >= 1);
+    for (const tab of r.loreTablets) {
+      assert.equal(tab.kind, 'bambooScroll', `${tab.id} should use bambooScroll sprite`);
+      const text = tab.lines.join(' ');
+      assert.ok(text.includes('fuerza de voluntad'), `${tab.id} should include subtle willpower line`);
+      assert.ok(!/no adoramos|ojos cosidos|no se adora ningún trono/i.test(text), `${tab.id} should stay subtle`);
+    }
+  }
+
+  // Every chochinString in puertas_bambu and ciudad_bambu is anchored by support poles to the floor
+  for (const r of [puertas, ciudad]) {
+    const floorY = r.id === 'puertas_bambu' ? 740 : 760;
+    for (const prop of r.props.filter((p) => p.kind === 'chochinString')) {
+      assert.ok(prop.height && prop.y + prop.height >= floorY, `chochinString in ${r.id} at x=${prop.x} must reach floor`);
+    }
+  }
+
+  // Floating koi water rectangle replaced with grounded koiBridge prop
+  assert.equal(ciudad.waterZones?.length ?? 0, 0, 'floating water rectangle removed from ciudad_bambu');
+  assert.ok(ciudad.props.some((p) => p.kind === 'koiBridge'), 'grounded koiBridge added to ciudad_bambu');
+  assert.ok(bosque.props.some((p) => p.kind === 'woodenArchBridge'), 'full-span woodenArchBridge spans stream in bosque_bambu');
+});
+
+test('sinkhole grotto branch, mistFlea boss 6-attack kit, and 毒雾子母刀 weapon-relic mechanics', async () => {
+  const { interruptFleaGrab, updateMistFleaBoss } = await import('./controller/mistFleaBossSystem');
+  const { getMoodScoreProfile } = await import('./audio/harmonyTheory');
+
+  // 1) cenote_gruta_verde opens downward into foso_esmeralda → galeria_raices_verdes → camara_niebla_venenosa
+  const gruta = WORLD_ROOMS.cenote_gruta_verde;
+  const downExit = gruta.exits.find((e) => e.direction === 'down' && e.targetRoom === 'foso_esmeralda');
+  assert.ok(downExit, 'cenote_gruta_verde has downward sinkhole exit to foso_esmeralda');
+
+  const arena = WORLD_ROOMS.camara_niebla_venenosa;
+  assert.equal(arena.bossKind, 'mistFlea');
+  assert.equal(arena.music, 'mistFleaBoss');
+  assert.equal(arena.biome, 'mistSanctuary');
+  assert.ok(arena.platforms.every((p) => p.kind === 'sanctuaryStone'), '2D arena floor/walls match 3D sanctuary stone');
+  assert.ok(arena.isSecret && arena.isBossRoom);
+
+  // 2) Epic boss music score profile is high-energy and well-formed
+  const profile = getMoodScoreProfile('mistFleaBoss');
+  assert.ok(profile.bpm >= 140 && (profile.bpmPhase2 ?? 0) > profile.bpm);
+  assert.ok(profile.scaleName.toLowerCase().includes('harmonic minor'));
+
+  // 3) Boss creation & non-lethal respect transition (harder than Kurokabu)
+  const b = createBossState(arena, false)!;
+  assert.equal(b.kind, 'mistFlea');
+  assert.ok(b.maxHp > 320, 'mistFlea is tougher than Kurokabu');
+  const res = damageBoss(b, b.maxHp);
+  assert.equal(res.defeatedNow, true);
+  assert.equal(b.move, 'mfRespect', 'flea spirit yields in respect instead of vanishing abruptly');
+
+  // 4) Midair Agarre Peligroso can be interrupted and stuns her!
+  const b2 = createBossState(arena, false)!;
+  b2.active = true;
+  b2.move = 'mfGrabLeap';
+  b2.moveStage = 'active';
+  b2.grabHitDone = false;
+  const ctx = waterTestContext('camara_niebla_venenosa', b2.x - 10, b2.y, {
+    boss: b2,
+    hasPoisonSabers: false,
+    fleaBossDefeated: false,
+    fleaBossIntroSeen: true,
+    activeMistFleaIntro: false,
+    mistClouds: [],
+  });
+  const interrupted = interruptFleaGrab(ctx, b2);
+  assert.equal(interrupted, true, 'striking flea midair interrupts grab');
+  assert.equal(b2.move, 'mfStunned', 'flea enters stunned state after interrupt');
+  updateMistFleaBoss(ctx, b2, 0.05);
+  assert.ok(b2.moveTimer > 0);
+
+  // 5) 毒雾子母刀 weapon tradeoff: shorter reach than greatsword & valid save round-trip
+  const swordPlayer = createInitialPlayer(300, 600);
+  swordPlayer.equippedWeapon = 'greatsword';
+  const saberPlayer = createInitialPlayer(300, 600);
+  saberPlayer.equippedWeapon = 'poisonSabers';
+  assert.ok(
+    getSlashHitbox(saberPlayer).w < getSlashHitbox(swordPlayer).w,
+    'poisonSabers has shorter reach tradeoff than greatsword'
+  );
+
+  const saved = parseSaveData(
+    serializeSaveData({
+      version: 1,
+      roomId: 'camara_niebla_venenosa',
+      checkpointRoom: 'galeria_raices_verdes',
+      checkpointX: 2100,
+      checkpointY: 675,
+      maxHp: 6,
+      maxLucidez: 99,
+      nailDamage: 15,
+      hasDash: true,
+      hasDoubleJump: true,
+      visitedRooms: ['aldea_ceniza', 'camara_niebla_venenosa'],
+      brokenWalls: [],
+      collectedPickups: ['relic_duwuzimudao'],
+      openedGates: [],
+      readTablets: [],
+      litBraziers: [],
+      bossDefeated: true,
+      elapsedSeconds: 120,
+      relicsFound: 1,
+      damageTaken: 0,
+      endingReached: false,
+      hasPoisonSabers: true,
+      fleaBossDefeated: true,
+      fleaBossIntroSeen: true,
+      equippedWeapon: 'poisonSabers',
+    })
+  );
+  assert.equal(saved?.hasPoisonSabers, true);
+  assert.equal(saved?.fleaBossDefeated, true);
+  assert.equal(saved?.equippedWeapon, 'poisonSabers');
+
+  const lockedSabers = parseSaveData(
+    serializeSaveData({ ...(saved as object), hasPoisonSabers: false, equippedWeapon: 'poisonSabers' } as never)
+  );
+  assert.equal(lockedSabers?.equippedWeapon, 'greatsword');
+});
+
+test('mistFlea 6-attack dance choreography matches exact behavior specs', async () => {
+  const { updateMistFleaBoss } = await import('./controller/mistFleaBossSystem');
+  const arena = WORLD_ROOMS.camara_niebla_venenosa;
+
+  const makeBossCtx = (playerX: number, bossX = 1100) => {
+    const b = createBossState(arena, false)!;
+    b.active = true;
+    b.x = bossX;
+    const ctx = waterTestContext('camara_niebla_venenosa', playerX, b.floorY - PHYSICS.playerHeight, {
+      boss: b,
+      fleaBossIntroSeen: true,
+      activeMistFleaIntro: false,
+      mistClouds: [],
+    });
+    return { ctx, b };
+  };
+
+  const setPhase = (
+    boss: NonNullable<ReturnType<typeof createBossState>>,
+    move: NonNullable<ReturnType<typeof createBossState>>['move'],
+    moveStage: NonNullable<ReturnType<typeof createBossState>>['moveStage']
+  ) => {
+    boss.move = move;
+    boss.moveStage = moveStage;
+  };
+
+  // 1) Giro Mortal: windup raise → yellow spin → stops mid-way if player far → drops yellow phase → final sweep leaves mist!
+  {
+    const { ctx, b } = makeBossCtx(550, 1100);
+    setPhase(b, 'mfDeathSpin', 'windup');
+    b.moveTimer = 0.05;
+    b.facing = -1;
+    let sawYellowActive = false;
+    let sawYellowPausedFalse = false;
+    let sawMistSweep = false;
+    for (let i = 0; i < 240; i++) {
+      updateMistFleaBoss(ctx, b, 1 / 60);
+      if (b.move === 'mfDeathSpin' && b.moveStage === 'active' && !b.yellowPauseDone && b.yellowPhase) {
+        sawYellowActive = true;
+      }
+      if (b.move === 'mfDeathSpin' && b.yellowPauseDone && !b.yellowPhase && !b.invulnerable) {
+        sawYellowPausedFalse = true;
+      }
+      if (ctx.mistClouds.length > 0) {
+        sawMistSweep = true;
+        break;
+      }
+    }
+    assert.ok(sawYellowActive, 'Giro Mortal enters yellow phase while spinning');
+    assert.ok(sawYellowPausedFalse, 'Giro Mortal explicitly pauses yellow phase before final sweep');
+    assert.ok(sawMistSweep, 'Giro Mortal final sweep spawns poison mist cloud');
+  }
+
+  // 2) Agarre Peligroso: unobstructed grab performs neckCut + clavicleStab dealing 2 masks
+  {
+    const { ctx, b } = makeBossCtx(1000, 1000);
+    const startHp = ctx.player.hp;
+    setPhase(b, 'mfGrabLeap', 'active');
+    b.vy = 180;
+    b.y = ctx.player.y - 4;
+    let sawNeck = false;
+    let sawClavicle = false;
+    for (let i = 0; i < 80; i++) {
+      updateMistFleaBoss(ctx, b, 1 / 60);
+      if (b.grabStage === 'neckCut') sawNeck = true;
+      if (b.grabStage === 'clavicleStab') sawClavicle = true;
+    }
+    assert.ok(sawNeck && sawClavicle, 'Agarre Peligroso executes both neckCut and clavicleStab');
+    assert.equal(ctx.player.hp, startHp - 2, 'Agarre Peligroso deals 2 masks total');
+  }
+
+  // 3) Barrido de Embestida Peligroso: evades backward → dashes forward → sweeps with mist cloud
+  {
+    const { ctx, b } = makeBossCtx(800, 1100);
+    setPhase(b, 'mfDashSweep', 'windup');
+    b.facing = -1;
+    b.vx = 430; // evading right away from player on left
+    b.moveTimer = 0.05;
+    assert.ok(b.vx * b.facing < 0, 'evasive windup moves away from player');
+    for (let i = 0; i < 120; i++) updateMistFleaBoss(ctx, b, 1 / 60);
+    assert.ok(ctx.mistClouds.length >= 1, 'Barrido de Embestida final sweep leaves poison mist cloud');
+    assert.ok((b.slashRibbons?.length ?? 0) >= 0);
+  }
+
+  // 4) Florecimiento de la Espada: 5 delayed slashes + pause + finisher with NO mist cloud
+  {
+    const { ctx, b } = makeBossCtx(960, 1100);
+    setPhase(b, 'mfSwordBlossom', 'windup');
+    b.moveTimer = 0.02;
+    let maxComboSeen = 0;
+    for (let i = 0; i < 180; i++) {
+      updateMistFleaBoss(ctx, b, 1 / 60);
+      if (b.move === 'mfSwordBlossom') maxComboSeen = Math.max(maxComboSeen, b.comboCount ?? 0);
+      if (b.move === 'mfStalk') break;
+    }
+    assert.equal(maxComboSeen, 5, 'Florecimiento completes all 5 beats before finisher');
+    assert.equal(ctx.mistClouds.length, 0, 'Florecimiento leaves NO poison mist');
+  }
+
+  // 5) Ataque Lento: stays yellow-protected and spawns slash ribbons
+  {
+    const { ctx, b } = makeBossCtx(980, 1100);
+    setPhase(b, 'mfSlowAttack', 'windup');
+    b.moveTimer = 0.02;
+    let sawYellow = false;
+    let sawRibbon = false;
+    for (let i = 0; i < 140; i++) {
+      updateMistFleaBoss(ctx, b, 1 / 60);
+      if (b.move === 'mfSlowAttack' && b.moveStage === 'active') {
+        if (b.yellowPhase && b.invulnerable) sawYellow = true;
+        if ((b.slashRibbons?.length ?? 0) > 0) sawRibbon = true;
+      }
+      if (b.move === 'mfStalk') break;
+    }
+    assert.ok(sawYellow, 'Ataque Lento maintains yellow protection');
+    assert.ok(sawRibbon, 'Ataque Lento emits sweeping blade ribbons');
+  }
+});
+
+

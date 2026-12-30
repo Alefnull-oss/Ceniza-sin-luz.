@@ -149,6 +149,38 @@ export function GameHud({
                 Naureis
               </span>
             </motion.div>
+            {hud.equippedWeapon === 'poisonSabers' && (
+              <div
+                className="flex w-fit items-center gap-1.5 border border-[#4be38f]/45 bg-[#06120c]/80 px-2 py-0.5"
+                aria-label={`Veneno ${hud.poisonCharge} de ${hud.poisonMaxCharge}`}
+                data-testid="hud-poison-charge"
+              >
+                <span className="text-[10px] font-display tracking-[0.12em] text-[#7dffb5] hud-text-shadow">
+                  毒雾
+                </span>
+                {hud.poisonCharge > 0 ? (
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: hud.poisonMaxCharge }, (_, i) => (
+                      <span
+                        key={i}
+                        className={`h-2 w-2 rounded-full border ${
+                          i < hud.poisonCharge
+                            ? 'border-[#9effc8] bg-[#3ef08e]'
+                            : 'border-[#2f6948] bg-[#0b1f15]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="h-1.5 w-16 overflow-hidden bg-[#0c2116] border border-[#2f6948]">
+                    <div
+                      className="h-full bg-[#3ef08e] transition-all duration-100"
+                      style={{ width: `${Math.round(hud.poisonRechargePct * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -255,26 +287,41 @@ export function GameHud({
             className="w-full max-w-[660px] flex flex-col items-center pb-2"
             data-testid="boss-hud"
           >
-            <div className="flex items-baseline justify-between w-full mb-1.5 px-1">
-              <div className="flex items-baseline gap-2.5">
-                <span className="font-display text-base sm:text-lg font-semibold tracking-[0.14em] text-[#efe7d6] hud-text-shadow">
+            <div className="flex items-baseline justify-between w-full mb-1.5 px-1 gap-2">
+              <div className="flex items-baseline gap-2.5 min-w-0">
+                <span className="font-display text-base sm:text-lg font-semibold tracking-[0.14em] text-[#efe7d6] hud-text-shadow truncate">
                   {hud.bossHud.name}
                 </span>
-                <span className="font-body italic text-xs text-[#d89a56] hud-text-shadow">
+                <span className="font-body italic text-xs text-[#d89a56] hud-text-shadow hidden sm:inline">
                   {hud.bossHud.title}
                 </span>
               </div>
-              <span className="font-mono-tabular text-xs text-[#efe7d6]/75 hud-text-shadow">
-                {hud.bossHud.hp}/{hud.bossHud.maxHp}
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {hud.bossHud.invulnerable && (
+                  <span className="font-display text-[10px] sm:text-xs tracking-[0.16em] uppercase px-2 py-0.5 border border-[#f2c272]/85 bg-[#3d2b0c]/85 text-[#ffe1a1] hud-text-shadow">
+                    Invulnerable · Esquiva
+                  </span>
+                )}
+                <span className="font-mono-tabular text-xs text-[#efe7d6]/75 hud-text-shadow">
+                  {hud.bossHud.hp}/{hud.bossHud.maxHp}
+                </span>
+              </div>
             </div>
-            <div className="relative h-2.5 w-full bg-[#090a10]/90 border border-[#efe7d6]/45 overflow-hidden">
+            <div
+              className={`relative h-2.5 w-full bg-[#090a10]/90 overflow-hidden border ${
+                hud.bossHud.invulnerable ? 'border-[#f2c272]' : 'border-[#efe7d6]/45'
+              }`}
+            >
               <div
                 className="absolute inset-0 bg-[#d89a56]/60 origin-left transition-transform duration-300"
                 style={{ transform: `scaleX(${bossGhostPct / 100})` }}
               />
               <div
-                className="absolute inset-0 bg-gradient-to-r from-[#8e1c28] via-[#cf3342] to-[#efe7d6] origin-left"
+                className={`absolute inset-0 origin-left ${
+                  hud.bossHud.invulnerable
+                    ? 'bg-gradient-to-r from-[#8f651d] via-[#f2c272] to-[#fff0c4]'
+                    : 'bg-gradient-to-r from-[#8e1c28] via-[#cf3342] to-[#efe7d6]'
+                }`}
                 style={{ transform: `scaleX(${bossPct / 100})` }}
               />
             </div>

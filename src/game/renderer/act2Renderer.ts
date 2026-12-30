@@ -110,14 +110,21 @@ export function drawWaterZones(
       ctx.stroke();
       ctx.restore();
     } else {
+      const isBath = state.room.biome === 'bathhouse';
       const grad = ctx.createLinearGradient(0, wz.y, 0, wz.y + wz.h);
-      grad.addColorStop(0, 'rgba(54, 192, 198, 0.5)');
-      grad.addColorStop(0.28, 'rgba(20, 122, 138, 0.68)');
-      grad.addColorStop(1, 'rgba(5, 34, 48, 0.92)');
+      if (isBath) {
+        grad.addColorStop(0, 'rgba(116, 224, 200, 0.62)');
+        grad.addColorStop(0.32, 'rgba(56, 158, 150, 0.78)');
+        grad.addColorStop(1, 'rgba(24, 62, 68, 0.94)');
+      } else {
+        grad.addColorStop(0, 'rgba(54, 192, 198, 0.5)');
+        grad.addColorStop(0.28, 'rgba(20, 122, 138, 0.68)');
+        grad.addColorStop(1, 'rgba(5, 34, 48, 0.92)');
+      }
       ctx.fillStyle = grad;
       ctx.fillRect(wz.x, wz.y, wz.w, wz.h);
 
-      drawGlow(ctx, 'silver', wz.x + wz.w * 0.5, wz.y + 24, 340, 0.3);
+      drawGlow(ctx, isBath ? 'amber' : 'silver', wz.x + wz.w * 0.5, wz.y + 18, isBath ? 380 : 340, isBath ? 0.28 : 0.3);
 
       ctx.save();
       ctx.beginPath();
@@ -125,7 +132,7 @@ export function drawWaterZones(
       ctx.clip();
 
       const shaftGrad = ctx.createLinearGradient(wz.x + wz.w * 0.5, wz.y, wz.x + wz.w * 0.5, wz.y + wz.h);
-      shaftGrad.addColorStop(0, 'rgba(182, 248, 246, 0.24)');
+      shaftGrad.addColorStop(0, isBath ? 'rgba(255, 228, 178, 0.28)' : 'rgba(182, 248, 246, 0.24)');
       shaftGrad.addColorStop(1, 'rgba(58, 186, 196, 0)');
       ctx.fillStyle = shaftGrad;
       ctx.beginPath();
@@ -136,7 +143,7 @@ export function drawWaterZones(
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(188, 248, 244, 0.36)';
+      ctx.strokeStyle = isBath ? 'rgba(246, 232, 200, 0.42)' : 'rgba(188, 248, 244, 0.36)';
       ctx.lineWidth = 1.6;
       for (let rx = wz.x + 36; rx < wz.x + wz.w - 36; rx += 92) {
         const shift = Math.sin(t * 2.2 + rx * 0.03) * 14;
@@ -145,11 +152,11 @@ export function drawWaterZones(
         ctx.stroke();
       }
 
-      ctx.strokeStyle = 'rgba(202, 250, 246, 0.82)';
+      ctx.strokeStyle = isBath ? 'rgba(232, 250, 242, 0.88)' : 'rgba(202, 250, 246, 0.82)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       for (let sx = wz.x; sx <= wz.x + wz.w; sx += 26) {
-        const wave = Math.sin(sx * 0.03 + t * 2.8) * 3.5;
+        const wave = Math.sin(sx * 0.03 + t * 2.4) * (isBath ? 2.4 : 3.5);
         if (sx === wz.x) ctx.moveTo(sx, wz.y + wave);
         else ctx.lineTo(sx, wz.y + wave);
       }
@@ -187,7 +194,9 @@ export function drawAct2Prop(
     kind !== 'crimsonShrine' &&
     kind !== 'moonProjector' &&
     kind !== 'moonBanner' &&
-    kind !== 'moonChalk'
+    kind !== 'moonChalk' &&
+    kind !== 'bambooPlanter' &&
+    kind !== 'bambooSpout'
   ) {
     return false;
   }
@@ -844,6 +853,240 @@ export function drawAct2Prop(
     return true;
   }
 
+  if (kind === 'bambooPlanter') {
+    const sway = Math.sin(time * 1.35 + prop.x * 0.03) * 2.4;
+    drawGlow(ctx, 'amber', 0, -64, 58, 0.14);
+
+    // Optional woven bamboo trellis screen behind larger planters
+    if ((prop.scale ?? 1) >= 1.02) {
+      ctx.fillStyle = 'rgba(34, 48, 36, 0.84)';
+      ctx.strokeStyle = '#5c4128';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-30, -114, 60, 96);
+      ctx.strokeRect(-30, -114, 60, 96);
+      // Vertical bamboo slats on the screen
+      ctx.strokeStyle = 'rgba(136, 178, 122, 0.38)';
+      ctx.lineWidth = 2;
+      for (let sx = -24; sx <= 24; sx += 8) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -112);
+        ctx.lineTo(sx, -20);
+        ctx.stroke();
+      }
+      // Horizontal lashed cedar crossbars
+      ctx.strokeStyle = '#8b6844';
+      ctx.lineWidth = 2.2;
+      for (const sy of [-92, -62, -34]) {
+        ctx.beginPath();
+        ctx.moveTo(-30, sy);
+        ctx.lineTo(30, sy);
+        ctx.stroke();
+      }
+    }
+
+    // Bamboo stalks (back-to-front) with segmented nodes & leaf clusters
+    const stalks = [
+      { bx: -14, h: 108, w: 5.5, lean: -5, col: '#2d6844', hi: '#5ea873' },
+      { bx: 12, h: 102, w: 5.2, lean: 6, col: '#317049', hi: '#68b47c' },
+      { bx: -5, h: 132, w: 6.4, lean: -2, col: '#3c8557', hi: '#78c98b' },
+      { bx: 5, h: 122, w: 6.0, lean: 3, col: '#35794e', hi: '#6dbf82' },
+      { bx: 18, h: 82, w: 4.5, lean: 8, col: '#2b613f', hi: '#589c6c' },
+    ];
+    for (let i = 0; i < stalks.length; i++) {
+      const s = stalks[i];
+      const tipX = s.bx + s.lean + sway * (0.7 + i * 0.1);
+      const tipY = -18 - s.h;
+      const midX = s.bx + (tipX - s.bx) * 0.45;
+      const midY = -18 - s.h * 0.5;
+
+      const grad = ctx.createLinearGradient(s.bx - s.w * 0.5, 0, s.bx + s.w * 0.5, 0);
+      grad.addColorStop(0, '#1d442b');
+      grad.addColorStop(0.45, s.hi);
+      grad.addColorStop(1, s.col);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = s.w;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(s.bx, -18);
+      ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+      ctx.stroke();
+
+      // Bamboo node rings every ~24px
+      ctx.strokeStyle = '#bce8be';
+      ctx.lineWidth = 1.6;
+      const segs = Math.floor(s.h / 24);
+      for (let k = 1; k <= segs; k++) {
+        const t = k / (segs + 0.35);
+        const nx = (1 - t) * (1 - t) * s.bx + 2 * (1 - t) * t * midX + t * t * tipX;
+        const ny = (1 - t) * (1 - t) * -18 + 2 * (1 - t) * t * midY + t * t * tipY;
+        ctx.beginPath();
+        ctx.moveTo(nx - s.w * 0.62, ny);
+        ctx.lineTo(nx + s.w * 0.62, ny);
+        ctx.stroke();
+
+        // Pointed bamboo leaf clusters at upper nodes
+        if (k >= 2) {
+          const dir = (k + i) % 2 === 0 ? 1 : -1;
+          for (let lf = 0; lf < 3; lf++) {
+            const ang = dir * (0.35 + lf * 0.36) + sway * 0.015;
+            const len = 14 + ((k + lf) % 3) * 4;
+            ctx.save();
+            ctx.translate(nx, ny);
+            ctx.rotate(ang);
+            ctx.fillStyle = lf === 1 ? '#64b879' : '#3a8455';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(dir * len * 0.5, -3.4, dir * len, -0.5);
+            ctx.quadraticCurveTo(dir * len * 0.45, 2.8, 0, 0);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // Moss & river pebbles inside planter top
+    ctx.fillStyle = '#335d42';
+    ctx.beginPath();
+    ctx.ellipse(0, -18, 22, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6c7c77';
+    for (const px of [-13, -4, 6, 14]) {
+      ctx.beginPath();
+      ctx.ellipse(px, -18.5, 4.2, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Carved dark-jade stone & cedar-trimmed planter box
+    const boxGrad = ctx.createLinearGradient(-24, -18, 24, 0);
+    boxGrad.addColorStop(0, '#2e3836');
+    boxGrad.addColorStop(0.5, '#3f4b48');
+    boxGrad.addColorStop(1, '#252d2b');
+    ctx.fillStyle = boxGrad;
+    ctx.strokeStyle = '#8b6a46';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(-24, -18, 48, 18);
+    ctx.strokeRect(-24, -18, 48, 18);
+    // Rim & carved horizontal trim
+    ctx.fillStyle = '#4f5d58';
+    ctx.fillRect(-27, -21, 54, 5);
+    ctx.strokeRect(-27, -21, 54, 5);
+    ctx.strokeStyle = 'rgba(140, 210, 168, 0.32)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-18, -9);
+    ctx.lineTo(18, -9);
+    ctx.stroke();
+    return true;
+  }
+
+  if (kind === 'bambooSpout') {
+    const flow = (time * 3.8) % 1;
+    drawGlow(ctx, 'silver', -26, -18, 64, 0.3);
+
+    // Carved mossy bathstone plinth on deck edge
+    ctx.fillStyle = '#2d3735';
+    ctx.strokeStyle = '#687d76';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-16, -16, 40, 16);
+    ctx.strokeRect(-16, -16, 40, 16);
+    ctx.fillStyle = '#3b6a4b';
+    ctx.fillRect(-15, -18, 38, 4);
+
+    // Vertical bamboo riser pipe behind
+    ctx.fillStyle = '#397b50';
+    ctx.strokeStyle = '#1d442b';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(6, -66, 11, 50);
+    ctx.strokeRect(6, -66, 11, 50);
+    // Support bamboo fork legs
+    ctx.strokeStyle = '#498f60';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-6, -16);
+    ctx.lineTo(-4, -46);
+    ctx.moveTo(18, -16);
+    ctx.lineTo(11, -56);
+    ctx.stroke();
+
+    // Node bands on riser
+    ctx.strokeStyle = '#b9e8be';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(5, -34);
+    ctx.lineTo(18, -34);
+    ctx.moveTo(5, -52);
+    ctx.lineTo(18, -52);
+    ctx.stroke();
+
+    // Tilted horizontal bamboo kakehi spout pouring left into the thermal pool
+    ctx.save();
+    ctx.translate(14, -56);
+    ctx.rotate(-0.24);
+    const spoutGrad = ctx.createLinearGradient(0, -6, 0, 6);
+    spoutGrad.addColorStop(0, '#78c98a');
+    spoutGrad.addColorStop(0.55, '#3b8254');
+    spoutGrad.addColorStop(1, '#204b30');
+    ctx.fillStyle = spoutGrad;
+    ctx.strokeStyle = '#183a24';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(6, -6);
+    ctx.lineTo(-48, -5);
+    ctx.lineTo(-42, 5);
+    ctx.lineTo(6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Twine lashing & bamboo nodes on chute
+    ctx.strokeStyle = '#c89e66';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-18, -6);
+    ctx.lineTo(-18, 6);
+    ctx.moveTo(-2, -6.5);
+    ctx.lineTo(-2, 6.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // Animated warm mineral water stream arcing from (-33, -43) into the pool (-44, 6)
+    ctx.strokeStyle = 'rgba(130, 240, 224, 0.72)';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-31, -43);
+    ctx.quadraticCurveTo(-43, -24, -44, 8);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(225, 255, 250, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = -flow * 26;
+    ctx.beginPath();
+    ctx.moveTo(-31, -43);
+    ctx.quadraticCurveTo(-43, -24, -44, 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Pool surface splash ring & steam curl
+    const splashR = 6 + Math.sin(time * 7) * 2;
+    ctx.strokeStyle = 'rgba(166, 248, 236, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-44, 7, splashR * 1.5, 2.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(222, 252, 246, 0.34)';
+    for (let s = 0; s < 3; s++) {
+      const sy = 2 - ((flow + s * 0.33) % 1) * 28;
+      const sx = -44 + Math.sin(time * 2.5 + s * 2) * 5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4 + s * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -854,7 +1097,7 @@ export function drawAct2House(
   drawGlow: DrawGlowFn
 ): boolean {
   const { x, y, w, h, variant, hasWarmLight } = house;
-  if (variant !== 'antCircular' && variant !== 'mesoPyramid' && variant !== 'aqueductArch') {
+  if (variant !== 'antCircular' && variant !== 'mesoPyramid' && variant !== 'aqueductArch' && variant !== 'bathhouse') {
     return false;
   }
 
@@ -1011,6 +1254,171 @@ export function drawAct2House(
     ctx.arc(cx, y - h * 0.42, Math.min(68, w * 0.12), 0, Math.PI * 2);
     ctx.fill();
     drawCircularRingMotif(ctx, cx, y - h * 0.42, Math.min(74, w * 0.13), 'rgba(226, 164, 98, 0.6)', 2);
+  } else if (variant === 'bathhouse') {
+    // Enterable Mesoamerican stucco-and-jade bathhouse pavilion ("Termas de la Veta") with circular carved doorway & low stepped steam vent
+    const doorX = house.doorX ?? cx;
+    if (hasWarmLight) {
+      drawGlow(ctx, 'amber', cx, y - h * 0.48, w * 0.72, 0.36 + Math.sin(time * 1.9) * 0.04);
+      drawGlow(ctx, 'silver', cx, topY + 4, w * 0.4, 0.16);
+    }
+
+    // Gentle rising thermal steam curling from the low stepped roof vent
+    ctx.save();
+    ctx.strokeStyle = 'rgba(240, 236, 224, 0.28)';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const u = ((time * 0.22 + i * 0.26) % 1 + 1) % 1;
+      const sx = cx + (i - 1.5) * 18 + Math.sin(u * 5 + i) * 9;
+      const sy = topY + 12 - u * 64;
+      ctx.globalAlpha = Math.sin(u * Math.PI) * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 14);
+      ctx.lineTo(sx + Math.sin(u * 7 + i) * 8, sy - 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Carved Mesoamerican limestone & jade foundation plinth flush with ground y
+    ctx.fillStyle = '#262b2c';
+    ctx.strokeStyle = 'rgba(136, 206, 194, 0.44)';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(x + 6, y - 20, w - 12, 20);
+    ctx.strokeRect(x + 6, y - 20, w - 12, 20);
+    drawGrecaBand(ctx, x + 14, y - 16, w - 28, 10, 'rgba(164, 218, 198, 0.26)');
+
+    // Main Mesoamerican terracotta-stucco & limestone walls
+    const wallTop = topY + 48;
+    const wg = ctx.createLinearGradient(x + 14, 0, x + w - 14, 0);
+    wg.addColorStop(0, '#2a1c17');
+    wg.addColorStop(0.25, '#4c3227');
+    wg.addColorStop(0.75, '#3e271e');
+    wg.addColorStop(1, '#241713');
+    ctx.fillStyle = wg;
+    ctx.fillRect(x + 14, wallTop, w - 28, y - 20 - wallTop);
+    ctx.strokeStyle = 'rgba(218, 166, 108, 0.42)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(x + 14, wallTop, w - 28, y - 20 - wallTop);
+
+    // Mesoamerican talud-tablero upper stone frieze band with carved greca reliefs
+    ctx.fillStyle = '#2c2220';
+    ctx.fillRect(x + 14, wallTop, w - 28, 30);
+    ctx.strokeStyle = 'rgba(224, 162, 96, 0.5)';
+    ctx.strokeRect(x + 14, wallTop, w - 28, 30);
+    drawGrecaBand(ctx, x + 22, wallTop + 6, w - 44, 16, 'rgba(232, 174, 106, 0.44)');
+
+    // Circular carved jade-and-stone windows flanking the central portal
+    for (const wx of [x + 56, x + w - 56]) {
+      const wy = y - 82;
+      const wg2 = ctx.createRadialGradient(wx, wy, 2, wx, wy, 20);
+      wg2.addColorStop(0, 'rgba(255, 224, 160, 0.8)');
+      wg2.addColorStop(1, 'rgba(136, 208, 188, 0.36)');
+      ctx.fillStyle = wg2;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 18, 0, Math.PI * 2);
+      ctx.fill();
+      drawCircularRingMotif(ctx, wx, wy, 21, 'rgba(218, 162, 98, 0.72)', 2.4);
+      // Simple stone cross-mullion
+      ctx.strokeStyle = '#312018';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wx - 16, wy);
+      ctx.lineTo(wx + 16, wy);
+      ctx.moveTo(wx, wy - 16);
+      ctx.lineTo(wx, wy + 16);
+      ctx.stroke();
+    }
+
+    // Stepped Mesoamerican stone cornice & low flat-topped thermal vent monitor (stays clear of overhead platforms!)
+    ctx.fillStyle = '#322928';
+    ctx.strokeStyle = '#c4905c';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(x + 4, wallTop - 16, w - 8, 16);
+    ctx.strokeRect(x + 4, wallTop - 16, w - 8, 16);
+    ctx.fillStyle = '#253230';
+    ctx.fillRect(x + 28, wallTop - 32, w - 56, 16);
+    ctx.strokeRect(x + 28, wallTop - 32, w - 56, 16);
+    // Low steam monitor vent on crown
+    ctx.fillStyle = '#2c221d';
+    ctx.fillRect(cx - 46, topY + 6, 92, 16);
+    ctx.strokeRect(cx - 46, topY + 6, 92, 16);
+    ctx.fillStyle = 'rgba(255, 204, 134, 0.48)';
+    ctx.fillRect(cx - 34, topY + 10, 68, 7);
+    ctx.fillStyle = '#1e2c2a';
+    ctx.fillRect(cx - 56, topY, 112, 8);
+    ctx.strokeRect(cx - 56, topY, 112, 8);
+
+    // Small bamboo accents tucked into stone planters at the porch corners
+    for (const bx of [x + 24, x + w - 24]) {
+      ctx.fillStyle = '#3a6e4b';
+      ctx.fillRect(bx - 2, y - 48, 3, 28);
+      ctx.fillRect(bx + 3, y - 42, 2.5, 22);
+      ctx.fillStyle = '#2a3332';
+      ctx.fillRect(bx - 6, y - 24, 14, 8);
+    }
+
+    // Circular carved stone entrance portal matching the circular exit arch inside Termas de la Veta
+    const archCy = y - 54;
+    const archR = 42;
+    ctx.fillStyle = '#110a08';
+    ctx.beginPath();
+    ctx.arc(doorX, archCy, archR + 4, 0, Math.PI * 2);
+    ctx.fill();
+    // Warm amber-jade interior glow inside the round threshold
+    const doorGlow = ctx.createRadialGradient(doorX, archCy + 8, 6, doorX, archCy, archR);
+    doorGlow.addColorStop(0, 'rgba(255, 204, 134, 0.72)');
+    doorGlow.addColorStop(0.65, 'rgba(196, 118, 66, 0.42)');
+    doorGlow.addColorStop(1, 'rgba(116, 208, 188, 0.24)');
+    ctx.fillStyle = doorGlow;
+    ctx.beginPath();
+    ctx.arc(doorX, archCy, archR - 2, 0, Math.PI * 2);
+    ctx.fill();
+    // Flattened bottom threshold steps meeting y=900 cleanly
+    ctx.fillStyle = '#2c2426';
+    ctx.fillRect(doorX - 48, y - 16, 96, 16);
+    ctx.strokeStyle = '#c8925a';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(doorX - 48, y - 16, 96, 16);
+
+    // Thick carved circular stone arch ring & concentric Mesoamerican glyph ring
+    ctx.strokeStyle = '#5c463d';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.arc(doorX, archCy, archR + 2, Math.PI * 0.74, Math.PI * 2.26);
+    ctx.stroke();
+    drawCircularRingMotif(ctx, doorX, archCy, archR + 9, 'rgba(224, 160, 94, 0.74)', 1.8);
+    ctx.fillStyle = '#332928';
+    ctx.fillRect(doorX - 48, y - 34, 18, 18);
+    ctx.fillRect(doorX + 30, y - 34, 18, 18);
+
+    // Short parted Mesoamerican crimson-and-ochre cloth valance tucked under the top curve of the circular doorway
+    const cSway = Math.sin(time * 2.0) * 1.8;
+    ctx.fillStyle = '#8b202e';
+    ctx.strokeStyle = 'rgba(236, 190, 128, 0.7)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(doorX - 24, archCy - 26);
+    ctx.quadraticCurveTo(doorX, archCy - 36, doorX + 24, archCy - 26);
+    ctx.lineTo(doorX + 22 + cSway, archCy - 12);
+    ctx.quadraticCurveTo(doorX + cSway, archCy - 18, doorX - 22 + cSway, archCy - 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Flanking Mesoamerican jade-and-copper pedestal braziers outside the circular portal
+    for (const side of [-1, 1]) {
+      const lx = doorX + side * 58;
+      const ly = y - 34;
+      drawGlow(ctx, 'amber', lx, ly - 8, 34, 0.42);
+      ctx.fillStyle = '#312624';
+      ctx.fillRect(lx - 6, ly, 12, 14);
+      ctx.fillStyle = '#b47444';
+      ctx.fillRect(lx - 8, ly - 4, 16, 5);
+      ctx.fillStyle = '#f8c878';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly - 8 + Math.sin(time * 4 + side) * 1.2, 4.5, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     // 'aqueductArch': Giant vaulted Mesoamerican stone sluice aqueduct with voussoirs & copper cornice
     const arches = Math.max(2, Math.round(w / 170));
@@ -1464,21 +1872,22 @@ export function drawAct2Enemy(
     // Iridescent jade/teal aquatic swimmer of cenote pools & canals (`w: 44, h: 30`): swims on the
     // surface with paddling legs, folded wings and a wake; hovers only when over dry ground
     const swimming = e.swimSurfaceY !== undefined;
+    const blend = e.swimBlend ?? (swimming ? 1 : 0);
     const surfaceRel = swimming ? (e.swimSurfaceY as number) - (e.y + e.h * 0.5) : 0;
-    const bob = swimming ? Math.sin(e.animTime * 4.6) * 1.4 : Math.sin(e.animTime * 4.6) * 4;
-    const flap = swimming ? Math.sin(e.animTime * 7) * 2.5 : Math.sin(e.animTime * 28) * 10;
-    const swimPhase = e.animTime * 9;
+    const bob = Math.sin(e.animTime * (4.2 - blend * 1.4)) * (3.6 - blend * 2.0);
+    const flap = Math.sin(e.animTime * (22 - blend * 15)) * (9.5 - blend * 7.0);
+    const swimPhase = e.animTime * (6.2 + blend * 2.0);
     if (swimming) {
       // Wake: ripples around the body and two trailing lines on the water
       ctx.save();
       ctx.translate(0, surfaceRel);
-      drawSurfaceRipples(ctx, 0, 0, e.animTime, 30, 0.42, '#bff6f9', 1.1);
-      ctx.strokeStyle = 'rgba(200, 250, 246, 0.5)';
+      drawSurfaceRipples(ctx, 0, 0, e.animTime, 30, 0.42 * blend, '#bff6f9', 1.25);
+      ctx.strokeStyle = `rgba(200, 250, 246, ${0.46 * blend})`;
       ctx.lineWidth = 1.3;
       for (const off of [-3, 3]) {
         ctx.beginPath();
         ctx.moveTo(-e.facing * 14, off);
-        ctx.quadraticCurveTo(-e.facing * 30, off * 2 + Math.sin(e.animTime * 5) * 1.5, -e.facing * 52, off * 3);
+        ctx.quadraticCurveTo(-e.facing * 30, off * 2 + Math.sin(e.animTime * 4.2) * 1.4, -e.facing * 52, off * 3);
         ctx.stroke();
       }
       ctx.restore();
@@ -1486,19 +1895,19 @@ export function drawAct2Enemy(
     ctx.save();
     ctx.translate(0, bob);
     ctx.scale(e.facing, 1);
-    if (swimming) ctx.rotate(telegraph ? -0.28 : Math.sin(e.animTime * 2.2) * 0.05 - 0.04);
+    ctx.rotate(e.swimPitch ?? (swimming ? -0.03 : 0));
 
     drawGlow(ctx, 'silver', 0, 0, 34, telegraph ? 0.55 : 0.28);
 
-    // Four thin legs: paddling under the surface while swimming, dangling while hovering
+    // Four thin legs: paddling smoothly under the surface while swimming, dangling while hovering
     if (!flash) {
       ctx.strokeStyle = 'rgba(160, 236, 228, 0.75)';
       ctx.lineWidth = 1.1;
       ctx.lineCap = 'round';
       for (let i = 0; i < 4; i++) {
         const baseX = -9 + i * 6;
-        const sweep = Math.sin(swimPhase + i * 1.6) * (swimming ? 5 : 1.5);
-        ctx.globalAlpha = swimming ? 0.6 : 0.85;
+        const sweep = Math.sin(swimPhase + i * 1.55) * (1.5 + blend * 3.2);
+        ctx.globalAlpha = 0.85 - blend * 0.25;
         ctx.beginPath();
         ctx.moveTo(baseX, 5);
         ctx.lineTo(baseX + 3 + sweep * 0.4, surfaceRel - bob + 6);
@@ -1508,17 +1917,17 @@ export function drawAct2Enemy(
       ctx.globalAlpha = 1;
     }
 
-    // Translucent gossamer water-skimmer wings (folded flat along the back while swimming)
+    // Translucent gossamer water-skimmer wings (smoothly fold along the back as blend approaches 1)
     if (!flash) {
       ctx.fillStyle = 'rgba(138, 240, 232, 0.34)';
       ctx.strokeStyle = 'rgba(196, 252, 248, 0.72)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.ellipse(swimming ? -9 : -6, (swimming ? -7 : -10) + flap * 0.5, 16, swimming ? 4 : 6, swimming ? -0.5 : -0.35, 0, Math.PI * 2);
+      ctx.ellipse(-6 - blend * 3, -10 + blend * 3 + flap * 0.5, 16, 6 - blend * 2, -0.35 - blend * 0.15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.ellipse(swimming ? -3 : 4, (swimming ? -6 : -8) - flap * 0.5, 14, swimming ? 3.5 : 5, swimming ? 0.45 : 0.25, 0, Math.PI * 2);
+      ctx.ellipse(4 - blend * 7, -8 + blend * 2 - flap * 0.5, 14, 5 - blend * 1.5, 0.25 + blend * 0.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -1764,13 +2173,32 @@ export function drawAct2Npc(
     npc.visual !== 'antZealot' &&
     npc.visual !== 'antMerchant' &&
     npc.visual !== 'moonConvert' &&
-    npc.visual !== 'moonEngineer'
+    npc.visual !== 'moonEngineer' &&
+    npc.visual !== 'stagBeetle'
   ) {
     return false;
   }
 
   if (npc.visual === 'moonEngineer') {
     drawMelchor(ctx, time, breath, animKind === 'talking', drawGlow);
+    return true;
+  }
+
+  if (npc.visual === 'stagBeetle') {
+    drawStagBeetle(
+      ctx,
+      time,
+      breath,
+      facing,
+      tilt,
+      lookPitch,
+      eyeGazeX,
+      eyeGazeY,
+      lookAtPlayer,
+      animKind === 'talking',
+      isHostile,
+      drawGlow
+    );
     return true;
   }
 
@@ -1987,6 +2415,208 @@ export function drawAct2Npc(
   ctx.restore();
   ctx.restore();
   return true;
+}
+
+/**
+ * Maestro Kuwagata — Japanese stag beetle (kuwagata-mushi) bathhouse keeper who settled in the
+ * Mesoamerican ant city long ago. Glossy mahogany carapace & elytra shell, prominent curved
+ * serrated mandibles, Mesoamerican crimson-and-jade bath apron, and a cedar water ladle.
+ */
+function drawStagBeetle(
+  ctx: CanvasRenderingContext2D,
+  time: number,
+  breath: number,
+  facing: 1 | -1,
+  tilt: number,
+  lookPitch: number,
+  eyeGazeX: number,
+  eyeGazeY: number,
+  lookAtPlayer: boolean,
+  isTalking: boolean,
+  isHostile: boolean,
+  drawGlow: DrawGlowFn
+): void {
+  const gesture = isTalking ? Math.sin(time * 7.5) : Math.sin(time * 1.9) * 0.25;
+  const mandibleSpread = isTalking ? Math.abs(Math.sin(time * 11)) * 0.14 : Math.sin(time * 1.6) * 0.03;
+
+  if (!isHostile) {
+    drawGlow(ctx, 'amber', 0, -44, 52, 0.24);
+  }
+
+  ctx.save();
+  ctx.scale(facing, 1);
+  ctx.rotate(tilt);
+
+  // Glossy dark-mahogany elytra (beetle wing shell) arching behind the torso
+  const shellGrad = ctx.createLinearGradient(-22, -52, -4, -10);
+  shellGrad.addColorStop(0, '#5c2a1d');
+  shellGrad.addColorStop(0.55, '#331611');
+  shellGrad.addColorStop(1, '#1a0b09');
+  ctx.fillStyle = shellGrad;
+  ctx.strokeStyle = '#9e5d3c';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(-10, -30 + breath * 0.6, 13, 19, -0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Specular carapace sheen along wing case
+  ctx.strokeStyle = 'rgba(244, 194, 146, 0.34)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(-13, -34 + breath * 0.6, 9, Math.PI * 1.05, Math.PI * 1.55);
+  ctx.stroke();
+
+  // Sturdy beetle legs with tarsi
+  ctx.strokeStyle = '#1b0d0b';
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = 'round';
+  for (const [lx0, lx1] of [
+    [-9, -14],
+    [-2, -4],
+    [4, 6],
+    [10, 14],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(lx0, -14);
+    ctx.lineTo(lx1, 0);
+    ctx.stroke();
+  }
+
+  // Broad armored prothorax & torso
+  const torsoGrad = ctx.createLinearGradient(-12, -54, 12, -12);
+  torsoGrad.addColorStop(0, '#4d2319');
+  torsoGrad.addColorStop(0.6, '#2a120e');
+  torsoGrad.addColorStop(1, '#180a08');
+  ctx.fillStyle = torsoGrad;
+  ctx.strokeStyle = '#120706';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-12, -50 + breath);
+  ctx.quadraticCurveTo(-16, -28, -13, -11);
+  ctx.lineTo(13, -11);
+  ctx.quadraticCurveTo(16, -28, 12, -50 + breath);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Mesoamerican crimson-and-jade bathhouse apron & woven ochre sash
+  ctx.fillStyle = '#7e1e2c';
+  ctx.strokeStyle = '#d49a5a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-10, -34 + breath);
+  ctx.lineTo(11, -34 + breath);
+  ctx.lineTo(13, -8);
+  ctx.lineTo(-9, -8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Jade waist sash & stepped Mesoamerican trim
+  ctx.fillStyle = '#4f9c88';
+  ctx.fillRect(-12, -37 + breath, 24, 5);
+  ctx.fillStyle = '#e2b270';
+  ctx.fillRect(-6, -15, 13, 3);
+
+  // Forearm holding a carved cedar bathwater ladle (gourd/wooden dipper)
+  ctx.strokeStyle = '#24100d';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(9, -40 + breath);
+  ctx.quadraticCurveTo(18, -34 + breath, 20, -28 + breath - gesture * 3);
+  ctx.stroke();
+  // Ladle handle & cup
+  ctx.strokeStyle = '#9c683d';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(15, -23 + breath - gesture * 2);
+  ctx.lineTo(29, -48 + breath - gesture * 3);
+  ctx.stroke();
+  ctx.fillStyle = '#b47846';
+  ctx.strokeStyle = '#4c2c18';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(30, -51 + breath - gesture * 3, 5, 0, Math.PI);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Head + iconic Japanese stag beetle (kuwagata) serrated mandibles
+  ctx.save();
+  ctx.translate(1, -60 + breath);
+  ctx.rotate(lookPitch * 0.45 + (isTalking ? Math.sin(time * 9) * 0.04 : 0));
+
+  // Elbowed (geniculate) beetle antennae
+  ctx.strokeStyle = '#b8825a';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(4, -6);
+  ctx.lineTo(10, -14);
+  ctx.lineTo(14, -12);
+  ctx.moveTo(-4, -6);
+  ctx.lineTo(-10, -14);
+  ctx.lineTo(-13, -11);
+  ctx.stroke();
+
+  // Upper & lower curved stag-beetle mandibles (horns/antlers) sweeping forward & upward
+  for (const [mDir, mScale, spread] of [
+    [-1, 0.88, -mandibleSpread],
+    [1, 1.0, mandibleSpread],
+  ] as const) {
+    ctx.save();
+    ctx.translate(6, mDir === 1 ? -4 : -8);
+    ctx.rotate(spread + (mDir === -1 ? -0.22 : 0.05));
+    ctx.scale(mScale, mScale);
+    ctx.fillStyle = '#2d1410';
+    ctx.strokeStyle = '#b8764a';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(0, -2.5);
+    ctx.quadraticCurveTo(18, -12, 27, -2);
+    ctx.quadraticCurveTo(21, -2, 16, -5);
+    // Iconic inner kuwagata antler tooth
+    ctx.lineTo(13, -1);
+    ctx.lineTo(10, -4);
+    ctx.quadraticCurveTo(5, 1, 0, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Wide polished chestnut-mahogany beetle head shield
+  const headGrad = ctx.createLinearGradient(-12, -10, 12, 10);
+  headGrad.addColorStop(0, '#5a281c');
+  headGrad.addColorStop(0.55, '#331510');
+  headGrad.addColorStop(1, '#1a0a08');
+  ctx.fillStyle = headGrad;
+  ctx.strokeStyle = '#0d0606';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 12.5, 10.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Gloss highlight on carapace forehead
+  ctx.strokeStyle = 'rgba(246, 198, 152, 0.35)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(-2, -3, 7, Math.PI * 1.1, Math.PI * 1.75);
+  ctx.stroke();
+
+  // Warm expressive amber eyes
+  ctx.fillStyle = isHostile ? '#e63345' : '#f5c676';
+  ctx.beginPath();
+  ctx.ellipse(4 + eyeGazeX * 0.7, 0.5 + eyeGazeY * 0.8, 2.6, 3.0, 0, 0, Math.PI * 2);
+  ctx.ellipse(9 + eyeGazeX * 0.5, 0.5 + eyeGazeY * 0.8, 2.0, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (lookAtPlayer && !isHostile) {
+    ctx.fillStyle = '#fff8e8';
+    ctx.beginPath();
+    ctx.arc(4.5 + eyeGazeX, 0.2 + eyeGazeY, 0.95, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+  ctx.restore();
 }
 
 /**

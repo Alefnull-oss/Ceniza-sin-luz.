@@ -48,6 +48,130 @@ export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossSt
       pendulumTime: 0,
     };
   }
+  if (room.bossKind === 'kabutoWarden') {
+    const startX = s.x;
+    const startY = s.y - 124;
+    return {
+      active: false,
+      defeated: alreadyDefeated,
+      kind: 'kabutoWarden',
+      name: 'Kurokabu, Custodio de las Puertas',
+      title: 'Escarabajo Rinoceronte · Lanza y Arco',
+      x: startX,
+      y: startY,
+      vx: 0,
+      vy: 0,
+      w: 84,
+      h: 124,
+      facing: -1,
+      hp: alreadyDefeated ? 0 : 320,
+      maxHp: 320,
+      displayHp: alreadyDefeated ? 0 : 320,
+      phase: 1,
+      move: alreadyDefeated ? 'kbYield' : 'kbIdle',
+      moveStage: 'windup',
+      moveTimer: 0.75,
+      moveTargetX: startX,
+      arenaMinX: s.arenaMinX,
+      arenaMaxX: s.arenaMaxX,
+      floorY: s.floorY,
+      hitFlashTimer: 0,
+      animTime: 0,
+      legPhase: 0,
+      eyeGlow: 0.6,
+      mouthOpen: 0,
+      crackLevel: 0,
+      lastMove: 'kbIdle',
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+      invulnerable: false,
+      weapon: 'spear',
+      bowDraw: 0,
+      aimAngle: Math.PI,
+      perchX: s.x,
+      perchY: s.floorY - 260,
+      scarfPoints: Array.from({ length: 8 }, (_, i) => ({
+        x: startX + 42 + i * 11,
+        y: startY + 42 + i * 3,
+      })),
+      afterimages: [],
+      crouch: 0,
+      kneelBlend: alreadyDefeated ? 1 : 0,
+      spearThrust: 0,
+      volleyStep: 0,
+      deflectFlashTimer: 0,
+      yielded: alreadyDefeated,
+      bodyTilt: 0,
+    };
+  }
+  if (room.bossKind === 'mistFlea') {
+    const startX = s.x;
+    const startY = s.floorY - 94;
+    return {
+      active: false,
+      defeated: alreadyDefeated,
+      kind: 'mistFlea',
+      name: 'Espíritu de la Pulga',
+      title: 'Avatar de 毒雾子母刀 · Sables de Niebla Venenosa',
+      x: startX,
+      y: startY,
+      vx: 0,
+      vy: 0,
+      w: 62,
+      h: 94,
+      facing: -1,
+      hp: alreadyDefeated ? 0 : 560,
+      maxHp: 560,
+      displayHp: alreadyDefeated ? 0 : 560,
+      phase: 1,
+      move: alreadyDefeated ? 'mfRespect' : 'mfIdle',
+      moveStage: 'windup',
+      moveTimer: 0.7,
+      moveTargetX: startX,
+      arenaMinX: s.arenaMinX,
+      arenaMaxX: s.arenaMaxX,
+      floorY: s.floorY,
+      hitFlashTimer: 0,
+      animTime: 0,
+      legPhase: 0,
+      eyeGlow: 0.85,
+      mouthOpen: 0,
+      crackLevel: 0,
+      lastMove: 'mfIdle',
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+      poisonTimer: 0,
+      poisonTickTimer: 0,
+      invulnerable: false,
+      yellowPhase: false,
+      yellowPauseDone: false,
+      poseBlend: 0,
+      spinAngle: 0,
+      crouch: 0,
+      kneelBlend: alreadyDefeated ? 1 : 0,
+      bodyTilt: 0,
+      grabTimer: 0,
+      grabHitDone: false,
+      grabStage: 'none',
+      comboCount: 0,
+      flourishPending: false,
+      deflectFlashTimer: 0,
+      yielded: alreadyDefeated,
+      respectTimer: alreadyDefeated ? 1 : 0,
+      motherAngle: 0.25,
+      sonAngle: -0.55,
+      danceLean: 0,
+      spinPhase: 0,
+      slashRibbons: [],
+      capePoints: Array.from({ length: 8 }, (_, i) => ({
+        x: startX + 31 + i * 10,
+        y: startY + 34 + i * 4,
+      })),
+      mistGhosts: [],
+    };
+  }
   return {
     active: false,
     defeated: alreadyDefeated,
@@ -89,7 +213,11 @@ export function damageBoss(boss: BossState, damage: number): {
   phaseChanged: boolean;
   defeatedNow: boolean;
 } {
-  if (boss.defeated || boss.move === 'ko') {
+  if (boss.defeated || boss.move === 'ko' || boss.move === 'kbYield') {
+    return { phaseChanged: false, defeatedNow: false };
+  }
+  if (boss.invulnerable) {
+    boss.deflectFlashTimer = 0.28;
     return { phaseChanged: false, defeatedNow: false };
   }
   const prevHp = boss.hp;
@@ -99,16 +227,38 @@ export function damageBoss(boss: BossState, damage: number): {
   let phaseChanged = false;
   if (boss.phase === 1 && prevHp > boss.maxHp * 0.5 && boss.hp <= boss.maxHp * 0.5 && boss.hp > 0) {
     boss.phase = 2;
-    boss.crackLevel = 1;
+    boss.crackLevel = boss.kind === 'kabutoWarden' ? 0 : 1;
     phaseChanged = true;
   }
 
   let defeatedNow = false;
   if (boss.hp <= 0) {
-    boss.move = 'ko';
-    boss.moveStage = 'active';
-    boss.koTimer = 1.9;
-    boss.crackLevel = 2;
+    if (boss.kind === 'kabutoWarden') {
+      // Non-lethal honor duel: Kurokabu kneels and yields instead of dying!
+      boss.move = 'kbYield';
+      boss.moveStage = 'active';
+      boss.koTimer = 2.1;
+      boss.yielded = true;
+      boss.invulnerable = true;
+      boss.vx = 0;
+      boss.vy = 0;
+    } else if (boss.kind === 'mistFlea') {
+      // Spirit yields in respect and grants 毒雾子母刀 (Dú wù zǐ mǔ dāo)
+      boss.move = 'mfRespect';
+      boss.moveStage = 'active';
+      boss.koTimer = 2.6;
+      boss.yielded = true;
+      boss.invulnerable = true;
+      boss.yellowPhase = false;
+      boss.vx = 0;
+      boss.vy = 0;
+      boss.respectTimer = 0;
+    } else {
+      boss.move = 'ko';
+      boss.moveStage = 'active';
+      boss.koTimer = 1.9;
+      boss.crackLevel = 2;
+    }
     defeatedNow = true;
   }
 
@@ -169,13 +319,19 @@ export function parseSaveData(raw: string | null): SaveData | null {
       domeNpcMet: Boolean(parsed.domeNpcMet),
       domeWatcherKilled: Boolean(parsed.domeWatcherKilled),
       hasHarkenbell: Boolean(parsed.hasHarkenbell),
+      hasPoisonSabers: Boolean(parsed.hasPoisonSabers),
       equippedWeapon:
         parsed.equippedWeapon === 'harkenbell' && Boolean(parsed.hasHarkenbell)
           ? 'harkenbell'
-          : 'greatsword',
+          : parsed.equippedWeapon === 'poisonSabers' && Boolean(parsed.hasPoisonSabers)
+            ? 'poisonSabers'
+            : 'greatsword',
       naureis: typeof parsed.naureis === 'number' ? Math.max(0, Math.floor(parsed.naureis)) : 0,
       accessories,
       equippedAccessory,
+      bambooBossDefeated: Boolean(parsed.bambooBossDefeated),
+      fleaBossDefeated: Boolean(parsed.fleaBossDefeated),
+      fleaBossIntroSeen: Boolean(parsed.fleaBossIntroSeen),
     };
   } catch {
     return null;
@@ -203,6 +359,8 @@ export function computeStarTruthLevel(
     visitedRooms.has('atalaya_cupula') ||
     visitedRooms.has('umbral_escarlata') ||
     visitedRooms.has('ciudad_hormigas') ||
+    visitedRooms.has('bosque_bambu') ||
+    visitedRooms.has('ciudad_bambu') ||
     readTablets.has('lore_nido_final') ||
     readTablets.has('lore_invernadero_1') ||
     readTablets.has('lore_atalaya_himno')

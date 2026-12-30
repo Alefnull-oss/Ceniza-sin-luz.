@@ -1,5 +1,6 @@
 import type { CompanionAction, CompanionState, HouseDeco, NpcAnimState, NpcDef, StarmakerChoice } from '../types';
 import { drawAct2House, drawAct2Npc } from './act2Renderer';
+import { drawJapaneseHouse, drawJapaneseNpc } from './bambooRenderer';
 import { drawTowerMadmanNpc } from './towerRenderer';
 import { drawSoakingExplorer, drawSwimmingExplorer } from './swimRenderer';
 import type { DrawGlowFn } from './types';
@@ -19,7 +20,7 @@ export function drawRuinedHouse(
 
   ctx.save();
 
-  if (drawAct2House(ctx, house, time, drawGlow)) {
+  if (drawAct2House(ctx, house, time, drawGlow) || drawJapaneseHouse(ctx, house, time, drawGlow)) {
     ctx.restore();
     return;
   }
@@ -898,6 +899,9 @@ export function drawNpc(
   playerLook?: NpcLookTarget,
   domeWatcherKilled = false
 ): void {
+  if (drawJapaneseNpc(ctx, npc, time, drawGlow)) {
+    return;
+  }
   const isDeadMadman = npc.visual === 'towerMadman' && domeWatcherKilled;
   const isHostile = starmakerChoice === 'yes';
   const kind = isDeadMadman ? 'silent' : (anim?.kind ?? (isHostile ? (npc.special ? 'silent' : 'hostile') : 'idle'));
