@@ -1195,6 +1195,49 @@ export function drawPickup(
   ctx.save();
   ctx.translate(p.x, p.y + bob);
 
+  if (p.kind === 'naurei') {
+    // Naureis: a spinning copper coin stamped with an ant; small pouch piles for bigger amounts
+    const spin = Math.abs(Math.cos(time * 2.2 + p.x * 0.05));
+    drawGlow(ctx, 'amber', 0, 0, 26, 0.5);
+    const stacks = Math.min(3, Math.max(1, Math.floor((p.amount ?? 1) / 6)));
+    for (let i = 0; i < stacks; i++) {
+      const ox = (i - (stacks - 1) * 0.5) * 9;
+      const oy = (i % 2) * 3;
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.fillStyle = '#b5794a';
+      ctx.strokeStyle = '#3a2519';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 9 * (0.35 + 0.65 * spin), 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f2c272';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 6.5 * (0.35 + 0.65 * spin), 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (spin > 0.45) {
+        // the stamped ant
+        ctx.strokeStyle = '#6b4a2e';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(-2 * spin, 1, 1.6, 2.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(1.5 * spin, -1.5, 1.4, 1.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(4 * spin, -3, 1, 1.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(4 * spin, -4);
+        ctx.lineTo(6 * spin, -6.5);
+        ctx.moveTo(4.5 * spin, -4);
+        ctx.lineTo(7 * spin, -4.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
   const color =
     p.kind === 'dashShrine' || p.kind === 'doubleJumpShrine'
       ? '#a8c7d8'

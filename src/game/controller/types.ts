@@ -1,6 +1,7 @@
 import type { SoundEngine } from '../audio';
 import type { BellRuntimeState } from '../renderer/types';
 import type {
+  AccessoryId,
   ActiveDialogue,
   BossState,
   CompanionState,
@@ -80,6 +81,21 @@ export interface ControllerContext {
   activeDiscovery: HudSnapshot['activeDiscovery'];
   mapOpen: boolean;
   inventoryOpen: boolean;
+  /** True while a merchant's shop panel is open (the world freezes meanwhile) */
+  shopOpen: boolean;
+  /** Naureis coins carried */
+  naureis: number;
+  /** Owned cosmetic accessories */
+  accessories: Set<AccessoryId>;
+  equippedAccessory: AccessoryId | null;
+  /** Pre-soak positions to restore when the hot-spring dialogue ends (null = not soaking) */
+  hotSpringReturn: {
+    springId: string;
+    playerX: number;
+    playerY: number;
+    explorerX: number;
+    explorerY: number;
+  } | null;
   hasSavedGame: boolean;
   nearbyInteractable: { x: number; y: number; label: string; action: () => void } | null;
   transition: {
@@ -125,5 +141,6 @@ export interface ControllerContext {
   onDomeFatalStrike: () => void;
   finishDomeExecution: () => void;
   equipWeapon: (weapon: WeaponId) => void;
+  equipAccessory: (id: AccessoryId | null) => void;
   enterActTwo: () => void;
 }

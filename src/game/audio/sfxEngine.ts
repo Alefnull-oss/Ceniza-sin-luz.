@@ -773,3 +773,82 @@ export function playHarkenbellDiveSfx(ctx: AudioContext, sfxGain: GainNode): voi
   spire.start(now);
   spire.stop(now + 0.44);
 }
+
+/** Naureis coin: two bright pings, like a copper disc landing on stone. */
+export function playCoinSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
+  [1318.5, 1760].forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f * jitter(), now + idx * 0.055);
+    g.gain.setValueAtTime(0.0001, now + idx * 0.055);
+    g.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.1, now + idx * 0.055 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.26);
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(now + idx * 0.055);
+    osc.stop(now + idx * 0.055 + 0.3);
+  });
+}
+
+/** Body entering a pool: a splash of noise falling through a low-pass filter. */
+export function playSplashSfx(ctx: AudioContext, sfxGain: GainNode, intensity = 1): void {
+  const now = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * 0.38);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 1.6) * (0.6 + 0.4 * Math.sin(t * 60));
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(1500, now);
+  lp.frequency.exponentialRampToValueAtTime(320, now + 0.32);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.26 * intensity, now + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+  src.connect(lp);
+  lp.connect(g);
+  g.connect(sfxGain);
+  src.start(now);
+}
+
+/** A sip at the water's edge: low glugs with a wet edge. */
+export function playDrinkSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
+  [0, 0.11, 0.22].forEach((offset, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime((210 - idx * 30) * jitter(), now + offset);
+    osc.frequency.exponentialRampToValueAtTime(110, now + offset + 0.09);
+    g.gain.setValueAtTime(0.0001, now + offset);
+    g.gain.linearRampToValueAtTime(0.13, now + offset + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.1);
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(now + offset);
+    osc.stop(now + offset + 0.11);
+  });
+  const len = Math.floor(ctx.sampleRate * 0.2);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI) * 0.6;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 900;
+  bp.Q.value = 0.9;
+  const g = ctx.createGain();
+  g.gain.value = 0.07;
+  src.connect(bp);
+  bp.connect(g);
+  g.connect(sfxGain);
+  src.start(now);
+}

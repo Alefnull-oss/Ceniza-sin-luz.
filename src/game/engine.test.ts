@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { updateEnemies, updateProjectiles } from './controller/enemySystem';
 import type { ControllerContext } from './controller/types';
 import { WORLD_ROOMS, TOTAL_RELICS, TOTAL_TABLETS } from './world';
-import type { EnemyState, RoomId } from './types';
+import type { AccessoryId, EnemyState, RoomId } from './types';
 import {
   PHYSICS,
   applyDamageToPlayer,
@@ -1370,4 +1370,303 @@ test('the newborn moon faith: Melchor asks, records a stance, and the ant folk r
   for (const f of piece.recordsFlags!) ctx.talkedNpcs.add(f);
   const after = buildNpcDialoguePayload(ctx, melchor, true);
   assert.ok(!after.options && after.lines.some((l) => /oyentes/i.test(l)), 'then just the stance follow-up');
+});
+
+// ───────────────────────── Interacciones, nado y Naureis ─────────────────────────
+
+function waterTestContext(room: RoomId, x: number, y: number, extra: Partial<ControllerContext> = {}): ControllerContext {
+  const player = createInitialPlayer(x, y);
+  return {
+    room: WORLD_ROOMS[room],
+    player,
+    enemies: [],
+    boss: null,
+    companion: null,
+    projectiles: [],
+    brokenWalls: new Set<string>(),
+    openedGates: new Set<string>(),
+    collectedPickups: new Set<string>(),
+    dashGhosts: [],
+    analogX: 0,
+    jumpWasHeld: false,
+    inventoryOpen: false,
+    shopOpen: false,
+    shakeTrauma: 0,
+    hitstopTimer: 0,
+    damageTaken: 0,
+    isHeld: () => false,
+    clearInputs: () => {},
+    spawnParticle: () => {},
+    burstParticles: () => {},
+    emitHud: () => {},
+    persistSave: () => {},
+    handlePlayerPostHit: () => {},
+    // every sound is a no-op in these harnesses
+    audio: new Proxy({}, { get: () => () => undefined }),
+    talkedNpcs: new Set<string>(),
+    npcAnims: {},
+    activeDialogue: null,
+    activeLore: null,
+    activeDiscovery: null,
+    naureis: 0,
+    accessories: new Set(),
+    equippedAccessory: null,
+    hotSpringReturn: null,
+    ...extra,
+  } as unknown as ControllerContext;
+}
+
+test('Cenote: the pilgrim floats at the waterline, and after a moment of stillness he drinks', async () => {
+  const { updatePlayerState, findDrinkSpot, DRINK_DURATION } = await import('./controller/playerSystem');
+  const ctx = waterTestContext('cenote_escarlata', 560, 602);
+  const p = ctx.player;
+  const lucidezBefore = p.lucidez;
+  assert.equal(findDrinkSpot(p, ctx.room.waterZones), null, 'not in the water yet → nothing to drink from');
+
+  // Step off the bank into the pool (push right briefly), then hands off
+  for (let i = 0; i < 20; i++) {
+    ctx.analogX = 1;
+    updatePlayerState(ctx, 0.02);
+  }
+  ctx.analogX = 0;
+  for (let i = 0; i < 100; i++) updatePlayerState(ctx, 0.02);
+  assert.ok(p.swimming, 'the pilgrim is swimming');
+  assert.equal(p.waterKind, 'cenote');
+  assert.ok(Math.abs(p.y - (690 - 12)) < 6, `he floats at the waterline (y=${p.y.toFixed(1)})`);
+  assert.ok(findDrinkSpot(p, ctx.room.waterZones) !== null, 'calm water right below his face');
+
+  // Stillness → he drinks; three sips restore 15 Lucidez and the first sip ever gets a storybook card
+  let sawDrinking = false;
+  for (let i = 0; i < 300; i++) {
+    updatePlayerState(ctx, 0.02);
+    if (p.drinkTimer > 0) sawDrinking = true;
+    if (ctx.activeLore) break;
+  }
+  assert.ok(sawDrinking, 'he lowers his face and drinks without moving');
+  assert.ok(ctx.activeLore && ctx.activeLore.id === 'lore_first_drink', 'first drink in the whole journey gets the card');
+  assert.ok(ctx.talkedNpcs.has('first_drink_done'));
+  assert.equal(p.drinkSips, 3);
+  assert.equal(p.lucidez, Math.min(p.maxLucidez, lucidezBefore + 15));
+  assert.ok(Math.abs(p.y - (690 - 12)) < 3, 'still afloat after drinking');
+  const cardLines = (ctx.activeLore?.lines ?? []).join(' ');
+  assert.ok(!cardLines.includes('Eärendel') && !cardLines.includes('orilla'), cardLines);
+  assert.ok(p.drinkCooldown > DRINK_DURATION, 'he will not drink again right away');
+
+  // With the Explorer recruited, the card carries his remark
+  const ctx2 = waterTestContext('cenote_escarlata', 708, 676, { explorerRecruited: true });
+  for (let i = 0; i < 400 && !ctx2.activeLore; i++) updatePlayerState(ctx2, 0.02);
+  assert.ok(ctx2.activeLore?.lines.some((l) => l.includes('El Explorador')), 'the Explorer chimes in');
+});
+
+test('Drinking is interrupted by any input, and diving with Down brings you back up when released', async () => {
+  const { updatePlayerState } = await import('./controller/playerSystem');
+  const ctx = waterTestContext('cenote_escarlata', 708, 676);
+  const p = ctx.player;
+  // Hold Down → the body dives below the waterline
+  const down = () => true;
+  for (let i = 0; i < 60; i++) updatePlayerState({ ...ctx, isHeld: down } as ControllerContext, 0.02);
+  assert.ok(p.y > 690 + 30, `diving sinks the body (y=${p.y.toFixed(0)})`);
+  for (let i = 0; i < 200; i++) updatePlayerState(ctx, 0.02);
+  assert.ok(Math.abs(p.y - (690 - 12)) < 3, 'hands off → buoyancy carries him back to the surface');
+
+  // Wait for the sip to start, then move: the sip is cancelled at once
+  for (let i = 0; i < 300 && p.drinkTimer <= 0; i++) updatePlayerState(ctx, 0.02);
+  assert.ok(p.drinkTimer > 0);
+  ctx.analogX = -1;
+  updatePlayerState(ctx, 0.02);
+  assert.equal(p.drinkTimer, 0, 'moving interrupts the drink');
+  assert.ok(p.drinkCooldown > 0, 'and he waits before trying again');
+});
+
+test('Companion and aquatic enemies swim: the Explorer floats on the surface, skimmers ride the waterline', async () => {
+  const { updateCompanion, createCompanionState } = await import('./controller/companionSystem');
+  const { spawnEnemiesForRoom, updateEnemies } = await import('./controller/enemySystem');
+  const cenote = WORLD_ROOMS.cenote_escarlata;
+
+  // Explorer dropped deep into the pool → floats up to the surface and paddles
+  const comp = createCompanionState(1200, 930);
+  const ctx = waterTestContext('cenote_escarlata', 1150, 676, { companion: comp, explorerRecruited: true });
+  for (let i = 0; i < 120; i++) updateCompanion(ctx, 0.02);
+  assert.equal(comp.swimming, true, 'the Explorer is swimming');
+  assert.equal(comp.waterSurfaceY, 690);
+  assert.ok(Math.abs(comp.y - (690 + 16)) < 4, `floating at the surface (y=${comp.y.toFixed(1)})`);
+  assert.equal(comp.action, 'swim');
+  assert.equal(comp.grounded, false);
+
+  // Skimmers settle onto the water surface instead of hovering over it
+  const enemies = spawnEnemiesForRoom(cenote);
+  const skimmers = enemies.filter((e) => e.kind === 'cenoteSkimmer');
+  assert.equal(skimmers.length, 2);
+  const enemyCtx = waterTestContext('cenote_escarlata', 560, 602, { enemies });
+  for (let i = 0; i < 120; i++) updateEnemies(enemyCtx, 0.02);
+  for (const sk of skimmers) {
+    assert.equal(sk.swimSurfaceY, 690, 'swimming on the cenote surface');
+    assert.ok(Math.abs(sk.y - (690 - sk.h + 10)) < 4, `body half-submerged (y=${sk.y.toFixed(1)})`);
+  }
+  // Every skimmer in the game now sits over water it can swim on
+  for (const room of Object.values(WORLD_ROOMS)) {
+    for (const sp of room.enemies) {
+      if (sp.kind !== 'cenoteSkimmer') continue;
+      const under = (room.waterZones ?? []).some(
+        (wz) =>
+          sp.x + 22 >= wz.x &&
+          sp.x + 22 <= wz.x + wz.w &&
+          Math.abs(wz.y - (sp.y + 20)) < 6
+      );
+      assert.ok(under, `${sp.id} in ${room.id} swims on a water surface`);
+    }
+  }
+});
+
+test('Naureis: coins are picked up on touch, Act 2 kills drop them, and the purse survives the save', async () => {
+  const { updatePickups } = await import('./controller/worldInteractions');
+  const { awardNaureisForKill } = await import('./controller/playerSystem');
+  const { ALL_ACCESSORY_IDS } = await import('./world/accessories');
+
+  const coins = Object.values(WORLD_ROOMS).flatMap((r) => r.pickups.filter((p) => p.kind === 'naurei'));
+  assert.ok(coins.length >= 30, 'coins are scattered through the Act 2 rooms');
+  assert.equal(new Set(coins.map((c) => c.id)).size, coins.length, 'unique coin ids');
+  assert.ok(coins.every((c) => (c.amount ?? 0) > 0), 'every coin carries Naureis');
+  assert.equal(TOTAL_RELICS, 12, 'coins are not relics');
+
+  const coin = WORLD_ROOMS.cenote_escarlata.pickups.find((c) => c.id === 'coin_cenote_bank')!;
+  const ctx = waterTestContext('cenote_escarlata', coin.x - 10, coin.y - 20, { naureis: 7 });
+  updatePickups(ctx);
+  assert.ok(ctx.collectedPickups.has(coin.id));
+  assert.equal(ctx.naureis, 7 + (coin.amount ?? 0), 'the purse grows by the coin amount');
+  assert.ok(!ctx.activeDiscovery, 'coins are not announced with a discovery card');
+
+  const dropCtx = waterTestContext('ciudad_hormigas', 1300, 852, { naureis: 100 });
+  awardNaureisForKill(dropCtx, { kind: 'crimsonBrute' } as EnemyState);
+  assert.ok(dropCtx.naureis >= 105 && dropCtx.naureis <= 108, 'Act 2 brutes carry 5–8 Naureis');
+  awardNaureisForKill(dropCtx, { kind: 'crawler' } as EnemyState);
+  assert.equal(dropCtx.naureis >= 105 && dropCtx.naureis <= 108, true, 'Act 1 crawlers carry none');
+
+  const base = parseSaveData(
+    serializeSaveData({
+      version: 1,
+      roomId: 'ciudad_hormigas',
+      checkpointRoom: 'ciudad_hormigas',
+      checkpointX: 1300,
+      checkpointY: 852,
+      maxHp: 5,
+      maxLucidez: 99,
+      nailDamage: 12,
+      hasDash: false,
+      hasDoubleJump: false,
+      visitedRooms: ['aldea_ceniza'],
+      brokenWalls: [],
+      collectedPickups: [],
+      openedGates: [],
+      readTablets: [],
+      litBraziers: [],
+      bossDefeated: false,
+      elapsedSeconds: 0,
+      relicsFound: 0,
+      damageTaken: 0,
+      endingReached: false,
+      naureis: 47.9,
+      accessories: ['saltHat', 'notAnAccessory', 'jadeMask'] as AccessoryId[],
+      equippedAccessory: 'jadeMask',
+    })
+  );
+  assert.ok(base);
+  assert.equal(base.naureis, 47, 'floor + round trip');
+  assert.deepEqual(base.accessories, ['saltHat', 'jadeMask'], 'unknown ids are dropped');
+  assert.equal(base.equippedAccessory, 'jadeMask');
+  const unequipped = parseSaveData(
+    serializeSaveData({ ...(base as object), equippedAccessory: 'ashCloak' } as never)
+  );
+  assert.equal(unequipped?.equippedAccessory, null, 'cannot wear what you do not own');
+  assert.ok(ALL_ACCESSORY_IDS.length === 5);
+});
+
+test('Mercader Kan: shop option, the bored line that opens the Aldea stall, and gating by flag', async () => {
+  const { buildNpcDialoguePayload, updateInteractables } = await import('./controller/worldInteractions');
+  const kanCity = WORLD_ROOMS.ciudad_hormigas.npcs!.find((n) => n.id === 'npc_mercader_kan')!;
+  const kanAldea = WORLD_ROOMS.aldea_ceniza.npcs!.find((n) => n.id === 'npc_kan_aldea')!;
+  assert.equal(kanCity.isMerchant, true);
+  assert.equal(kanCity.visual, 'antMerchant');
+  assert.equal(kanAldea.requiresFlag, 'shop_aldea_open', 'the Aldea stall is hidden until Kan opens it');
+  assert.ok(WORLD_ROOMS.ciudad_hormigas.props.some((p) => p.kind === 'antMarketStall'), 'his stall stands in the city');
+
+  const cityCtx = waterTestContext('ciudad_hormigas', 2100, 852, { naureis: 64 });
+  const first = buildNpcDialoguePayload(cityCtx, kanCity, false);
+  assert.equal(first.options?.find((o) => o.opensShop)?.id, 'opt_shop_open');
+  assert.ok(first.options?.find((o) => o.opensShop)?.label.includes('64 Naureis'), 'the option shows the purse');
+  const bored = first.options?.find((o) => o.id === 'opt_shop_aldea');
+  assert.ok(bored?.recordsFlags?.includes('shop_aldea_open'), 'the bored line unlocks the Aldea stall');
+  assert.ok(bored!.nextLines.some((l) => l.includes('Aldea de la Ceniza')));
+  const again = buildNpcDialoguePayload(cityCtx, kanCity, true);
+  assert.ok(again.lines.length < first.lines.length, 'he gets to the point on later visits');
+
+  const aldeaCtx = waterTestContext('aldea_ceniza', kanAldea.x - 40, 652, { naureis: 10 });
+  const aldeaTalk = buildNpcDialoguePayload(aldeaCtx, kanAldea, false);
+  assert.equal(aldeaTalk.options?.some((o) => o.id === 'opt_shop_aldea'), false, 'no second stall from the Aldea');
+  assert.equal(aldeaTalk.options?.some((o) => o.id === 'opt_shop_two_stalls'), true);
+
+  // Interactable gating: hidden without the flag, a merchant with it
+  updateInteractables(aldeaCtx);
+  assert.equal(aldeaCtx.nearbyInteractable, null, 'no Kan in the Aldea before the flag');
+  aldeaCtx.talkedNpcs.add('shop_aldea_open');
+  updateInteractables(aldeaCtx);
+  assert.equal((aldeaCtx as ControllerContext).nearbyInteractable?.label, 'Comerciar');
+});
+
+test('Termas de la Veta: the sign guards the pair rule, 20 Naureis buy a soak with the Explorer, then everyone steps out', async () => {
+  const { startHotSpring, endHotSpring } = await import('./controller/services');
+  const { createCompanionState } = await import('./controller/companionSystem');
+  const spring = WORLD_ROOMS.ciudad_hormigas.hotSprings![0];
+  assert.equal(spring.cost, 20);
+
+  const home = { x: spring.x - spring.w * 0.5 - 30, y: 852 };
+  const solo = waterTestContext('ciudad_hormigas', home.x, home.y, { naureis: 500 });
+  startHotSpring(solo, spring);
+  assert.equal(solo.naureis, 500, 'the sign takes no money');
+  assert.equal(solo.activeDialogue?.npcId, 'spring_sign');
+  assert.ok(solo.activeDialogue?.lines.some((l) => l.includes('PARA DOS')), 'no Explorer → the pair rule');
+
+  const comp = createCompanionState(home.x - 60, 900);
+  const broke = waterTestContext('ciudad_hormigas', home.x, home.y, { naureis: 12, companion: comp, explorerRecruited: true });
+  startHotSpring(broke, spring);
+  assert.equal(broke.naureis, 12, 'not enough → no charge');
+  assert.ok(broke.activeDialogue?.lines[0].includes('20 NAUREIS'), 'the sign states the price');
+
+  comp.x = home.x - 60;
+  comp.y = 900;
+  const rich = waterTestContext('ciudad_hormigas', home.x, home.y, {
+    naureis: 25,
+    companion: comp,
+    explorerRecruited: true,
+  });
+  rich.player.hp = 3;
+  rich.player.lucidez = 10;
+  startHotSpring(rich, spring);
+  assert.equal(rich.naureis, 5, 'the pair price is paid');
+  assert.equal(rich.player.soaking, true);
+  assert.equal(comp.soaking, true);
+  assert.equal(rich.player.hp, rich.player.maxHp, 'a soak restores the pilgrim');
+  assert.equal(rich.player.lucidez, rich.player.maxLucidez);
+  assert.equal(rich.activeDialogue?.npcId, 'companion');
+  assert.equal(rich.activeDialogue?.title, 'En las termas');
+  const lines = rich.activeDialogue?.lines ?? [];
+  assert.ok(lines.some((l) => l.includes('justo aquí juntos')), 'the camaraderie line');
+  assert.ok(lines.some((l) => l.toLowerCase().includes('sin una sola puerta')), 'leaning on the fourth wall, not breaking it');
+  assert.ok(!lines.some((l) => /jugador|videojuego|pantalla|mandos/i.test(l)), 'but the fourth wall stands');
+  assert.ok(lines.every((l) => !l.includes('Eärendel')));
+  assert.ok(lines.some((l) => l.includes('probarte un bocado')) === false, 'the drink remark waits until he has actually drunk');
+
+  endHotSpring(rich);
+  assert.equal(rich.player.x, home.x, 'back on the bank');
+  assert.equal(rich.player.soaking, false);
+  assert.equal(comp.soaking, false);
+  assert.equal(rich.hotSpringReturn, null);
+
+  // Second soak: the repeat lines rotate
+  rich.talkedNpcs.add('first_drink_done');
+  rich.naureis = 25;
+  startHotSpring(rich, spring);
+  assert.ok(rich.activeDialogue!.lines.some((l) => l.includes('El letrero ya casi me saluda')));
+  assert.ok(rich.activeDialogue!.lines.length < 8, 'repeat visits are shorter');
+  endHotSpring(rich);
 });

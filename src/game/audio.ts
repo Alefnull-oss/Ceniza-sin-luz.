@@ -10,8 +10,10 @@ import {
 import {
   playBossShriekSfx,
   playBossSlamSfx,
+  playCoinSfx,
   playDashSfx,
   playDiscoverySfx,
+  playDrinkSfx,
   playFatalCoupSfx,
   playHammerClangSfx,
   playHarkenbellDiveSfx,
@@ -21,6 +23,7 @@ import {
   playInfantCrySfx,
   playJumpSfx,
   playLandSfx,
+  playSplashSfx,
   playSporeBurstSfx,
   playNpcVoiceSfx,
   playPlayerHurtSfx,
@@ -361,6 +364,21 @@ export class SoundEngine {
     } else {
       playTabletOpenSfx(this.ctx, this.musicGain);
     }
+  }
+
+  public playCoin(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playCoinSfx(this.ctx, this.sfxGain);
+  }
+
+  public playSplash(intensity = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playSplashSfx(this.ctx, this.sfxGain, intensity);
+  }
+
+  public playDrink(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playDrinkSfx(this.ctx, this.sfxGain);
   }
 
   public playNpcVoice(

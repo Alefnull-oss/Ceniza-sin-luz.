@@ -1,5 +1,6 @@
 import type { CompanionState, Platform, RoomId } from '../types';
 import type { ControllerContext } from './types';
+import { awardNaureisForKill } from './playerSystem';
 
 export const COMPANION_ROOMS = new Set<RoomId>([
   'dunas_origen',
@@ -25,6 +26,8 @@ export const COMPANION_ROOMS = new Set<RoomId>([
 ]);
 
 const COMPANION_GRAVITY = 1520;
+/** How deep (px) below the water surface the explorer's feet hang while he floats */
+const COMPANION_FLOAT_DEPTH = 16;
 
 export function createCompanionState(x: number, y: number): CompanionState {
   return {
@@ -202,8 +205,20 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
   const playerCenterX = ctx.player.x + ctx.player.w / 2;
   const playerFootY = ctx.player.y + ctx.player.h;
 
+  // A body inside a pool below its float line is never "grounded", whatever it was a frame ago
+  if (
+    !comp.swimming &&
+    (ctx.room.waterZones ?? []).some(
+      (wz) =>
+        comp.x >= wz.x - 10 && comp.x <= wz.x + wz.w + 10 && comp.y > wz.y + COMPANION_FLOAT_DEPTH - 4
+    )
+  ) {
+    comp.grounded = false;
+  }
+
   // Handle downed / KO recovery state
   if (comp.action === 'ko') {
+    comp.swimming = false;
     comp.vx *= Math.pow(0.02, dt);
     if (!comp.grounded) {
       comp.vy = Math.min(820, comp.vy + COMPANION_GRAVITY * dt);
@@ -241,6 +256,7 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
 
   // Handle hurt recoil state
   if (comp.action === 'hurt') {
+    comp.swimming = false;
     if (!comp.grounded) {
       comp.vy = Math.min(820, comp.vy + COMPANION_GRAVITY * dt);
     }
@@ -317,9 +333,19 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
     }
   }
 
+  // Act 2 water: if the pilgrim is swimming the explorer waits for him on the surface, paddling
+  const playerWater =
+    ctx.room.waterZones?.find(
+      (wz) =>
+        ctx.player.y + ctx.player.h * 0.5 > wz.y &&
+        ctx.player.y < wz.y + wz.h &&
+        playerCenterX >= wz.x &&
+        playerCenterX <= wz.x + wz.w
+    ) ?? null;
+
   // Decide desired X & Y goal
   let desiredX = playerCenterX - ctx.player.facing * 74;
-  let desiredY = playerFootY;
+  let desiredY = playerWater ? playerWater.y + COMPANION_FLOAT_DEPTH : playerFootY;
   if (targetX !== null && targetY !== null && targetId !== null) {
     const side = comp.x <= targetX ? -1 : 1;
     const standOff = targetId === 'boss' ? 112 : 96;
@@ -337,7 +363,17 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
 
   // If stuck very far from player (>780px), perform a long spring leap to catch up
   const distToPlayer = Math.hypot(playerCenterX - comp.x, playerFootY - comp.y);
-  if (distToPlayer > 780 && comp.grounded && comp.attackTimer <= 0 && comp.action !== 'coil') {
+  if (distToPlayer > 780 && playerWater && comp.attackTimer <= 0 && comp.action !== 'coil') {
+    // Far behind a swimming pilgrim: paddle up to his side of the surface instead of leaping
+    comp.x = Math.max(48, Math.min(ctx.room.width - 48, playerCenterX - ctx.player.facing * 84));
+    comp.y = playerWater.y + COMPANION_FLOAT_DEPTH;
+    comp.jumpTargetX = comp.x;
+    comp.jumpTargetY = comp.y;
+    comp.vx = 0;
+    comp.vy = 0;
+    comp.grounded = false;
+  }
+  if (distToPlayer > 780 && !playerWater && comp.grounded && comp.attackTimer <= 0 && comp.action !== 'coil') {
     const catchSpot = findSupportY(ctx, playerCenterX - ctx.player.facing * 80, playerFootY);
     comp.x = Math.max(48, Math.min(ctx.room.width - 48, playerCenterX - ctx.player.facing * 180));
     comp.y = catchSpot;
@@ -416,8 +452,33 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
   comp.x += comp.vx * dt;
   comp.x = Math.max(48, Math.min(ctx.room.width - 48, comp.x));
 
+  // Act 2 water: the explorer never sinks — he floats on the surface, legs paddling
+  const compWater = ctx.room.waterZones?.find((wz) => comp.x >= wz.x - 10 && comp.x <= wz.x + wz.w + 10) ?? null;
+  const compFloatY = compWater ? compWater.y + COMPANION_FLOAT_DEPTH : null;
+  if (compWater && compFloatY !== null && comp.y > compFloatY - 4) {
+    if (!comp.swimming) {
+      ctx.audio?.playSplash?.(0.5);
+      ctx.burstParticles(comp.x, compWater.y, 8, '#9df2f7', 120, 200, 'spark');
+    }
+    comp.swimming = true;
+    comp.waterSurfaceY = compWater.y;
+    comp.grounded = false;
+    comp.springStretch = 0;
+    comp.vy = 0;
+    const bobbedY = compFloatY + Math.sin(comp.animTime * 2.6) * 1.4;
+    // bobbing at the surface; a body that sank deeper (hurt, KO) paddles its way back up
+    comp.y = comp.y > bobbedY + 24 ? Math.max(bobbedY, comp.y - 150 * dt) : bobbedY;
+    comp.legPhase += dt * 2.4 + Math.abs(comp.vx) * dt * 0.06;
+    comp.stamina = Math.min(comp.maxStamina, comp.stamina + 10 * dt);
+    // (water flow carries the explorer along, gently)
+    comp.x += (compWater.flowVx ?? 0) * dt * 0.35;
+    comp.x = Math.max(48, Math.min(ctx.room.width - 48, comp.x));
+  } else {
+    comp.swimming = false;
+  }
+
   // Vertical physics & platform grounding
-  if (comp.grounded) {
+  if (!comp.swimming && comp.grounded) {
     const floorPlat = findFloorUnder(ctx, comp.x, comp.y);
     const shouldDropDown =
       floorPlat?.oneWay && desiredY > comp.y + 72 && Math.abs(desiredX - comp.x) < 160;
@@ -429,7 +490,7 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
       comp.y = floorPlat.y;
       comp.vy = 0;
     }
-  } else {
+  } else if (!comp.swimming) {
     const prevY = comp.y;
     comp.vy = Math.min(860, comp.vy + COMPANION_GRAVITY * dt);
     comp.y += comp.vy * dt;
@@ -543,6 +604,7 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
             e.state = 'ko';
             e.koTimer = 0.4;
             ctx.burstParticles(ex, ey, 14, '#efe7d6', 180, 120, 'crack');
+            awardNaureisForKill(ctx, e);
           }
         }
       }
@@ -589,6 +651,8 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
     } else {
       comp.action = Math.abs(comp.vx) > 16 ? 'walk' : 'idle';
     }
+  } else if (comp.swimming) {
+    comp.action = 'swim';
   } else if (comp.action !== 'springJump') {
     comp.action = 'springJump';
     comp.springStretch = 0.3;

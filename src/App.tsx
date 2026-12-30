@@ -4,6 +4,7 @@ import { GameHud } from './components/GameHud';
 import { IntroCinematic } from './components/IntroCinematic';
 import { DialogueOverlay, DiscoveryOverlay, GameOverModal, LoreOverlay, PauseModal } from './components/Modals';
 import { InventoryModal } from './components/InventoryModal';
+import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TowerBossIntro } from './components/TowerBossIntro';
 import { TowerDomeSceneOverlay } from './components/TowerDomeScene';
@@ -83,6 +84,17 @@ export default function App() {
           hud={hud}
           onClose={() => controllerRef.current?.closeInventory()}
           onEquipWeapon={(weapon) => controllerRef.current?.equipWeapon(weapon)}
+          onEquipAccessory={(id) => controllerRef.current?.equipAccessory(id)}
+        />
+      )}
+
+      {hud?.shopOpen && (
+        <ShopModal
+          hud={hud}
+          onClose={() => controllerRef.current?.closeShop()}
+          onBuyAccessory={(id) => controllerRef.current?.buyAccessory(id)}
+          onBuyFood={(id) => controllerRef.current?.buyFood(id)}
+          onEquipAccessory={(id) => controllerRef.current?.equipAccessory(id)}
         />
       )}
 

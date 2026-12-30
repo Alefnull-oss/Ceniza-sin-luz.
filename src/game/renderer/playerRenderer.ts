@@ -2,6 +2,7 @@ import { ArtTextureLibrary, fbm } from '../artTextures';
 import { getSlashHitbox } from '../physics';
 import type { PlayerState } from '../types';
 import type { DrawGlowFn } from './types';
+import { drawSoakingPilgrim, drawSwimmingPilgrim } from './swimRenderer';
 
 export function drawDashGhost(
   ctx: CanvasRenderingContext2D,
@@ -401,7 +402,8 @@ export function drawPlayer(
   p: PlayerState,
   time: number,
   art: ArtTextureLibrary,
-  drawGlow: DrawGlowFn
+  drawGlow: DrawGlowFn,
+  soakWaterY?: number
 ): void {
   const cx = p.x + p.w / 2;
   const bottomY = p.y + p.h;
@@ -421,6 +423,15 @@ export function drawPlayer(
   }
   const isSitting = sitProgress > 0.02;
   const sitDrop = 13 * sitProgress;
+  // Worn accessories (bought from the merchants) tint or decorate the pilgrim
+  const accessory = p.equippedAccessory ?? null;
+  const ashCloak = accessory === 'ashCloak';
+  const cloakTint = ashCloak
+    ? ['#cfc3b5', '#9b8e84', '#5a4f4b'] as const
+    : (['#b92635', '#871622', '#4c0a12'] as const);
+  const mantleTint = ashCloak
+    ? ['#d8cdbf', '#a89b90', '#5c514d'] as const
+    : (['#c42c3b', '#8c1a25', '#4c0c14'] as const);
 
   ctx.save();
   if (invulnBlink) ctx.globalAlpha = 0.58;
@@ -433,6 +444,20 @@ export function drawPlayer(
   }
 
   drawGlow(ctx, 'crimson', cx, p.y + 22 + sitDrop * 0.6, 42, 0.2);
+
+  // Hot spring: only the hood shows above the steaming water
+  if (p.soaking && soakWaterY !== undefined) {
+    drawSoakingPilgrim(ctx, p, time, soakWaterY, drawGlow);
+    ctx.restore();
+    return;
+  }
+
+  // Swimming: dedicated afloat pose (unless mid-slash, which keeps the regular swing)
+  if (p.swimming && p.slashTimer <= 0 && p.rollTimer <= 0 && p.landRollTimer <= 0 && !p.diveActive && p.sitState === 'none') {
+    drawSwimmingPilgrim(ctx, p, time, flash, drawGlow, art);
+    ctx.restore();
+    return;
+  }
 
   if (p.cloakPoints.length >= 2) {
     const windWave = Math.sin(time * 6.5) * 3.5 + fbm(art.noise, cx * 0.01, time * 1.6, 2) * 5;
@@ -464,12 +489,12 @@ export function drawPlayer(
       cloakGrad.addColorStop(0, '#ffffff');
       cloakGrad.addColorStop(1, '#ffffff');
     } else {
-      cloakGrad.addColorStop(0, '#b92635');
-      cloakGrad.addColorStop(0.6, '#871622');
-      cloakGrad.addColorStop(1, '#4c0a12');
+      cloakGrad.addColorStop(0, cloakTint[0]);
+      cloakGrad.addColorStop(0.6, cloakTint[1]);
+      cloakGrad.addColorStop(1, cloakTint[2]);
     }
     ctx.fillStyle = cloakGrad;
-    ctx.strokeStyle = flash ? '#ffffff' : '#e0585e';
+    ctx.strokeStyle = flash ? '#ffffff' : ashCloak ? '#b92635' : '#e0585e';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(cx - p.facing * 8, p.y + 15 + sitDrop);
@@ -802,9 +827,9 @@ export function drawPlayer(
     mantleGrad.addColorStop(0, '#ffffff');
     mantleGrad.addColorStop(1, '#ffffff');
   } else {
-    mantleGrad.addColorStop(0, '#c42c3b');
-    mantleGrad.addColorStop(0.55, '#8c1a25');
-    mantleGrad.addColorStop(1, '#4c0c14');
+    mantleGrad.addColorStop(0, mantleTint[0]);
+    mantleGrad.addColorStop(0.55, mantleTint[1]);
+    mantleGrad.addColorStop(1, mantleTint[2]);
   }
   ctx.fillStyle = mantleGrad;
   ctx.strokeStyle = flash ? '#fff' : '#24070b';
@@ -840,6 +865,29 @@ export function drawPlayer(
     ctx.lineTo(6, -12 + gaitBob + sitDrop);
     ctx.lineTo(15 + hemSpread * 0.4, -16 + gaitBob + sitDrop);
     ctx.stroke();
+
+    if (accessory === 'fireflyLantern') {
+      // Little cage lantern swinging from the back strap, its firefly glowing
+      const swing = Math.sin(time * 3.2 + p.walkDistance * 0.03) * 2.4;
+      drawGlow(ctx, 'amber', -16 + swing, -22 + gaitBob + sitDrop, 30, 0.58);
+      ctx.strokeStyle = '#3a2a1e';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-11, -26 + gaitBob + sitDrop);
+      ctx.lineTo(-14 + swing * 0.5, -27 + gaitBob + sitDrop);
+      ctx.stroke();
+      ctx.fillStyle = '#2d221c';
+      ctx.strokeStyle = '#d4a664';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.rect(-19.5 + swing, -26 + gaitBob + sitDrop, 7, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe89c';
+      ctx.beginPath();
+      ctx.ellipse(-16 + swing, -21.5 + gaitBob + sitDrop, 1.6 + Math.sin(time * 9) * 0.2, 2.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const hoodBob = gaitBob + sitDrop;
@@ -905,6 +953,73 @@ export function drawPlayer(
     ctx.ellipse(4.5 + eyeShiftX, -38 + hoodBob, 2.2, 1.4 * eyeBlink, -0.15, 0, Math.PI * 2);
     ctx.ellipse(9.6 + eyeShiftX, -38 + hoodBob, 1.8, 1.25 * eyeBlink, -0.22, 0, Math.PI * 2);
     ctx.fill();
+    if (accessory === 'jadeMask') {
+      // Jade half-mask over the lower face, leaving the eyes bare
+      ctx.fillStyle = '#5fb59f';
+      ctx.strokeStyle = '#1d4a40';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -36.5 + hoodBob);
+      ctx.quadraticCurveTo(5, -33.5 + hoodBob, 12.5, -36 + hoodBob);
+      ctx.lineTo(11, -30 + hoodBob);
+      ctx.quadraticCurveTo(4, -27.5 + hoodBob, 0, -31 + hoodBob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(233, 255, 247, 0.55)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(1, -34.5 + hoodBob);
+      ctx.lineTo(9, -33.5 + hoodBob);
+      ctx.stroke();
+    }
+  }
+  // Head accessories sit on the hood's crown
+  if (accessory === 'saltHat' && !flash) {
+    ctx.fillStyle = '#d9c58a';
+    ctx.strokeStyle = '#6b5a33';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(-4, -47 + hoodBob, 21, 4.2, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-15, -48 + hoodBob);
+    ctx.quadraticCurveTo(-13, -60 + hoodBob, -3, -59 + hoodBob);
+    ctx.quadraticCurveTo(7, -57 + hoodBob, 8, -46 + hoodBob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#b92635';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-14, -49 + hoodBob);
+    ctx.lineTo(7, -48 + hoodBob);
+    ctx.stroke();
+  }
+  if (accessory === 'antennaCopper') {
+    const sway = Math.sin(time * 2.4) * 0.14 - p.vx * 0.0004;
+    ctx.save();
+    ctx.translate(-6, -50 + hoodBob);
+    ctx.rotate(-0.45 + sway);
+    ctx.strokeStyle = flash ? '#ffffff' : '#b5794a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -15);
+    ctx.stroke();
+    drawGlow(ctx, 'silver', 0, -17, 8, 0.5);
+    ctx.fillStyle = flash ? '#ffffff' : '#e6ecf6';
+    ctx.beginPath();
+    ctx.arc(0, -17, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    if (!flash) {
+      ctx.fillStyle = '#7c88a6';
+      ctx.beginPath();
+      ctx.arc(0.9, -17.4, 2.2, 0, Math.PI * 2, true);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   ctx.restore();
 

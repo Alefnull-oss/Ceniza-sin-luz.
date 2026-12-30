@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Backpack, Gamepad2, Map, Pause, Volume2, VolumeX } from 'lucide-react';
 import { TouchControls, type TouchAction } from './TouchControls';
 import type { HudSnapshot } from '../game/types';
+import { NaureiCoin } from './ShopModal';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -121,13 +122,33 @@ export function GameHud({
             </span>
           </div>
 
-          <div
-            className="flex max-w-[42vw] flex-wrap items-center gap-x-1 gap-y-0.5 sm:max-w-[46vw]"
-            aria-label={`Vida ${hud.hp} de ${hud.maxHp}`}
-          >
-            {Array.from({ length: hud.maxHp }, (_, idx) => (
-              <MaskSocket key={idx} state={idx < hud.hp ? 'full' : 'empty'} className={maskClass} />
-            ))}
+          <div className="flex min-w-0 max-w-[42vw] flex-col gap-1.5 sm:max-w-[46vw]">
+            <div
+              className="flex flex-wrap items-center gap-x-1 gap-y-0.5"
+              aria-label={`Vida ${hud.hp} de ${hud.maxHp}`}
+            >
+              {Array.from({ length: hud.maxHp }, (_, idx) => (
+                <MaskSocket key={idx} state={idx < hud.hp ? 'full' : 'empty'} className={maskClass} />
+              ))}
+            </div>
+            {/* Naureis purse: pulses whenever the balance changes */}
+            <motion.div
+              key={`naureis-${hud.naureis}`}
+              initial={{ scale: 1.3 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 0.28, ease: 'easeOut' }}
+              className="flex w-fit items-center gap-1.5 border border-[#e0a960]/40 bg-[#08090e]/70 px-2 py-0.5"
+              aria-label={`Naureis: ${hud.naureis}`}
+              data-testid="hud-naureis"
+            >
+              <NaureiCoin className="h-4 w-4" />
+              <span className="font-mono-tabular text-xs font-semibold text-[#f2c272] hud-text-shadow">
+                {hud.naureis}
+              </span>
+              <span className="hidden sm:inline text-[9px] font-display uppercase tracking-[0.18em] text-[#f2c272]/65 sm:inline">
+                Naureis
+              </span>
+            </motion.div>
           </div>
         </div>
 
@@ -270,6 +291,7 @@ export function GameHud({
             !hud.activeDiscovery &&
             !hud.mapOpen &&
             !hud.inventoryOpen &&
+            !hud.shopOpen &&
             !hud.sittingToInventory
           }
           onTouch={onTouch}

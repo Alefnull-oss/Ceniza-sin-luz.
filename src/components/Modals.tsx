@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { ActiveDialogue, HudSnapshot, LoreTablet } from '../game/types';
+import { NaureiCoin } from './ShopModal';
 
 function formatTime(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -315,7 +316,7 @@ export function PauseModal({
         </h2>
         <p className="font-body text-xs text-[#9a968e] mt-1">{hud.roomName}</p>
 
-        <div className="my-6 grid grid-cols-3 gap-3 border-y border-[#efe7d6]/15 py-4">
+        <div className="my-6 grid grid-cols-4 gap-3 border-y border-[#efe7d6]/15 py-4">
           <div>
             <div className="font-mono-tabular text-lg text-[#efe7d6]">{formatTime(hud.elapsedSeconds)}</div>
             <div className="font-display text-[10px] tracking-[0.14em] uppercase text-[#9a968e]">Tiempo</div>
@@ -327,6 +328,13 @@ export function PauseModal({
           <div>
             <div className="font-mono-tabular text-lg text-[#efe7d6]">{hud.visitedRooms.length}/{hud.totalRooms}</div>
             <div className="font-display text-[10px] tracking-[0.14em] uppercase text-[#9a968e]">Cámaras</div>
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5 font-mono-tabular text-lg text-[#f2c272]">
+              <NaureiCoin className="h-4 w-4" />
+              {hud.naureis}
+            </div>
+            <div className="font-display text-[10px] tracking-[0.14em] uppercase text-[#9a968e]">Naureis</div>
           </div>
         </div>
 

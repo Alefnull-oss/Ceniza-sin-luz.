@@ -1,4 +1,4 @@
-import type { ActiveDialogue, EndReason, GamePhase, LoreTablet, PickupKind, RoomId, StarmakerChoice, WeaponId } from './world';
+import type { AccessoryId, ActiveDialogue, EndReason, GamePhase, LoreTablet, PickupKind, RoomId, StarmakerChoice, WeaponId } from './world';
 
 export interface SaveData {
   version: number;
@@ -35,6 +35,11 @@ export interface SaveData {
   domeWatcherKilled?: boolean;
   hasHarkenbell?: boolean;
   equippedWeapon?: WeaponId;
+  /** Currency (Naureis coins) carried */
+  naureis?: number;
+  /** Owned cosmetic accessories */
+  accessories?: AccessoryId[];
+  equippedAccessory?: AccessoryId | null;
 }
 
 export interface HudSnapshot {
@@ -113,4 +118,11 @@ export interface HudSnapshot {
   activeGateIntro: boolean;
   gateSceneMode: 'enter' | 'exit';
   crimsonGateExploded: boolean;
+  naureis: number;
+  accessories: AccessoryId[];
+  equippedAccessory: AccessoryId | null;
+  /** True while a merchant's shop panel is open */
+  shopOpen: boolean;
+  /** True while the pilgrim and the Explorer are soaking in a hot spring */
+  soaking: boolean;
 }

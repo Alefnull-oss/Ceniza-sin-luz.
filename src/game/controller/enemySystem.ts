@@ -4,6 +4,9 @@ import { damageCompanion } from './companionSystem';
 import { applyHarkenbellFactionEffect } from './playerSystem';
 import type { ControllerContext } from './types';
 
+/** How deep (px) a cenoteSkimmer's body sits below the water surface while swimming */
+const SKIMMER_SUBMERGED = 10;
+
 export function spawnEnemiesForRoom(room: RoomDef, crimsonGateExploded = false): EnemyState[] {
   return room.enemies
     .filter((sp) => !(sp.kind === 'crimsonGate' && crimsonGateExploded))
@@ -545,10 +548,25 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
         if (e.stateTimer <= 0) e.state = 'patrol';
       }
     } else if (e.kind === 'cenoteSkimmer') {
-      // Aquatic iridescent skimmer hovering gracefully above pools and spitting slow arcing spores
+      // Aquatic iridescent skimmer: swims on the water surface (body half-submerged, wake ripples)
+      // and spits slow arcing spores. Over dry ground it falls back to a graceful hover.
       const hoverX = Math.sin(e.animTime * 1.15 + e.originX * 0.01) * 140;
       const targetX = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.originX + hoverX));
-      const targetY = e.originY + Math.sin(e.animTime * 2.4) * 24;
+      const skimmerCx = e.x + e.w * 0.5;
+      const surface = (ctx.room.waterZones ?? []).find(
+        (wz) =>
+          skimmerCx >= wz.x &&
+          skimmerCx <= wz.x + wz.w &&
+          Math.abs(wz.y - (e.originY + e.h - SKIMMER_SUBMERGED)) < 90
+      );
+      if (surface) {
+        e.swimSurfaceY = surface.y;
+      } else {
+        e.swimSurfaceY = undefined;
+      }
+      const targetY = surface
+        ? surface.y - e.h + SKIMMER_SUBMERGED + Math.sin(e.animTime * 2.4) * 2.5
+        : e.originY + Math.sin(e.animTime * 2.4) * 24;
       e.x += (targetX - e.x) * Math.min(1, dt * 1.9) + e.knockVx * dt;
       e.y += (targetY - e.y) * Math.min(1, dt * 2.2);
       e.facing = dx >= 0 ? 1 : -1;

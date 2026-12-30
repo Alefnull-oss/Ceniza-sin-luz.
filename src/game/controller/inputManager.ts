@@ -8,6 +8,7 @@ export interface InputActions {
   advanceDialogue: () => void;
   closeMap: () => void;
   closeInventory: () => void;
+  closeShop: () => void;
   pauseGame: () => void;
   resumeGame: () => void;
   toggleMap: () => void;
@@ -97,6 +98,7 @@ export class InputManager {
       this.ctx.activeDiscovery ||
       this.ctx.mapOpen ||
       this.ctx.inventoryOpen ||
+      this.ctx.shopOpen ||
       this.ctx.player.sitState === 'waiting' ||
       this.ctx.player.sitState === 'sittingDown'
     ) return;
@@ -154,6 +156,12 @@ export class InputManager {
       if (code === 'Escape' || code === 'KeyE' || code === 'Enter' || code === 'Space') {
         this.actions.dismissOverlays();
       }
+      return;
+    }
+
+    // Merchant's shop: only Escape closes it; the panel's own buttons take Enter/Space
+    if (this.ctx.shopOpen) {
+      if (code === 'Escape') this.actions.closeShop();
       return;
     }
 

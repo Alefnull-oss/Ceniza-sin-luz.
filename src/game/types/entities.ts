@@ -1,4 +1,4 @@
-import type { Direction, EnemyKind, RoomId, WeaponId } from './world';
+import type { AccessoryId, Direction, EnemyKind, RoomId, WeaponId } from './world';
 
 export interface PlayerState {
   x: number;
@@ -76,6 +76,29 @@ export interface PlayerState {
   equippedWeapon: WeaponId;
   /** Brief timer keeping one-way platforms permeable while dropping through */
   dropThroughTimer?: number;
+  /** True while the body is immersed in a water zone; the pilgrim is drawn swimming */
+  swimming: boolean;
+  /** World y of the water surface the pilgrim is in (valid while `swimming`) */
+  waterSurfaceY: number;
+  waterKind: 'none' | 'river' | 'cenote';
+  /** Seconds since the pilgrim last left the water (drives the entry splash) */
+  waterEnterTimer: number;
+  /** Cooldown of the underwater breaststroke impulse (tap Jump below the surface) */
+  swimStrokeCooldown: number;
+  /** Seconds remaining of the kneel-and-drink at a water's edge (0 = not drinking) */
+  drinkTimer: number;
+  drinkCooldown: number;
+  /** Seconds spent floating still in calm water (reaches the threshold → the pilgrim drinks) */
+  swimIdleTimer: number;
+  /** World point where the pilgrim's face meets the surface while drinking, and his facing */
+  drinkSpotX: number;
+  drinkSpotY: number;
+  drinkFacing: 1 | -1;
+  drinkSips: number;
+  /** Cosmetic accessory currently worn (see ACCESSORIES) */
+  equippedAccessory?: AccessoryId | null;
+  /** True while soaking in a hot spring with the Explorer (head above the water) */
+  soaking?: boolean;
   /** Lingering spectral afterimage trail left behind after a Harkenbell censer swing */
   bellEcho?: {
     x: number;
@@ -117,6 +140,8 @@ export interface EnemyState {
   frenzyCharges?: number;
   /** Act 2 crystalScarab: wall rebounds performed during the current roll */
   bounceCount?: number;
+  /** Aquatic enemies: world y of the water surface they are swimming on (undefined = hovering) */
+  swimSurfaceY?: number;
 }
 
 export type BossMove =
@@ -188,6 +213,7 @@ export interface BossState {
 export type CompanionAction =
   | 'idle'
   | 'walk'
+  | 'swim'
   | 'coil'
   | 'springJump'
   | 'land'
@@ -226,6 +252,11 @@ export interface CompanionState {
   squashY: number;
   idleFidgetTimer: number;
   breathPuffTimer: number;
+  /** True while the explorer floats in a water zone (drawn paddling at the surface) */
+  swimming?: boolean;
+  waterSurfaceY?: number;
+  /** True while soaking in a hot spring next to the pilgrim */
+  soaking?: boolean;
 }
 
 /**

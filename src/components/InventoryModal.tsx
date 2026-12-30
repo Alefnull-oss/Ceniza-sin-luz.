@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Flame, X } from 'lucide-react';
-import type { HudSnapshot, PickupItem, PickupKind, WeaponId } from '../game/types';
+import type { AccessoryId, HudSnapshot, PickupItem, PickupKind, WeaponId } from '../game/types';
 import { WORLD_ROOMS } from '../game/world';
+import { ACCESSORIES } from '../game/world/accessories';
+import { NaureiCoin } from './ShopModal';
 
 interface InventoryModalProps {
   hud: HudSnapshot;
   onClose: () => void;
   onEquipWeapon: (weapon: WeaponId) => void;
+  onEquipAccessory: (id: AccessoryId | null) => void;
 }
 
-type InventorySection = 'pasivas' | 'reliquias';
+type InventorySection = 'pasivas' | 'reliquias' | 'accesorios';
 
 interface RelicEntry {
   item: PickupItem;
@@ -35,7 +38,7 @@ const ALL_RELICS: RelicEntry[] = Object.values(WORLD_ROOMS).flatMap((room) =>
 
 const ALL_WORLD_PASSIVES: { item: PickupItem; roomName: string }[] = Object.values(WORLD_ROOMS).flatMap((room) =>
   room.pickups
-    .filter((p) => p.kind !== 'relic')
+    .filter((p) => p.kind !== 'relic' && p.kind !== 'naurei')
     .map((item) => ({ item, roomName: room.name }))
 );
 
@@ -180,7 +183,7 @@ function RelicEmblem({ found, index }: { found: boolean; index: number }) {
   );
 }
 
-export function InventoryModal({ hud, onClose, onEquipWeapon }: InventoryModalProps) {
+export function InventoryModal({ hud, onClose, onEquipWeapon, onEquipAccessory }: InventoryModalProps) {
   const [section, setSection] = useState<InventorySection>('pasivas');
   const collectedSet = new Set(hud.collectedPickups);
 
@@ -241,7 +244,7 @@ export function InventoryModal({ hud, onClose, onEquipWeapon }: InventoryModalPr
               Inventario
             </h2>
             <p className="mt-1 font-body italic text-sm text-[#c8bca6]/80">
-              Pasivas despertadas, objetos y reliquias de la travesía.
+              Pasivas despertadas, objetos, reliquias y accesorios de la travesía.
             </p>
           </div>
           <button
@@ -281,6 +284,19 @@ export function InventoryModal({ hud, onClose, onEquipWeapon }: InventoryModalPr
             }`}
           >
             Reliquias <span className="font-mono-tabular ml-1 text-[#e0a960]">({hud.relicsFound}/{hud.totalRelics})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'accesorios'}
+            onClick={() => setSection('accesorios')}
+            className={`px-4 py-2 text-xs font-display tracking-[0.14em] uppercase border transition-colors whitespace-nowrap shrink-0 ${
+              section === 'accesorios'
+                ? 'border-[#e0a960]/80 bg-[#1c1610] text-[#efe7d6]'
+                : 'border-[#efe7d6]/18 bg-[#0b0c12] text-[#efe7d6]/62 hover:border-[#efe7d6]/40 hover:text-[#efe7d6]'
+            }`}
+          >
+            Accesorios <span className="font-mono-tabular ml-1 text-[#e0a960]">({hud.accessories.length}/{ACCESSORIES.length})</span>
           </button>
         </div>
 
@@ -429,7 +445,7 @@ export function InventoryModal({ hud, onClose, onEquipWeapon }: InventoryModalPr
               </div>
             )}
           </div>
-        ) : (
+        ) : section === 'reliquias' ? (
           <div>
             {/* Clean unboxed summary metadata */}
             <div className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs font-display tracking-[0.12em] text-[#efe7d6]/78 border-b border-[#efe7d6]/10">
@@ -486,6 +502,64 @@ export function InventoryModal({ hud, onClose, onEquipWeapon }: InventoryModalPr
               })}
             </div>
           </div>
+        ) : (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs font-display tracking-[0.12em] text-[#efe7d6]/78 border-b border-[#efe7d6]/10">
+              <span className="flex items-center gap-2">
+                <NaureiCoin />
+                <span className="font-mono-tabular">
+                  Naureis: <strong className="text-[#f2c272] font-semibold">{hud.naureis}</strong>
+                </span>
+              </span>
+              <span className="text-[#efe7d6]/55">Se compran en la tienda del Mercader Kan</span>
+            </div>
+            {hud.accessories.length === 0 ? (
+              <div className="my-8 border border-[#efe7d6]/12 bg-[#0b0c12]/70 px-6 py-8 text-center">
+                <p className="font-display text-sm tracking-[0.12em] uppercase text-[#efe7d6]/78">
+                  Sin accesorios todavía
+                </p>
+                <p className="mt-2 font-body italic text-sm text-[#c8bca6]/70">
+                  El Mercader Kan vende sombreros, antenas, faroles y mantos en la Ciudad de las Hormigas, y en su puesto de la Aldea de la Ceniza.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-h-[50vh] overflow-y-auto pr-1">
+                {ACCESSORIES.filter((item) => hud.accessories.includes(item.id)).map((item) => {
+                  const equipped = hud.equippedAccessory === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-start gap-3.5 p-3.5 border transition-colors ${
+                        equipped ? 'border-[#e0a960]/70 bg-[#1c1610]/90' : 'border-[#b9935a]/40 bg-[#121018]/90'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-sm tracking-[0.08em] text-[#efe7d6]">{item.name}</h3>
+                            <p className="mt-0.5 text-[11px] font-display tracking-[0.08em] text-[#a8c7d8]/80">{item.kind}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onEquipAccessory(equipped ? null : item.id)}
+                            className={`px-3 py-1.5 text-[11px] font-display tracking-[0.14em] uppercase border whitespace-nowrap shrink-0 ${
+                              equipped
+                                ? 'border-[#e05b62]/65 bg-[#36131a] text-[#f6d9da] hover:bg-[#5b1b26]'
+                                : 'border-[#efe7d6]/35 bg-[#14141c] text-[#efe7d6] hover:border-[#d89a56]'
+                            }`}
+                          >
+                            {equipped ? 'Quitarse' : 'Equipar'}
+                          </button>
+                        </div>
+                        <p className="mt-1.5 font-body text-xs leading-relaxed text-[#efe7d6]/74">{item.description}</p>
+                        <p className="mt-1.5 font-body italic text-[11px] leading-snug text-[#c8bca6]/62">“{item.lore}”</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
 
         <div className="mt-5 pt-3 border-t border-[#efe7d6]/10 flex items-center justify-between gap-3 text-[11px] font-display tracking-[0.1em] text-[#efe7d6]/55">
@@ -494,7 +568,11 @@ export function InventoryModal({ hud, onClose, onEquipWeapon }: InventoryModalPr
               ? hud.explorerRecruited
                 ? 'La lámpara del Explorador quema a la plaga en combate.'
                 : 'Puedes ofrecer 1 reliquia al Explorador en el Puente de Costillas.'
-              : 'El peregrino reposa en la ceniza mientras revisas tus hallazgos.'}
+              : section === 'accesorios'
+                ? hud.equippedAccessory
+                  ? 'El accesorio equipado se ve sobre el peregrino.'
+                  : 'El peregrino camina sin accesorios, con su manto rojo de siempre.'
+                : 'El peregrino reposa en la ceniza mientras revisas tus hallazgos.'}
           </span>
           <button
             type="button"

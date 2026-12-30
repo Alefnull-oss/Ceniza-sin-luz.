@@ -1,6 +1,7 @@
 import { rectsOverlap } from '../physics';
 import type { CompanionState, DialogueOption, NpcDef, PickupItem, RoomId } from '../types';
 import { restoreCompanion } from './companionSystem';
+import { startHotSpring } from './services';
 import type { ControllerContext } from './types';
 
 const HARKENBELL_COMPANION_QUESTION: {
@@ -303,6 +304,88 @@ export function buildCompanionDialogue(
  * speaking of a cradle, and a half-sung lullaby. The name stays crossed out — the player assembles the
  * truth from this and the tower's own breadcrumbs (the infant echo, the bell that answered).
  */
+/**
+ * Mercader Kan — the Hormiguero's treasurer. Sells food and accessories for Naureis; once the
+ * chat turns to how bored he is, he opens a second stall in the (equally empty) Aldea de la Ceniza.
+ */
+function buildMerchantDialogue(ctx: ControllerContext, npc: NpcDef, alreadyTalked: boolean): {
+  title: string;
+  lines: string[];
+  options: DialogueOption[];
+} {
+  const inAldea = ctx.room.id === 'aldea_ceniza';
+  const options: DialogueOption[] = [
+    {
+      id: 'opt_shop_open',
+      label: `Ver la tienda (${ctx.naureis ?? 0} Naureis)`,
+      tone: 'curious',
+      opensShop: true,
+      nextLines: ['Mira, toca, pregunta. Pero si lo tocas y lo preguntas, cómpralo.'],
+    },
+    {
+      id: 'opt_shop_coins',
+      label: '¿Qué son los Naureis?',
+      nextSubtitle: 'Una lección de economía',
+      nextLines: [
+        'Naureis: moneda de cobre con una hormiga acuñada. Vale lo que vale porque todos acuerdan en que vale. Como casi todo en este mundo, ahora que lo piendas.',
+        'La fauna de la veta a veces suelta Naureis al morir. Se los traga, digo yo. No preguntes cómo; yo pregunté y me arrepentí.',
+        'También hay bolsas perdidas por cuevas, cenotes y canales. Los peregrinos vienen de lejos con la bolsa suelta y se les va el contento por el camino.',
+      ],
+    },
+  ];
+  if (!inAldea) {
+    options.push({
+      id: 'opt_shop_aldea',
+      label: '¿Y no te aburres aquí, en una ciudad tan grande?',
+      recordsFlags: ['shop_aldea_open'],
+      nextSubtitle: 'Un plan comercial',
+      nextLines: [
+        '¿Aburrirme? ¡Me ABURRO! Una ciudad enorme, con plaza de mercado y todo, y ni una sola tienda. No sé en qué estaban pensando sus arquitectos.',
+        'He decidido abrir otro puesto en la Aldea de la Ceniza. También es grande, también está vacía. Es mi tipo de ciudad.',
+        'Si pasas por allá, búscame junto al mercado vacío. Llevaré lo mismo y cobraré lo mismo. No es por quererte: es por no llevar dos listas de precios.',
+      ],
+    });
+  }
+  if (inAldea) {
+    options.push({
+      id: 'opt_shop_two_stalls',
+      label: '¿Y la tienda de la Ciudad de las Hormigas?',
+      nextSubtitle: 'Cuestión de logística',
+      nextLines: [
+        'Sigue ahí. Y esta también. Los dos puestos soy yo: es lo más parecido a estar en todas partes que he conseguido sin moverme.',
+        'No me preguntes cómo. Los comerciantes tenemos métodos. Generalmente consisten en caminar mucho.',
+      ],
+    });
+  }
+
+  if (alreadyTalked) {
+    return {
+      title: inAldea ? 'Mercader del Mercado Vacío' : npc.title,
+      lines: inAldea
+        ? [
+            'El mercado vacío ya no está tan vacío: tiene tienda. Progreso.',
+            '¿Qué te pongo? Lo mismo que siempre, al mismo precio que siempre.',
+          ]
+        : ['Tú otra vez. La bolsa también. ¿Qué te pongo?'],
+      options,
+    };
+  }
+  return {
+    title: inAldea ? 'Mercader del Mercado Vacío' : npc.title,
+    lines: inAldea
+      ? [
+          '¡Capa roja! ¿Ves? Lo dije: puesto en la Aldea. Ciudad grande, ciudad vacía, alquiler cero.',
+          'Traje lo mismo que en el Hormiguero y cobro lo mismo. No es por quererte: es por no llevar dos listas de precios.',
+        ]
+      : [
+          '¡Alto ahí, capa roja! ¿Sabes lo que es esto? —Kan sacude una bolsa que suena a cascada— Naureis. La moneda del Hormiguero. Los de la Veta la traen, los del este la piden, y yo la cambio por cosas bonitas.',
+          'Se me da bien porque en este pueblo hay mucho de todo, excepto cosas que comprar. Hasta ahora. Yo soy la cosa que comprar.',
+          'Mira: comida hecha aquí y accesorios de comerciantes que llegaron desde más lejos que tú. ¿Qué te pongo?',
+        ],
+    options,
+  };
+}
+
 const MELCHOR_STAR_LINES = [
   '¿La Estrella Lejana? Eso no es mi Luna, forastero: otro cuerpo, otra voz, otro silencio.',
   'De todo lo que tejieron, es lo único que no me dejaron medir. Robé una noche sus cuadernos: ya no hablaban de encender una lámpara. Hablaban de terminar una cuna, y de una nana que llevaba siglos a medio cantar.',
@@ -367,6 +450,10 @@ export function buildNpcDialoguePayload(
         'No llevas reliquias libres ahora mismo. Busca alguna en los salientes altos de las Dunas, en la Ruina del Vigía o en el Observatorio y vuelve conmigo.',
       ],
     };
+  }
+
+  if (npc.isMerchant) {
+    return buildMerchantDialogue(ctx, npc, alreadyTalked);
   }
 
   if (isStarmaker) {
@@ -692,9 +779,24 @@ export function updatePickups(ctx: ControllerContext): void {
     if (item.kind === 'questCrystal' && !ctx.talkedNpcs.has('quest_mark_accepted')) continue;
     const box = { x: item.x - 24, y: item.y - 24, w: 48, h: 48 };
     if (rectsOverlap(p, box)) {
-      collectItem(ctx, item);
+      if (item.kind === 'naurei') {
+        collectNaurei(ctx, item);
+      } else {
+        collectItem(ctx, item);
+      }
     }
   }
+}
+
+/** Naureis coins are picked up on touch: a chime and sparks, no discovery card */
+function collectNaurei(ctx: ControllerContext, item: PickupItem): void {
+  const amount = Math.max(1, Math.floor(item.amount ?? 1));
+  ctx.collectedPickups.add(item.id);
+  ctx.naureis = (ctx.naureis ?? 0) + amount;
+  ctx.audio?.playCoin?.();
+  ctx.burstParticles(item.x, item.y, 10 + Math.min(8, amount), '#f2c272', 150, 230, 'spark');
+  ctx.persistSave();
+  ctx.emitHud();
 }
 
 export function collectItem(ctx: ControllerContext, item: PickupItem): void {
@@ -780,6 +882,7 @@ export function updateInteractables(ctx: ControllerContext): void {
   if (!found && ctx.room.npcs) {
     for (const npc of ctx.room.npcs) {
       if (npc.isRecruitableExplorer && ctx.explorerRecruited) continue;
+      if (npc.requiresFlag && !ctx.talkedNpcs.has(npc.requiresFlag)) continue;
       const dist = Math.hypot(px - npc.x, py - (npc.y - 44));
       const isStarmaker = ctx.starmakerChoice === 'yes';
 
@@ -806,7 +909,9 @@ export function updateInteractables(ctx: ControllerContext): void {
             ? npc.hostilePrompt ?? 'Hablar'
             : npc.isRecruitableExplorer
               ? 'Reclutar / Hablar'
-              : 'Hablar';
+              : npc.isMerchant
+                ? 'Comerciar'
+                : 'Hablar';
         found = {
           x: npc.x,
           y: npc.y,
@@ -865,6 +970,25 @@ export function updateInteractables(ctx: ControllerContext): void {
             ctx.persistSave();
             ctx.emitHud();
           },
+        };
+        break;
+      }
+    }
+  }
+
+  // Termas de la Veta: pay at the basin's edge and soak with the Explorer
+  if (!found) {
+    for (const spring of ctx.room.hotSprings ?? []) {
+      const springLeft = spring.x - spring.w * 0.5;
+      const springRight = spring.x + spring.w * 0.5;
+      const beside = (px >= springLeft - 54 && px <= springRight + 54);
+      const atRim = Math.abs(py - (spring.waterY + 10)) < 70;
+      if (beside && atRim) {
+        found = {
+          x: spring.x,
+          y: spring.waterY,
+          label: ctx.explorerRecruited ? `Baño en parejas · ${spring.cost} N` : 'Leer letrero',
+          action: () => startHotSpring(ctx, spring),
         };
         break;
       }

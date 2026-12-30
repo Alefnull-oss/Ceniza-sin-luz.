@@ -106,6 +106,20 @@ export function createInitialPlayer(x = 300, y = 650): PlayerState {
     hasHarkenbell: false,
     equippedWeapon: 'greatsword',
     dropThroughTimer: 0,
+    swimming: false,
+    waterSurfaceY: 0,
+    waterKind: 'none',
+    waterEnterTimer: 10,
+    swimStrokeCooldown: 0,
+    drinkTimer: 0,
+    drinkCooldown: 0,
+    swimIdleTimer: 0,
+    drinkSpotX: 0,
+    drinkSpotY: 0,
+    drinkFacing: 1,
+    drinkSips: 0,
+    equippedAccessory: null,
+    soaking: false,
   };
 }
 

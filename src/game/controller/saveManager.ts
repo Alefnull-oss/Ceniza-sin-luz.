@@ -54,6 +54,9 @@ export function persistGameSave(ctx: ControllerContext): boolean {
       endingReached: ctx.endingReached,
       starmakerChoice: ctx.starmakerChoice,
       talkedNpcs: Array.from(ctx.talkedNpcs),
+      naureis: Math.max(0, Math.floor(ctx.naureis)),
+      accessories: Array.from(ctx.accessories),
+      equippedAccessory: ctx.equippedAccessory,
     };
     window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveData(data));
     return true;
@@ -135,5 +138,10 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     starTruthLevel: computeStarTruthLevel(ctx.readTablets, ctx.visitedRooms, ctx.bossDefeated),
     secretCount,
     starmakerChoice: ctx.starmakerChoice,
+    naureis: Math.max(0, Math.floor(ctx.naureis)),
+    accessories: Array.from(ctx.accessories),
+    equippedAccessory: ctx.equippedAccessory,
+    shopOpen: ctx.shopOpen,
+    soaking: Boolean(ctx.player.soaking),
   };
 }

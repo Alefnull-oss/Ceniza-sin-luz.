@@ -96,7 +96,9 @@ export type PickupKind =
   | 'dashShrine'
   | 'doubleJumpShrine'
   | 'harkenbell'
-  | 'questCrystal';
+  | 'questCrystal'
+  /** Ant-minted copper coin — the game's currency (amount is carried in `amount`) */
+  | 'naurei';
 
 export interface Rect {
   x: number;
@@ -203,6 +205,8 @@ export interface PickupItem {
   description: string;
   ability?: AbilityId;
   lore?: string[];
+  /** Currency units granted by a 'naurei' pickup */
+  amount?: number;
 }
 
 export interface ShortcutGate extends Rect {
@@ -236,7 +240,8 @@ export type NpcVisualKind =
   | 'antCitizen'
   | 'antZealot'
   | 'moonEngineer'
-  | 'moonConvert';
+  | 'moonConvert'
+  | 'antMerchant';
 
 export interface DialogueOption {
   id: string;
@@ -250,6 +255,36 @@ export interface DialogueOption {
   recordsFlags?: string[];
   /** Grants side-quest completion reward when selected */
   completesQuest?: 'markQuest';
+  /** Closes the dialogue and opens the merchant's shop */
+  opensShop?: boolean;
+}
+
+/** Cosmetic accessory sold by the merchants; drawn on the pilgrim, equipped from the inventory */
+export type AccessoryId = 'antennaCopper' | 'saltHat' | 'fireflyLantern' | 'ashCloak' | 'jadeMask';
+
+export interface AccessoryDef {
+  id: AccessoryId;
+  name: string;
+  kind: 'Accesorio · Cabeza' | 'Accesorio · Espalda' | 'Accesorio · Manto' | 'Accesorio · Rostro';
+  price: number;
+  description: string;
+  lore: string;
+}
+
+/** A paid hot spring: the pilgrim and the Explorer soak together */
+export interface HotSpringDef {
+  id: string;
+  name: string;
+  /** Horizontal centre and ground line of the stone basin */
+  x: number;
+  y: number;
+  w: number;
+  /** World y of the steaming water surface inside the basin */
+  waterY: number;
+  cost: number;
+  /** Sitting spots (player left edge / explorer centre) for the soak scene */
+  seatPlayerX: number;
+  seatExplorerX: number;
 }
 
 export type NpcAnimKind = 'idle' | 'surprised' | 'talking' | 'hostile' | 'silent';
@@ -291,6 +326,10 @@ export interface NpcDef {
   };
   /** Custom interact prompt when hostile or silent */
   hostilePrompt?: string;
+  /** NPC is hidden and cannot be talked to until this flag lives in `talkedNpcs` */
+  requiresFlag?: string;
+  /** Merchant: talking offers the shop (food + accessories paid in Naureis) */
+  isMerchant?: boolean;
 }
 
 export interface ActiveDialogue {
@@ -377,6 +416,7 @@ export interface PropDeco {
     | 'crimsonVein'
     | 'mesoSteleProp'
     | 'antBrazier'
+    | 'antMarketStall'
     | 'aqueductSpout'
     | 'cenoteReed'
     | 'explodedAntHusk'
@@ -427,6 +467,8 @@ export interface RoomDef {
   npcs?: NpcDef[];
   bells?: BellNode[];
   waterZones?: WaterZone[];
+  /** Paid hot springs where the pilgrim and the Explorer soak together */
+  hotSprings?: HotSpringDef[];
   bossKind?: 'spider' | 'bellKnight';
   bossSpawn?: { x: number; y: number; arenaMinX: number; arenaMaxX: number; floorY: number };
 }

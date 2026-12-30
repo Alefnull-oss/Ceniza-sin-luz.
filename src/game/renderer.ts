@@ -48,6 +48,8 @@ import {
   drawProp,
   drawSpikes,
 } from './renderer/worldRenderer';
+import { drawHotSpringBasin } from './renderer/swimRenderer';
+import type { NpcDef } from './types';
 
 export type { RenderState } from './renderer/types';
 
@@ -151,6 +153,10 @@ export class GameRenderer {
     // 7. Textured Carved Platforms, Terrain & Aquatic Currents / Cenote Pools
     drawPlatforms(ctx, state, patterns);
     drawWaterZones(ctx, state, this.drawGlow);
+    // 7.5 Hot spring basins (steaming stone pools with a copper sign)
+    for (const spring of state.room.hotSprings ?? []) {
+      drawHotSpringBasin(ctx, spring, state.time, this.drawGlow);
+    }
 
     // 8. Breakable Walls
     drawBreakableWalls(ctx, state, this.drawGlow);
@@ -178,6 +184,8 @@ export class GameRenderer {
       if (p.kind === 'questCrystal' && !state.questMarkAccepted) {
         continue;
       }
+      // Loose coins don't drift through the title-screen tableau
+      if (p.kind === 'naurei' && state.isTitle) continue;
       drawPickup(ctx, p, state.time, this.drawGlow);
     }
 
@@ -196,15 +204,17 @@ export class GameRenderer {
     }
 
     // 14.5 Town NPCs: indoor bugs rendered behind foreground house door frames
+    const npcVisible = (npc: NpcDef): boolean =>
+      !npc.requiresFlag || Boolean(state.npcFlags?.has(npc.requiresFlag));
     for (const npc of state.room.npcs ?? []) {
-      if (!npc.interior) continue;
+      if (!npc.interior || !npcVisible(npc)) continue;
       drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook, state.domeWatcherKilled);
     }
     for (const house of state.room.houses ?? []) {
       drawRuinedHouseForeground(ctx, house);
     }
     for (const npc of state.room.npcs ?? []) {
-      if (npc.interior) continue;
+      if (npc.interior || !npcVisible(npc)) continue;
       if (npc.isRecruitableExplorer && state.explorerRecruited) continue;
       drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook, state.domeWatcherKilled);
     }
@@ -218,7 +228,11 @@ export class GameRenderer {
     for (const g of state.dashGhosts) {
       drawDashGhost(ctx, g.x, g.y, g.facing, g.alpha);
     }
-    drawPlayer(ctx, state.player, state.time, this.art, this.drawGlow);
+    const pilgrimX = state.player.x + state.player.w * 0.5;
+    const soakSpring = state.player.soaking
+      ? (state.room.hotSprings ?? []).find((sp) => Math.abs(sp.x - pilgrimX) <= sp.w * 0.5 + 20)
+      : undefined;
+    drawPlayer(ctx, state.player, state.time, this.art, this.drawGlow, soakSpring?.waterY);
 
     // 16. Projectiles
     drawProjectiles(ctx, state.projectiles, state.time, this.drawGlow);

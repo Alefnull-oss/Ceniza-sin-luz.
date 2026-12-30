@@ -1,4 +1,5 @@
-import type { BossState, RoomDef, SaveData } from '../types';
+import type { AccessoryId, BossState, RoomDef, SaveData } from '../types';
+import { ALL_ACCESSORY_IDS } from '../world/accessories';
 
 export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossState | null {
   if (!room.bossSpawn) return null;
@@ -124,6 +125,13 @@ export function parseSaveData(raw: string | null): SaveData | null {
     const parsed = JSON.parse(raw) as Partial<SaveData>;
     if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) return null;
     if (typeof parsed.checkpointRoom !== 'string') return null;
+    const accessories: AccessoryId[] = Array.isArray(parsed.accessories)
+      ? parsed.accessories.filter((id) => ALL_ACCESSORY_IDS.includes(id))
+      : [];
+    const equippedAccessory =
+      parsed.equippedAccessory && accessories.includes(parsed.equippedAccessory)
+        ? parsed.equippedAccessory
+        : null;
     return {
       version: 1,
       roomId: (parsed.roomId as SaveData['roomId']) ?? 'dunas_origen',
@@ -165,6 +173,9 @@ export function parseSaveData(raw: string | null): SaveData | null {
         parsed.equippedWeapon === 'harkenbell' && Boolean(parsed.hasHarkenbell)
           ? 'harkenbell'
           : 'greatsword',
+      naureis: typeof parsed.naureis === 'number' ? Math.max(0, Math.floor(parsed.naureis)) : 0,
+      accessories,
+      equippedAccessory,
     };
   } catch {
     return null;

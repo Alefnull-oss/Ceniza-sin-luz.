@@ -90,6 +90,10 @@ export interface RenderState {
   crimsonGateExploded?: boolean;
   questMarkAccepted?: boolean;
   bellStates?: Record<string, BellRuntimeState>;
+  /** Persisted flags (talkedNpcs); gates NPCs with `requiresFlag` */
+  npcFlags?: Set<string>;
+  /** True while the merchant's shop panel is open */
+  shopOpen?: boolean;
 }
 
 export interface BellRuntimeState {

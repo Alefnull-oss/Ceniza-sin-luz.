@@ -35,6 +35,7 @@ import {
 import { GameRenderer } from './renderer';
 import type { BellRuntimeState } from './renderer/types';
 import type {
+  AccessoryId,
   ActiveDialogue,
   BossState,
   CompanionState,
@@ -54,6 +55,8 @@ import type {
 import { WORLD_ROOMS, getRoom } from './world';
 
 export type { HudListener } from './controller/types';
+import { ACCESSORIES, FOOD, type FoodDef } from './world/accessories';
+import { endHotSpring } from './controller/services';
 
 export class GameController implements ControllerContext {
   private canvas: HTMLCanvasElement;
@@ -111,6 +114,13 @@ export class GameController implements ControllerContext {
   public relicsSpent = 0;
   public explorerRecruited = false;
   public companion: CompanionState | null = null;
+  /** Naureis coins carried, the game's currency */
+  public naureis = 0;
+  public accessories = new Set<AccessoryId>();
+  public equippedAccessory: AccessoryId | null = null;
+  public shopOpen = false;
+  public hotSpringReturn: ControllerContext['hotSpringReturn'] = null;
+  private hotSpringSteamTimer = 0;
   public damageTaken = 0;
   public deathMessage = 'La ceniza reclama tu manto rojo.';
   public zoneBannerKey = 1;
@@ -168,6 +178,7 @@ export class GameController implements ControllerContext {
       closeInventory: () => {
         this.closeInventory();
       },
+      closeShop: () => this.closeShop(),
       pauseGame: () => this.pauseGame(),
       resumeGame: () => this.resumeGame(),
       toggleMap: () => this.toggleMap(),
@@ -292,6 +303,11 @@ export class GameController implements ControllerContext {
     this.relicsSpent = 0;
     this.explorerRecruited = false;
     this.companion = null;
+    this.naureis = 0;
+    this.accessories = new Set<AccessoryId>();
+    this.equippedAccessory = null;
+    this.shopOpen = false;
+    this.hotSpringReturn = null;
     this.damageTaken = 0;
     this.endReason = null;
     this.activeLore = null;
@@ -392,9 +408,16 @@ export class GameController implements ControllerContext {
     this.relicsFound = save.relicsFound;
     this.relicsSpent = save.relicsSpent ?? 0;
     this.explorerRecruited = Boolean(save.explorerRecruited);
+    this.naureis = save.naureis ?? 0;
+    this.accessories = new Set<AccessoryId>(save.accessories ?? []);
+    this.equippedAccessory =
+      save.equippedAccessory && this.accessories.has(save.equippedAccessory) ? save.equippedAccessory : null;
+    this.shopOpen = false;
+    this.hotSpringReturn = null;
     this.damageTaken = save.damageTaken;
 
     this.player = createInitialPlayer(save.checkpointX, save.checkpointY);
+    this.player.equippedAccessory = this.equippedAccessory;
     this.player.maxHp = save.maxHp;
     this.player.hp = save.maxHp;
     this.player.maxLucidez = save.maxLucidez;
@@ -446,6 +469,10 @@ export class GameController implements ControllerContext {
 
   public pauseGame(): void {
     if (this.phase !== 'playing') return;
+    if (this.shopOpen) {
+      this.closeShop();
+      return;
+    }
     this.phase = 'paused';
     this.clearInputs();
     this.syncBodyState();
@@ -475,6 +502,9 @@ export class GameController implements ControllerContext {
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
+    this.shopOpen = false;
+    this.player.soaking = false;
+    this.hotSpringReturn = null;
     this.companion = null;
     this.clearInputs();
     this.loadRoom('aldea_ceniza', 480, 645, true);
@@ -490,6 +520,7 @@ export class GameController implements ControllerContext {
   }
 
   public toggleMap(): void {
+    if (this.shopOpen) return;
     this.mapOpen = !this.mapOpen;
     if (this.mapOpen) {
       this.inventoryOpen = false;
@@ -522,7 +553,7 @@ export class GameController implements ControllerContext {
   }
 
   public toggleInventory(): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.shopOpen) return;
     if (this.inventoryOpen) {
       this.closeInventory();
       return;
@@ -598,6 +629,18 @@ export class GameController implements ControllerContext {
     if (!this.activeDialogue || !this.activeDialogue.options) return;
     const chosen = this.activeDialogue.options.find((opt) => opt.id === optionId);
     if (!chosen) return;
+
+    if (chosen.opensShop) {
+      if (chosen.recordsFlags) {
+        for (const flag of chosen.recordsFlags) this.talkedNpcs.add(flag);
+      }
+      this.npcAnims[this.activeDialogue.npcId] = { kind: 'talking', timer: 0, triggeredSurprise: true };
+      this.audio.playNpcVoice(this.activeDialogue.visual, 'normal');
+      this.activeDialogue = null;
+      this.audio.setDialogueDuck(false);
+      this.openShop();
+      return;
+    }
 
     if (chosen.setsStarmakerChoice) {
       this.starmakerChoice = chosen.setsStarmakerChoice;
@@ -679,6 +722,7 @@ export class GameController implements ControllerContext {
       }
       this.audio.setDialogueDuck(false);
     }
+    endHotSpring(this);
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
@@ -717,6 +761,10 @@ export class GameController implements ControllerContext {
     this.dashGhosts = [];
     this.npcAnims = {};
     this.bellStates = {};
+    this.shopOpen = false;
+    this.hotSpringReturn = null;
+    this.player.soaking = false;
+    if (this.companion) this.companion.soaking = false;
     for (const bell of this.room.bells ?? []) {
       this.bellStates[bell.id] = {
         cooldownTimer: 0,
@@ -812,10 +860,26 @@ export class GameController implements ControllerContext {
       !this.activeDialogue &&
       !this.activeDiscovery &&
       !this.mapOpen &&
-      !this.inventoryOpen
+      !this.inventoryOpen &&
+      !this.shopOpen
     ) {
       this.updatePlaying(dt);
     } else if (this.phase === 'playing' && this.activeDialogue) {
+      if (this.hotSpringReturn) {
+        // Steam and lazy bubbles keep rising off the basin while the two soak
+        this.hotSpringSteamTimer -= dt;
+        if (this.hotSpringSteamTimer <= 0) {
+          this.hotSpringSteamTimer = 0.22;
+          const spring = (this.room.hotSprings ?? []).find((sp) => sp.id === this.hotSpringReturn?.springId);
+          if (spring) {
+            const sx = spring.x + (Math.random() - 0.5) * spring.w * 0.8;
+            this.spawnParticle(sx, spring.waterY - 2, (Math.random() - 0.5) * 8, -22 - Math.random() * 16, 3 + Math.random() * 3, 1.4 + Math.random() * 0.8, '#f3e2cf', -14, 'dust');
+            if (Math.random() < 0.4) {
+              this.spawnParticle(spring.x + (Math.random() - 0.5) * spring.w * 0.5, spring.waterY + 6, 0, -18, 2.2, 0.5, '#9df2f7', -30, 'soul');
+            }
+          }
+        }
+      }
       // Keep cape gently swaying & smoothly frame player + NPC above the bottom dialogue bar
       updateCloak(this, dt);
       const talkingNpc = this.room.npcs?.find((n) => n.id === this.activeDialogue?.npcId);
@@ -910,6 +974,8 @@ export class GameController implements ControllerContext {
         : null,
       companion: this.companion,
       explorerRecruited: this.explorerRecruited,
+      npcFlags: this.talkedNpcs,
+      shopOpen: this.shopOpen,
     });
 
     this.hudSyncTimer += dt;
@@ -1136,6 +1202,77 @@ export class GameController implements ControllerContext {
     this.equippedWeapon = weapon;
     this.player.equippedWeapon = weapon;
     this.audio.playSacredBell(weapon === 'harkenbell' ? 1.18 : 0.78, 0.35);
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public equipAccessory = (id: AccessoryId | null): void => {
+    if (id !== null && !this.accessories.has(id)) return;
+    this.equippedAccessory = id;
+    this.player.equippedAccessory = id;
+    this.audio.playCoin();
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public openShop = (): void => {
+    if (this.phase !== 'playing') return;
+    this.clearInputs();
+    this.player.vx = 0;
+    this.player.drinkTimer = 0;
+    this.shopOpen = true;
+    this.emitHud();
+  };
+
+  public closeShop = (): void => {
+    if (!this.shopOpen) return;
+    this.shopOpen = false;
+    this.clearInputs();
+    this.emitHud();
+  };
+
+  public buyAccessory = (id: AccessoryId): void => {
+    const item = ACCESSORIES.find((a) => a.id === id);
+    if (!item || this.accessories.has(id) || this.naureis < item.price) return;
+    this.naureis -= item.price;
+    this.accessories.add(id);
+    this.equippedAccessory = id;
+    this.player.equippedAccessory = id;
+    this.audio.playCoin();
+    this.burstParticles(this.player.x + this.player.w * 0.5, this.player.y + 10, 14, '#f2c272', 150, -60, 'spark');
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public buyFood = (id: FoodDef['id']): void => {
+    const food = FOOD.find((f) => f.id === id);
+    if (!food || this.naureis < food.price) return;
+    if (food.restores === 'hp' && this.player.hp >= this.player.maxHp) return;
+    if (food.restores === 'lucidez' && this.player.lucidez >= this.player.maxLucidez) return;
+    if (food.restores === 'both' && this.player.hp >= this.player.maxHp && this.player.lucidez >= this.player.maxLucidez) return;
+    this.naureis -= food.price;
+    if (food.restores !== 'lucidez') this.player.hp = this.player.maxHp;
+    if (food.restores !== 'hp') this.player.lucidez = this.player.maxLucidez;
+    this.audio.playDiscovery();
+    this.burstParticles(this.player.x + this.player.w * 0.5, this.player.y + 14, 14, '#f2c272', 130, -70, 'soul');
+    const firstMeal = !this.talkedNpcs.has('first_meal_done');
+    if (firstMeal) {
+      this.talkedNpcs.add('first_meal_done');
+      this.closeShop();
+      this.audio.setDialogueDuck(true);
+      this.activeLore = {
+        id: 'lore_first_meal',
+        x: 0,
+        y: 0,
+        title: 'Primer bocado',
+        subtitle: 'Por primera vez en todo el viaje',
+        kind: 'echo',
+        lines: [
+          `El peregrino compra un ${food.name.toLowerCase()} y se lo come de pie, junto al mostrador. Es la primera comida de toda la travesía, y masticó con tanto gusto que el mercader le preguntó de dónde venía.`,
+          '«De muy lejos», dijo. Era verdad.',
+        ],
+      };
+    }
     this.persistSave();
     this.emitHud();
   };

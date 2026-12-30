@@ -1,6 +1,7 @@
 import type { CompanionAction, CompanionState, HouseDeco, NpcAnimState, NpcDef, StarmakerChoice } from '../types';
 import { drawAct2House, drawAct2Npc } from './act2Renderer';
 import { drawTowerMadmanNpc } from './towerRenderer';
+import { drawSoakingExplorer, drawSwimmingExplorer } from './swimRenderer';
 import type { DrawGlowFn } from './types';
 
 /**
@@ -1574,6 +1575,17 @@ export function drawCompanion(
       : companion.action === 'talk'
         ? Math.sin(time * 7.2) * 0.05
         : 0.03;
+
+  if (companion.soaking) {
+    // Hot spring: draped in the steaming water beside the pilgrim
+    drawSoakingExplorer(ctx, companion, time, companion.waterSurfaceY ?? companion.y - 16, drawGlow);
+    return;
+  }
+  if (companion.swimming && companion.waterSurfaceY !== undefined && companion.action !== 'ko' && companion.action !== 'hurt') {
+    // Afloat: paddling on the surface, lamp held high
+    drawSwimmingExplorer(ctx, companion, time, companion.waterSurfaceY, drawGlow);
+    return;
+  }
 
   ctx.save();
   ctx.translate(companion.x, companion.y);

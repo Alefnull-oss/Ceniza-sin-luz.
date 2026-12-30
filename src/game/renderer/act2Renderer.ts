@@ -1,5 +1,6 @@
 import type { EnemyState, HouseDeco, NpcAnimState, NpcDef, Platform, PropDeco } from '../types';
 import type { DrawGlowFn, RenderState } from './types';
+import { drawSurfaceRipples } from './swimRenderer';
 
 export function drawCircularRingMotif(
   ctx: CanvasRenderingContext2D,
@@ -175,6 +176,7 @@ export function drawAct2Prop(
     kind !== 'mesoSteleProp' &&
     kind !== 'circularArch' &&
     kind !== 'antBrazier' &&
+    kind !== 'antMarketStall' &&
     kind !== 'explodedAntHusk' &&
     kind !== 'hangingLantern' &&
     kind !== 'clayPots' &&
@@ -188,6 +190,122 @@ export function drawAct2Prop(
     kind !== 'moonChalk'
   ) {
     return false;
+  }
+
+  if (kind === 'antMarketStall') {
+    // Kan's stall: meso stone counter under a woven crimson awning, wares hanging from the beam
+    const sway = Math.sin(time * 1.3 + prop.x * 0.02) * 1.5;
+    drawGlow(ctx, 'amber', 0, -58, 96, 0.4);
+    ctx.strokeStyle = '#3a2519';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-62, 0);
+    ctx.lineTo(-62, -104);
+    ctx.moveTo(62, 0);
+    ctx.lineTo(62, -104);
+    ctx.stroke();
+    // Awning
+    const awning = ctx.createLinearGradient(0, -112, 0, -84);
+    awning.addColorStop(0, '#b92635');
+    awning.addColorStop(1, '#5c0e18');
+    ctx.fillStyle = awning;
+    ctx.strokeStyle = '#1b060a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-72, -100);
+    ctx.lineTo(72, -100);
+    ctx.lineTo(62, -84);
+    for (let i = 0; i < 8; i++) {
+      const x0 = 62 - i * 17;
+      ctx.quadraticCurveTo(x0 - 8.5, -78, x0 - 17, -84);
+    }
+    ctx.lineTo(-62, -84);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(239, 231, 214, 0.35)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-72 + i * 18, -100);
+      ctx.lineTo(-62 + i * 17, -84);
+      ctx.stroke();
+    }
+    // Beam + hanging wares (a mask, a roll of cloth, a string of Naureis)
+    ctx.strokeStyle = '#5c4034';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-62, -82);
+    ctx.lineTo(62, -82);
+    ctx.stroke();
+    ctx.strokeStyle = '#c88c52';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-30, -82);
+    ctx.lineTo(-30 + sway, -62);
+    ctx.moveTo(0, -82);
+    ctx.lineTo(0 + sway, -64);
+    ctx.moveTo(28, -82);
+    ctx.lineTo(28 + sway, -60);
+    ctx.stroke();
+    ctx.fillStyle = '#e9e4da';
+    ctx.strokeStyle = '#9a948a';
+    ctx.beginPath();
+    ctx.ellipse(-30 + sway, -54, 6.5, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8e1c28';
+    ctx.fillRect(-4 + sway, -64, 8, 18);
+    ctx.strokeStyle = '#e0a56a';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(28 + sway, -54 + i * 4.5, 2.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Counter: crimson brick base with a stone top
+    ctx.fillStyle = '#4a2a2a';
+    ctx.strokeStyle = '#1b060a';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.rect(-56, -34, 112, 34);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6c4f42';
+    for (let i = 0; i < 7; i++) ctx.fillRect(-52 + i * 16, -28, 12, 5);
+    for (let i = 0; i < 6; i++) ctx.fillRect(-46 + i * 16, -20, 12, 5);
+    ctx.fillStyle = '#a88a72';
+    ctx.fillRect(-62, -40, 124, 7);
+    ctx.strokeStyle = '#3a2519';
+    ctx.strokeRect(-62, -40, 124, 7);
+    // Goods on the counter: clay pots + a little stack of coins
+    ctx.fillStyle = '#8e5a3c';
+    ctx.strokeStyle = '#3a2519';
+    ctx.lineWidth = 1;
+    for (const [px, r] of [
+      [-34, 6],
+      [-18, 5],
+      [40, 6.5],
+    ] as const) {
+      ctx.beginPath();
+      ctx.ellipse(px, -46, r, r + 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#f2c272';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(12, -41 - i * 2, 6, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#8e5a3c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-62, 0);
+    ctx.lineTo(-62, -40);
+    ctx.moveTo(62, 0);
+    ctx.lineTo(62, -40);
+    ctx.stroke();
+    return true;
   }
 
   if (kind === 'moonProjector') {
@@ -1343,26 +1461,64 @@ export function drawAct2Enemy(
   }
 
   if (e.kind === 'cenoteSkimmer') {
-    // Iridescent jade/teal aquatic hoverer gliding over cenote pools & canals (`w: 44, h: 30`)
-    const bob = Math.sin(e.animTime * 4.6) * 4;
-    const flap = Math.sin(e.animTime * 28) * 10;
+    // Iridescent jade/teal aquatic swimmer of cenote pools & canals (`w: 44, h: 30`): swims on the
+    // surface with paddling legs, folded wings and a wake; hovers only when over dry ground
+    const swimming = e.swimSurfaceY !== undefined;
+    const surfaceRel = swimming ? (e.swimSurfaceY as number) - (e.y + e.h * 0.5) : 0;
+    const bob = swimming ? Math.sin(e.animTime * 4.6) * 1.4 : Math.sin(e.animTime * 4.6) * 4;
+    const flap = swimming ? Math.sin(e.animTime * 7) * 2.5 : Math.sin(e.animTime * 28) * 10;
+    const swimPhase = e.animTime * 9;
+    if (swimming) {
+      // Wake: ripples around the body and two trailing lines on the water
+      ctx.save();
+      ctx.translate(0, surfaceRel);
+      drawSurfaceRipples(ctx, 0, 0, e.animTime, 30, 0.42, '#bff6f9', 1.1);
+      ctx.strokeStyle = 'rgba(200, 250, 246, 0.5)';
+      ctx.lineWidth = 1.3;
+      for (const off of [-3, 3]) {
+        ctx.beginPath();
+        ctx.moveTo(-e.facing * 14, off);
+        ctx.quadraticCurveTo(-e.facing * 30, off * 2 + Math.sin(e.animTime * 5) * 1.5, -e.facing * 52, off * 3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(0, bob);
     ctx.scale(e.facing, 1);
+    if (swimming) ctx.rotate(telegraph ? -0.28 : Math.sin(e.animTime * 2.2) * 0.05 - 0.04);
 
     drawGlow(ctx, 'silver', 0, 0, 34, telegraph ? 0.55 : 0.28);
 
-    // Translucent gossamer water-skimmer wings
+    // Four thin legs: paddling under the surface while swimming, dangling while hovering
+    if (!flash) {
+      ctx.strokeStyle = 'rgba(160, 236, 228, 0.75)';
+      ctx.lineWidth = 1.1;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        const baseX = -9 + i * 6;
+        const sweep = Math.sin(swimPhase + i * 1.6) * (swimming ? 5 : 1.5);
+        ctx.globalAlpha = swimming ? 0.6 : 0.85;
+        ctx.beginPath();
+        ctx.moveTo(baseX, 5);
+        ctx.lineTo(baseX + 3 + sweep * 0.4, surfaceRel - bob + 6);
+        ctx.lineTo(baseX - 3 + sweep, surfaceRel - bob + 11);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Translucent gossamer water-skimmer wings (folded flat along the back while swimming)
     if (!flash) {
       ctx.fillStyle = 'rgba(138, 240, 232, 0.34)';
       ctx.strokeStyle = 'rgba(196, 252, 248, 0.72)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.ellipse(-6, -10 + flap * 0.5, 16, 6, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(swimming ? -9 : -6, (swimming ? -7 : -10) + flap * 0.5, 16, swimming ? 4 : 6, swimming ? -0.5 : -0.35, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.ellipse(4, -8 - flap * 0.5, 14, 5, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(swimming ? -3 : 4, (swimming ? -6 : -8) - flap * 0.5, 14, swimming ? 3.5 : 5, swimming ? 0.45 : 0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -1606,6 +1762,7 @@ export function drawAct2Npc(
   if (
     npc.visual !== 'antCitizen' &&
     npc.visual !== 'antZealot' &&
+    npc.visual !== 'antMerchant' &&
     npc.visual !== 'moonConvert' &&
     npc.visual !== 'moonEngineer'
   ) {
@@ -1619,6 +1776,7 @@ export function drawAct2Npc(
 
   const isConvert = npc.visual === 'moonConvert';
   const isZealot = npc.visual === 'antZealot';
+  const isMerchant = npc.visual === 'antMerchant';
   const isTalking = animKind === 'talking';
   const twitch =
     Math.sin(time * (isTalking ? 10 : 4.2) + npc.x * 0.04) * (isTalking ? 4.0 : 2.2) +
@@ -1626,12 +1784,38 @@ export function drawAct2Npc(
   const gesture = isTalking ? Math.sin(time * 8 + npc.x) : Math.sin(time * 2 + npc.x) * 0.28;
 
   if (!isHostile) {
-    drawGlow(ctx, isConvert ? 'silver' : isZealot ? 'crimson' : 'amber', 0, -40, 44, isConvert ? 0.22 : isZealot ? 0.26 : 0.18);
+    drawGlow(ctx, isConvert || isMerchant ? 'silver' : isZealot ? 'crimson' : 'amber', 0, -40, 44, isMerchant ? 0.3 : isConvert ? 0.22 : isZealot ? 0.26 : 0.18);
   }
 
   ctx.save();
   ctx.scale(facing, 1);
   ctx.rotate(tilt);
+
+  // The merchant carries a bulging coin pouch that swings as he talks
+  if (isMerchant) {
+    const pouchSwing = Math.sin(time * (isTalking ? 7 : 2.2) + npc.x) * 3;
+    ctx.save();
+    ctx.translate(-16, -30 + breath * 0.6);
+    ctx.rotate(0.3 + pouchSwing * 0.04);
+    ctx.fillStyle = '#6b4a2e';
+    ctx.strokeStyle = '#c88c52';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-3, -6);
+    ctx.quadraticCurveTo(-12, 4, -8, 13);
+    ctx.quadraticCurveTo(0, 17, 8, 13);
+    ctx.quadraticCurveTo(12, 4, 3, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#e0a56a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -6);
+    ctx.lineTo(4, -6);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.fillStyle = isConvert ? '#2d3140' : isZealot ? '#3b111a' : '#2f201c';
   ctx.strokeStyle = isConvert ? '#7c88a6' : isZealot ? '#982c3c' : '#6c4f42';
@@ -1666,8 +1850,40 @@ export function drawAct2Npc(
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = isConvert ? '#e6ecf6' : isZealot ? '#d68f4c' : '#64a89e';
+  ctx.fillStyle = isConvert ? '#e6ecf6' : isZealot ? '#d68f4c' : isMerchant ? '#e0a56a' : '#64a89e';
   ctx.fillRect(-10, -44 + breath, 20, 4);
+  if (isMerchant) {
+    // Copper balance scale held out: the merchant's badge of office
+    ctx.strokeStyle = '#6c4836';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(19, -28 + breath - gesture * 2);
+    ctx.lineTo(26, -52 + breath - gesture * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#c88c52';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(16, -52 + breath - gesture * 2);
+    ctx.lineTo(36, -52 + breath - gesture * 2);
+    ctx.stroke();
+    for (const sx of [16, 36]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, -52 + breath - gesture * 2);
+      ctx.lineTo(sx - 3, -42 + breath - gesture * 2);
+      ctx.moveTo(sx, -52 + breath - gesture * 2);
+      ctx.lineTo(sx + 3, -42 + breath - gesture * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#b5794a';
+      ctx.beginPath();
+      ctx.ellipse(sx, -41 + breath - gesture * 2, 4.5, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f2c272';
+    ctx.beginPath();
+    ctx.arc(16, -44.5 + breath - gesture * 2, 2.2, 0, Math.PI * 2);
+    ctx.arc(36, -44.5 + breath - gesture * 2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (isConvert) {
     // the Común's crescent stamped on the breast
     ctx.fillStyle = '#7c88a6';
@@ -1724,6 +1940,27 @@ export function drawAct2Npc(
   ctx.ellipse(0, 0, 10.5, 11, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  if (isMerchant) {
+    // Wide copper merchant's hat with a coin on the band
+    ctx.fillStyle = '#b5794a';
+    ctx.strokeStyle = '#5c3a22';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -8, 19, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-9, -9);
+    ctx.quadraticCurveTo(-7, -18, 0, -17);
+    ctx.quadraticCurveTo(8, -17, 9, -9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f2c272';
+    ctx.beginPath();
+    ctx.arc(0, -11, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const mOpen = isTalking ? Math.abs(Math.sin(time * 16 + npc.x)) * 2 : 0;
   ctx.strokeStyle = '#d4c2ae';

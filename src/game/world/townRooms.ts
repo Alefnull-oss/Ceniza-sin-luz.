@@ -107,7 +107,27 @@ export const TOWN_ROOMS: Pick<Record<'aldea_ceniza', RoomDef>, 'aldea_ceniza'> =
     braziers: [
       { id: 'brazier_aldea', x: 2360, y: 700, name: 'Hoguera de la Catedral' },
     ],
-    pickups: [],
+    pickups: [
+      // Naureis dropped by the caravans that used to rest under the viaduct / in the choir
+      {
+        id: 'coin_aldea_viaduct',
+        x: 1500,
+        y: 433,
+        kind: 'naurei',
+        name: 'Naureis',
+        description: 'Moneda de cobre del Hormiguero, con una hormiga acuñada.',
+        amount: 5,
+      },
+      {
+        id: 'coin_aldea_choir',
+        x: 2300,
+        y: 413,
+        kind: 'naurei',
+        name: 'Naureis',
+        description: 'Moneda de cobre del Hormiguero, con una hormiga acuñada.',
+        amount: 5,
+      },
+    ],
     gates: [],
     enemies: [],
     houses: [
@@ -440,6 +460,21 @@ export const TOWN_ROOMS: Pick<Record<'aldea_ceniza', RoomDef>, 'aldea_ceniza'> =
             },
           ],
         },
+      },
+      // Appears beside the Empty Market once Kan, bored of the ant city, decides to open a stall here
+      {
+        id: 'npc_kan_aldea',
+        name: 'Mercader Kan',
+        title: 'Mercader del Mercado Vacío',
+        x: 1360,
+        y: 700,
+        facing: -1,
+        visual: 'antMerchant',
+        isMerchant: true,
+        requiresFlag: 'shop_aldea_open',
+        introLines: [],
+        repeatLines: [],
+        hostileLines: ['Yo no pregunto de dónde vienes. Yo pregunto si pagas en Naureis.'],
       },
     ],
     props: [

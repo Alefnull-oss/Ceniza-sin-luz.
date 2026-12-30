@@ -1,4 +1,15 @@
-import type { RoomDef } from '../types';
+import type { PickupItem, RoomDef } from '../types';
+
+/** A lost pouch of Naureis lying in the Act 2 caves and canals (auto-collected on touch) */
+const coin = (id: string, x: number, y: number, amount: number): PickupItem => ({
+  id,
+  x,
+  y,
+  kind: 'naurei',
+  name: 'Naureis',
+  description: 'Moneda de cobre del Hormiguero, con una hormiga acuñada.',
+  amount,
+});
 
 export type Act2RoomId =
   | 'umbral_escarlata'
@@ -253,6 +264,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_cuevas_2', x: 2890, y: 650, name: 'Brasero del Salto Escarlata' },
     ],
     pickups: [
+      coin('coin_cuevas_block', 615, 778, 6),
+      coin('coin_cuevas_bridge', 1450, 598, 8),
+      coin('coin_cuevas_east', 2490, 773, 8),
+      coin('coin_cuevas_river', 1800, 905, 6),
       {
         id: 'pickup_relic_act2_1',
         x: 1020,
@@ -403,6 +418,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_cenote', x: 165, y: 650, name: 'Brasero del Ojo de Agua' },
     ],
     pickups: [
+      coin('coin_cenote_bank', 430, 628, 6),
+      coin('coin_cenote_stone', 850, 714, 8),
+      coin('coin_cenote_deep', 2050, 900, 10),
+      coin('coin_cenote_bridge', 1900, 448, 10),
       {
         id: 'pickup_mask_cenote',
         x: 645,
@@ -422,8 +441,8 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     ],
     gates: [],
     enemies: [
-      { id: 'e_cenote_skimmer_1', kind: 'cenoteSkimmer', x: 930, y: 610, patrolMinX: 650, patrolMaxX: 1200 },
-      { id: 'e_cenote_skimmer_2', kind: 'cenoteSkimmer', x: 1580, y: 590, patrolMinX: 1320, patrolMaxX: 1960 },
+      { id: 'e_cenote_skimmer_1', kind: 'cenoteSkimmer', x: 930, y: 670, patrolMinX: 650, patrolMaxX: 1200 },
+      { id: 'e_cenote_skimmer_2', kind: 'cenoteSkimmer', x: 1580, y: 670, patrolMinX: 1320, patrolMaxX: 1960 },
       { id: 'e_cenote_zealot_1', kind: 'antZealot', x: 1850, y: 412, patrolMinX: 1755, patrolMaxX: 1975 },
       { id: 'e_cenote_mite_1', kind: 'crystalMite', x: 2290, y: 626, patrolMinX: 2170, patrolMaxX: 2490 },
     ],
@@ -538,6 +557,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_acueducto', x: 2560, y: 540, name: 'Brasero de la Compuerta Oriental' },
     ],
     pickups: [
+      coin('coin_acue_river', 600, 500, 6),
+      coin('coin_acue_ledge', 1620, 393, 8),
+      coin('coin_acue_east', 2270, 403, 10),
+      coin('coin_acue_low', 2160, 708, 8),
       {
         id: 'pickup_nail_act2_1',
         x: 1550,
@@ -551,7 +574,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     enemies: [
       { id: 'e_acue_shield_1', kind: 'shieldAnt', x: 640, y: 474, patrolMinX: 420, patrolMaxX: 960 },
       { id: 'e_acue_zealot_1', kind: 'antZealot', x: 1450, y: 632, patrolMinX: 1345, patrolMaxX: 1640 },
-      { id: 'e_acue_skimmer_1', kind: 'cenoteSkimmer', x: 1120, y: 675, patrolMinX: 780, patrolMaxX: 1290 },
+      { id: 'e_acue_skimmer_1', kind: 'cenoteSkimmer', x: 900, y: 462, patrolMinX: 760, patrolMaxX: 1010 },
       { id: 'e_acue_brute_1', kind: 'crimsonBrute', x: 2050, y: 468, patrolMinX: 1850, patrolMaxX: 2410 },
       { id: 'e_acue_mite_1', kind: 'crystalMite', x: 2140, y: 706, patrolMinX: 2060, patrolMaxX: 2240 },
     ],
@@ -661,6 +684,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_galerias', x: 220, y: 610, name: 'Brasero de los Mineros' },
     ],
     pickups: [
+      coin('coin_gal_ledge', 1500, 423, 8),
+      coin('coin_gal_high', 2300, 373, 10),
+      coin('coin_gal_block', 1500, 738, 6),
+      coin('coin_gal_river', 1000, 850, 8),
       {
         id: 'pickup_relic_galerias',
         x: 1385,
@@ -806,6 +833,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_ciudad_este', x: 3440, y: 900, name: 'Brasero de los Canales' },
     ],
     pickups: [
+      coin('coin_city_west', 1180, 613, 8),
+      coin('coin_city_mid', 2420, 663, 10),
+      coin('coin_city_east', 3400, 638, 8),
+      coin('coin_city_floor', 3000, 878, 6),
       {
         id: 'pickup_relic_ciudad',
         x: 2920,
@@ -920,8 +951,35 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
           '¡La veta arde; su luna no calienta ni una sola antena!',
         ],
       },
+      {
+        id: 'npc_mercader_kan',
+        name: 'Mercader Kan',
+        title: 'Tesorero del Hormiguero',
+        x: 2130,
+        y: 900,
+        visual: 'antMerchant',
+        facing: -1,
+        isMerchant: true,
+        introLines: [],
+        repeatLines: [],
+        hostileLines: ['Yo no pregunto de dónde vienes. Yo pregunto si pagas en Naureis.'],
+      },
+    ],
+    hotSprings: [
+      {
+        id: 'termas_ciudad',
+        name: 'Termas de la Veta',
+        x: 1400,
+        y: 900,
+        w: 150,
+        waterY: 870,
+        cost: 20,
+        seatPlayerX: 1360,
+        seatExplorerX: 1436,
+      },
     ],
     props: [
+      { x: 2050, y: 900, kind: 'antMarketStall', scale: 1.0 },
       { x: 140, y: 760, kind: 'circularArch', scale: 1.05 },
       { x: 380, y: 900, kind: 'clayPots', scale: 1.05 },
       { x: 680, y: 900, kind: 'redBannerPole', scale: 1.15 },
@@ -1046,6 +1104,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_canales', x: 700, y: 780, name: 'Brasero del Embarcadero' },
     ],
     pickups: [
+      coin('coin_can_west', 600, 498, 8),
+      coin('coin_can_east', 2080, 478, 6),
+      coin('coin_can_river', 1400, 872, 8),
+      coin('coin_can_pool', 420, 872, 6),
       {
         id: 'pickup_vessel_canales',
         x: 2000,
@@ -1057,10 +1119,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     ],
     gates: [],
     enemies: [
-      { id: 'e_can_skimmer_1', kind: 'cenoteSkimmer', x: 1240, y: 760, patrolMinX: 1040, patrolMaxX: 1740 },
+      { id: 'e_can_skimmer_1', kind: 'cenoteSkimmer', x: 1240, y: 835, patrolMinX: 1040, patrolMaxX: 1740 },
       { id: 'e_can_shield_1', kind: 'shieldAnt', x: 1960, y: 709, patrolMinX: 1860, patrolMaxX: 2220 },
       { id: 'e_can_zealot_1', kind: 'antZealot', x: 1960, y: 442, patrolMinX: 1865, patrolMaxX: 2110 },
-      { id: 'e_can_skimmer_2', kind: 'cenoteSkimmer', x: 430, y: 715, patrolMinX: 340, patrolMaxX: 520 },
+      { id: 'e_can_skimmer_2', kind: 'cenoteSkimmer', x: 430, y: 835, patrolMinX: 340, patrolMaxX: 520 },
       { id: 'e_can_acolyte_1', kind: 'moonAcolyte', x: 2500, y: 557, patrolMinX: 2400, patrolMaxX: 2700 },
     ],
     npcs: [
@@ -1192,6 +1254,9 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'brazier_santuario_hormiga', x: 760, y: 840, name: 'Brasero de la Vigilia Alta' },
     ],
     pickups: [
+      coin('coin_sant_high', 1200, 473, 10),
+      coin('coin_sant_west', 740, 613, 6),
+      coin('coin_sant_east', 1700, 613, 6),
       {
         id: 'pickup_mask_santuario',
         x: 620,
@@ -1336,6 +1401,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     ],
     braziers: [{ id: 'brazier_comun', x: 1120, y: 760, name: 'Brasero de Plata del Común' }],
     pickups: [
+      coin('coin_comun_west', 690, 578, 8),
+      coin('coin_comun_east', 2500, 578, 8),
+      coin('coin_comun_balcony', 2950, 448, 10),
+      coin('coin_comun_floor', 1000, 738, 6),
       {
         id: 'pickup_relic_comun',
         x: 2840,

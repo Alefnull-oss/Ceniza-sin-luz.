@@ -11,8 +11,86 @@ import {
   moveAndCollidePlayer,
   rectsOverlap,
 } from '../physics';
-import type { BossState, EnemyState } from '../types';
+import type { BossState, EnemyState, LoreTablet, PlayerState, WaterZone } from '../types';
+import { naureisDroppedFor } from '../world/accessories';
 import type { ControllerContext } from './types';
+
+/** Act 2 fauna and ants carry Naureis: award them on a kill (no coin modal, just a chime and sparks) */
+export function awardNaureisForKill(ctx: ControllerContext, e: EnemyState): void {
+  const amount = naureisDroppedFor(e.kind);
+  if (amount <= 0) return;
+  ctx.naureis = (ctx.naureis ?? 0) + amount;
+  ctx.audio?.playCoin?.();
+  ctx.burstParticles(e.x + e.w * 0.5, e.y + e.h * 0.5, 4 + amount, '#f2c272', 110, 240, 'spark');
+  ctx.persistSave?.();
+  ctx.emitHud?.();
+}
+
+/** Seconds the pilgrim stays kneeling at the water's edge, and the Lucidez each sip restores */
+export const DRINK_DURATION = 2.6;
+export const DRINK_SIPS_AT = [2.15, 1.4, 0.65];
+const DRINK_LUCIDEZ_PER_SIP = 5;
+const DRINK_IDLE_BEFORE = 1.1;
+/** Buoyant rest in a 'cenote' pool: the hitbox top settles this far above the surface, and counts as
+ * "at the waterline" while within the margin below it */
+const FLOAT_REST_DEPTH = 12;
+const FLOAT_REST_MARGIN = 4;
+/** Vertical speed (px/s) at which a submerged, hands-off pilgrim bobs back up to the surface */
+const FLOAT_RISE_SPEED = 110;
+
+/**
+ * Where the pilgrim can drink: floating still at the surface of calm water (a 'cenote' zone
+ * without current, head above the surface). He lowers his face to the water and sips — the
+ * cenote's banks are taller than he is, so the water itself is the only place he can reach it.
+ * Returns the point where his face meets the surface.
+ */
+export function findDrinkSpot(
+  p: PlayerState,
+  zones: WaterZone[] | undefined
+): { x: number; y: number; facing: 1 | -1 } | null {
+  if (!p.swimming || !zones) return null;
+  const wz = zones.find(
+    (z) => z.kind === 'cenote' && (z.flowVx ?? 0) === 0 && rectsOverlap(p, z) && p.y <= z.y + 6
+  );
+  if (!wz) return null;
+  return { x: p.x + p.w * 0.5 + p.facing * 22, y: wz.y, facing: p.facing };
+}
+
+const FIRST_DRINK_LORE: LoreTablet = {
+  id: 'lore_first_drink',
+  x: 0,
+  y: 0,
+  title: 'Un trago',
+  subtitle: 'Por primera vez en todo el viaje',
+  kind: 'echo',
+  lines: [
+    'El peregrino se queda quieto en el agua quieta del cenote y baja el rostro a beber. Nadie lo había visto comer ni beber hasta ahora, y nadie iba a preguntarle por qué.',
+    'El agua sabe a sal, a piedra fría y a un cielo que ya no está. Le asienta el fuego que lleva por dentro.',
+  ],
+};
+
+const FIRST_DRINK_EXPLORER_LINE =
+  'El Explorador, chapoteando a tu lado: «Toda la travesía sin probarte un bocado. Empezaba a pensar que te alimentabas de caminar.»';
+
+/** The drink ended: cooldown, and a one-time storybook card the first time in the whole journey. */
+export function finishDrink(ctx: ControllerContext): void {
+  const p = ctx.player;
+  p.drinkCooldown = 6;
+  p.swimIdleTimer = 0;
+  const firstTime = !ctx.talkedNpcs.has('first_drink_done');
+  ctx.emitHud();
+  if (!firstTime) return;
+  ctx.talkedNpcs.add('first_drink_done');
+  ctx.persistSave();
+  ctx.clearInputs();
+  ctx.activeLore = {
+    ...FIRST_DRINK_LORE,
+    lines: ctx.explorerRecruited
+      ? [...FIRST_DRINK_LORE.lines, FIRST_DRINK_EXPLORER_LINE]
+      : FIRST_DRINK_LORE.lines,
+  };
+  ctx.emitHud();
+}
 
 export function applyHarkenbellFactionEffect(
   ctx: ControllerContext,
@@ -237,6 +315,79 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
         p.sitState = 'none';
         p.sitTimer = 0;
       }
+      updateCloak(ctx, dt);
+      return;
+    }
+  }
+
+/** Drink while floating: after a moment of stillness in calm water, the pilgrim lowers his face
+ * and sips without moving (he has not eaten or drunk in the whole journey). */
+  if (p.drinkCooldown > 0) p.drinkCooldown = Math.max(0, p.drinkCooldown - dt);
+  const drinkInterrupted =
+    left ||
+    right ||
+    up ||
+    down ||
+    healHeld ||
+    jumpHeld ||
+    Math.abs(ctx.analogX) > 0.14 ||
+    p.jumpBufferTimer > 0 ||
+    p.dashBufferTimer > 0 ||
+    p.slashBufferTimer > 0 ||
+    p.diveBufferTimer > 0 ||
+    (!p.grounded && !p.swimming) ||
+    p.invulnTimer > 0 ||
+    p.hitFlashTimer > 0 ||
+    Boolean(ctx.inventoryOpen) ||
+    Boolean(ctx.activeDialogue) ||
+    Boolean(ctx.activeLore) ||
+    Boolean(ctx.shopOpen);
+  if (p.drinkTimer > 0) {
+    if (drinkInterrupted) {
+      p.drinkTimer = 0;
+      p.drinkCooldown = 1.4;
+    } else {
+      p.vx = 0;
+      // Afloat, buoyancy keeps the body at the waterline while he sips; on land, gravity applies
+      p.vy = p.swimming ? 0 : Math.min(PHYSICS.maxFallSpeed, p.vy + PHYSICS.gravity * dt);
+      moveAndCollidePlayer(p, dt, ctx.room, ctx.brokenWalls, ctx.openedGates, false);
+      const prev = p.drinkTimer;
+      p.drinkTimer = Math.max(0, p.drinkTimer - dt);
+      for (const sipAt of DRINK_SIPS_AT) {
+        if (prev > sipAt && p.drinkTimer <= sipAt) {
+          p.drinkSips += 1;
+          p.lucidez = Math.min(p.maxLucidez, p.lucidez + DRINK_LUCIDEZ_PER_SIP);
+          ctx.audio?.playDrink?.();
+          ctx.spawnParticle(p.drinkSpotX, p.drinkSpotY + 2, 0, 0, 9, 0.6, '#9df2f7', 0, 'ring');
+          ctx.burstParticles(p.drinkSpotX, p.drinkSpotY, 4, '#9df2f7', 55, 160, 'spark');
+        }
+      }
+      if (p.drinkTimer === 0) finishDrink(ctx);
+      updateCloak(ctx, dt);
+      return;
+    }
+  } else if (
+    p.drinkCooldown <= 0 &&
+    p.swimIdleTimer > DRINK_IDLE_BEFORE &&
+    p.hp > 0 &&
+    !p.healing &&
+    p.slashTimer <= 0 &&
+    p.rollTimer <= 0 &&
+    p.landRollTimer <= 0 &&
+    p.dashTimer <= 0 &&
+    !p.diveActive &&
+    !drinkInterrupted
+  ) {
+    const spot = findDrinkSpot(p, ctx.room.waterZones);
+    if (spot) {
+      p.drinkTimer = DRINK_DURATION;
+      p.drinkSips = 0;
+      p.drinkSpotX = spot.x;
+      p.drinkSpotY = spot.y;
+      p.drinkFacing = spot.facing;
+      p.swimIdleTimer = 0;
+      p.vx = 0;
+      p.vy = 0;
       updateCloak(ctx, dt);
       return;
     }
@@ -485,21 +636,35 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
         );
       }
     } else if (activeWater.kind === 'cenote') {
-      // Buoyancy offsets most of gravity; hold Jump to swim up, or leap out near surface
-      p.vy -= PHYSICS.gravity * 0.72 * dt;
-      p.vy = Math.min(p.vy, 175);
-      if (jumpHeld) {
-        p.vy = Math.max(-295, p.vy - 1080 * dt);
-      }
+      // Buoyant swimming: the pilgrim floats. Hold Down to dive, hold Jump to swim up faster, and
+      // release everything to drift back to the waterline, where the body settles into a buoyant
+      // rest (hood just above the surface) — a real, stable "standing still in the pool".
+      // Gravity applied earlier this frame is cancelled: in the pool, buoyancy carries the body.
+      p.vy -= PHYSICS.gravity * dt;
       if (down) {
         p.vy = Math.min(240, p.vy + 460 * dt);
+      } else if (jumpHeld) {
+        p.vy = Math.max(-295, p.vy - 1080 * dt);
+      } else if (p.y < activeWater.y + FLOAT_REST_MARGIN) {
+        p.vy += (activeWater.y - FLOAT_REST_DEPTH - p.y) * 14 * dt;
+        p.vy *= Math.pow(0.02, dt);
+      } else {
+        // deep and hands off: buoyancy carries the body back up at a steady pace
+        p.vy += (-FLOAT_RISE_SPEED - p.vy) * Math.min(1, 3 * dt);
       }
+      p.vy = Math.min(p.vy, 175);
       if (p.jumpBufferTimer > 0 && p.y < activeWater.y + 24) {
         p.vy = -565;
         p.jumpBufferTimer = 0;
         p.grounded = false;
         ctx.audio.playJump(false);
         ctx.burstParticles(p.x + p.w * 0.5, activeWater.y + 4, 10, '#62d9e6', 140, 200, 'spark');
+      } else if (p.jumpBufferTimer > 0 && p.swimStrokeCooldown <= 0) {
+        // Underwater breaststroke: tap Jump below the surface for a short forward-and-up impulse
+        p.swimStrokeCooldown = 0.5;
+        p.vx = Math.max(-300, Math.min(300, p.vx + p.facing * 150));
+        p.vy = Math.max(-260, p.vy - 110);
+        ctx.burstParticles(p.x + p.w * 0.5 - p.facing * 10, p.y + p.h * 0.7, 6, '#9df2f7', 90, -40, 'spark');
       } else if (Math.random() < 0.24) {
         ctx.spawnParticle(
           p.x + p.w * 0.5 + (Math.random() - 0.5) * 16,
@@ -514,6 +679,43 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
         );
       }
     }
+  }
+
+  // Swim state: the body is in the water (drives the swimming pose and the entry splash)
+  p.swimStrokeCooldown = Math.max(0, p.swimStrokeCooldown - dt);
+  const wasSwimming = p.swimming;
+  if (activeWater && p.y + p.h * 0.5 > activeWater.y + 2) {
+    if (!wasSwimming && p.waterEnterTimer > 0.25 && p.vy > 70) {
+      const impact = Math.max(0.35, Math.min(1, Math.abs(p.vy) / 620));
+      ctx.audio?.playSplash?.(impact);
+      ctx.burstParticles(p.x + p.w * 0.5, activeWater.y, Math.round(8 + impact * 8), '#9df2f7', 150, 240, 'spark');
+    }
+    p.swimming = true;
+    p.waterSurfaceY = activeWater.y;
+    p.waterKind = activeWater.kind;
+    p.waterEnterTimer = 0;
+  } else {
+    p.swimming = false;
+    p.waterKind = 'none';
+    p.waterEnterTimer += dt;
+  }
+  // Stillness in calm water is what invites a sip
+  if (
+    p.swimming &&
+    p.waterKind === 'cenote' &&
+    !left &&
+    !right &&
+    !up &&
+    !down &&
+    !jumpHeld &&
+    !healHeld &&
+    Math.abs(ctx.analogX) < 0.14 &&
+    Math.abs(p.vx) < 20 &&
+    Math.abs(p.vy) < 60
+  ) {
+    p.swimIdleTimer += dt;
+  } else {
+    p.swimIdleTimer = 0;
   }
 
   if (p.jumpBufferTimer > 0 && p.dashTimer <= 0) {
@@ -811,6 +1013,7 @@ export function executeDiveImpact(ctx: ControllerContext): void {
         e.state = 'ko';
         e.koTimer = 0.35;
         spawnEnemyDeathBurst(ctx, e);
+        awardNaureisForKill(ctx, e);
       } else if (isBell) {
         applyHarkenbellFactionEffect(ctx, e, false);
       }
@@ -994,6 +1197,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         e.state = 'ko';
         e.koTimer = 0.35;
         spawnEnemyDeathBurst(ctx, e);
+        awardNaureisForKill(ctx, e);
       } else if (isBell) {
         applyHarkenbellFactionEffect(ctx, e, false);
       }
