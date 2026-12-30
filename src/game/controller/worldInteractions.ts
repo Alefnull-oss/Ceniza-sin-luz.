@@ -297,6 +297,18 @@ export function buildCompanionDialogue(
   };
 }
 
+/**
+ * Act 2 — Melchor's single, reluctant fragment about La Estrella Lejana. He studied the Starmakers but
+ * never got to measure their masterwork: he only knows the notebooks stopped speaking of a lamp and began
+ * speaking of a cradle, and a half-sung lullaby. The name stays crossed out — the player assembles the
+ * truth from this and the tower's own breadcrumbs (the infant echo, the bell that answered).
+ */
+const MELCHOR_STAR_LINES = [
+  '¿La Estrella Lejana? Eso no es mi Luna, forastero: otro cuerpo, otra voz, otro silencio.',
+  'De todo lo que tejieron, es lo único que no me dejaron medir. Robé una noche sus cuadernos: ya no hablaban de encender una lámpara. Hablaban de terminar una cuna, y de una nana que llevaba siglos a medio cantar.',
+  'Al pie de la página, tachado tantas veces que apenas se lee: «…no es que la canción la cante quien la mece». Lo demás no lo sé. Pero si algún día oyes el nombre tachado, ya sabrás que Él terminó de nacer.',
+];
+
 export function buildNpcDialoguePayload(
   ctx: ControllerContext,
   npc: NpcDef,
@@ -576,6 +588,23 @@ export function buildNpcDialoguePayload(
           'Mide. Vuelve. La Luna seguirá ahí, sin pedirte nada.',
         ],
       };
+      // Once per run: the cradle fragment. He offers it himself — he knows the player came up from the tower.
+      if (!ctx.talkedNpcs.has('moon_melchor_star_told')) {
+        return {
+          title: 'Ingeniero de la Luna Naciente',
+          lines: followUp[stance],
+          options: [
+            {
+              id: 'opt_melchor_estrella',
+              label: '¿Y la Estrella Lejana?',
+              tone: 'curious',
+              recordsFlags: ['moon_melchor_star_told'],
+              nextSubtitle: 'Lo que los cuadernos dejaron a medias',
+              nextLines: MELCHOR_STAR_LINES,
+            },
+          ],
+        };
+      }
       return { title: 'Ingeniero de la Luna Naciente', lines: followUp[stance] };
     }
     return {

@@ -1361,5 +1361,13 @@ test('the newborn moon faith: Melchor asks, records a stance, and the ant folk r
 
   ctx.room = comun;
   const follow = buildNpcDialoguePayload(ctx, melchor, true);
-  assert.ok(!follow.options && follow.lines.some((l) => /oyentes/i.test(l)), 'Melchor follows up according to the stance');
+  assert.ok(follow.options && follow.options.length === 1, 'Melchor offers the star fragment once');
+  const piece = follow.options[0];
+  assert.equal(piece.recordsFlags?.[0], 'moon_melchor_star_told', 'told exactly once per run');
+  assert.ok(piece.nextLines.some((l) => /cuna/i.test(l)), 'the notebooks spoke of a cradle, not a lamp');
+  assert.ok(piece.nextLines.some((l) => /nana/i.test(l)), 'and of a half-sung lullaby');
+  assert.ok(piece.nextLines.every((l) => !/Eärendel/i.test(l)), 'the name stays crossed out — the twist assembles elsewhere');
+  for (const f of piece.recordsFlags!) ctx.talkedNpcs.add(f);
+  const after = buildNpcDialoguePayload(ctx, melchor, true);
+  assert.ok(!after.options && after.lines.some((l) => /oyentes/i.test(l)), 'then just the stance follow-up');
 });

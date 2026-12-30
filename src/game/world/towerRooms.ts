@@ -21,7 +21,7 @@ export const TOWER_ROOMS: Pick<
   atalaya_portal: {
     id: 'atalaya_portal',
     name: 'Atrio de la Gran Puerta',
-    subtitle: 'Donde la Estrella Lejana escucha por primera vez',
+    subtitle: 'Donde la Estrella Lejana respondió por primera vez',
     biome: 'tower',
     width: 1920,
     height: 960,

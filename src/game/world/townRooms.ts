@@ -421,7 +421,7 @@ export const TOWN_ROOMS: Pick<Record<'aldea_ceniza', RoomDef>, 'aldea_ceniza'> =
               nextSubtitle: 'El secreto de las falsas estrellas',
               nextLines: [
                 '¿De verdad no conoces ese nombre? Qué extraña suerte la tuya...',
-                'Los Starmakers fueron los artífices que cosieron estas falsas estrellas cuando el cielo real murió. Prometieron luz eterna, y nos condenaron a vivir bajo ojos que nunca duermen.',
+                'Los Starmakers fueron los artífices que cosieron estas falsas estrellas cuando el cielo real se apagó. Prometieron luz eterna, y nos condenaron a vivir bajo ojos que nunca duermen.',
                 'Me alegra saber que no llevas su marca. Cuando estés listo, cruza hacia las dunas de afuera al este.',
               ],
             },

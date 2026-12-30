@@ -1184,7 +1184,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         lines: [
           '«Sabemos que las vetas nos quiebran las articulaciones con el paso de las estaciones.»',
           '«Sabemos que las voces de los ancianos suenan cada vez más parecidas.»',
-          '«Pero cuando miramos hacia arriba y vemos esos ojos inmóviles, nadie se atreve a apagar la fogata.»',
+          '«Pero quienes bajan al cenote vuelven hablando de ojos inmóviles sobre el agua. Nadie se atreve a apagar la fogata.»',
         ],
       },
     ],
@@ -1328,7 +1328,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         subtitle: 'Números de cobre y tiza',
         kind: 'mesoStele',
         lines: [
-          '«Ciclo 29: el disco menguó un sexto. Repite cada 27 pasos de vigilia. No parpadea: responde.»',
+          '«Ciclo n.º 29: el disco menguó un sexto. Repite cada 27 pasos de vigilia. No parpadea: responde.»',
           '«Las estrellas cosidas pierden pulso cuando el disco crece. La Luna no fue hecha por manos de Starmaker: es anterior a ellos, y les sobrevivirá.»',
           '«El frío de la ceniza baja de los ojos falsos, no de la rueda pálida. Nota: preguntar a la colmena si las antenas sueñan.»',
         ],
