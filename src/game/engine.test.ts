@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { updateProjectiles } from './controller/enemySystem';
+import { updateEnemies, updateProjectiles } from './controller/enemySystem';
 import type { ControllerContext } from './controller/types';
 import { WORLD_ROOMS, TOTAL_RELICS, TOTAL_TABLETS } from './world';
 import type { EnemyState, RoomId } from './types';
@@ -23,9 +23,9 @@ import {
   serializeSaveData,
 } from './physics';
 
-test('world graph has 26 interconnected rooms all reachable from aldea_ceniza', () => {
+test('world graph has 27 interconnected rooms all reachable from aldea_ceniza', () => {
   const roomIds = Object.keys(WORLD_ROOMS) as RoomId[];
-  assert.equal(roomIds.length, 26);
+  assert.equal(roomIds.length, 27);
 
   const visited = new Set<RoomId>(['aldea_ceniza']);
   const queue: RoomId[] = ['aldea_ceniza'];
@@ -812,6 +812,7 @@ test('Act 2 world connects from pasaje_seda (no white mycelium), grounds all hou
   const ciudad = WORLD_ROOMS.ciudad_hormigas;
   const canales = WORLD_ROOMS.barrio_canales;
   const corona = WORLD_ROOMS.santuario_hormiguero;
+  const comun = WORLD_ROOMS.comun_lunar;
 
   // Relocated off white mycelium to deep pit pasaje_seda
   assert.equal(
@@ -850,7 +851,7 @@ test('Act 2 world connects from pasaje_seda (no white mycelium), grounds all hou
   assert.ok(corona.loreTablets.some((t) => t.kind === 'mesoStele'));
 
   // Every Act 2 building base `house.y` must rest both piers flush on solid platforms
-  const act2Rooms = [umbral, cuevas, cenote, acueducto, galerias, ciudad, canales, corona];
+  const act2Rooms = [umbral, cuevas, cenote, acueducto, galerias, ciudad, canales, corona, comun];
   for (const r of act2Rooms) {
     for (const h of r.houses ?? []) {
       const leftSupported = r.platforms.some(
@@ -868,6 +869,30 @@ test('Act 2 world connects from pasaje_seda (no white mycelium), grounds all hou
   assert.ok(allKinds.has('shieldAnt'));
   assert.ok(allKinds.has('crystalMite'));
   assert.ok(allKinds.has('cenoteSkimmer'));
+  // Act 2 identity: its own masonry and the new crimson fauna / lunar converts
+  assert.ok(allKinds.has('crystalScarab'), 'rolling scarabs live in the crimson zone');
+  assert.ok(allKinds.has('moonAcolyte'), 'lunar converts guard the threshold of the Común');
+  assert.ok(act2Rooms.some((r) => r.platforms.some((pl) => pl.kind === 'crimsonbrick')));
+  assert.ok(comun.platforms.some((pl) => pl.kind === 'moonashlar'), 'the Común is paved with silvered masonry');
+  assert.equal(comun.biome, 'moonCommune');
+  assert.equal(comun.music, 'moonCommune');
+  assert.ok(canales.exits.some((e) => e.targetRoom === 'comun_lunar' && e.direction === 'right'), 'canales opens east onto the Común');
+  assert.ok(comun.exits.some((e) => e.targetRoom === 'barrio_canales'), 'and the Común leads back west');
+  assert.ok(comun.loreTablets.some((t) => t.id === 'lore_comun_pizarra'), 'Melchor chalks his moon numbers on a tablet');
+  assert.ok(comun.pickups.some((pk) => pk.kind === 'relic'), 'the copper moon relic rests on the balcony');
+  for (const pl of comun.platforms.filter((q) => q.kind === 'moonashlar' && !q.oneWay)) {
+    assert.ok(['moonashlar', 'crimsonbrick'].includes(pl.kind));
+  }
+  // The ant folk react to the newborn moon faith once the player has met Melchor
+  const melchor = (comun.npcs ?? []).find((n) => n.id === 'npc_melchor');
+  assert.ok(melchor && melchor.visual === 'moonEngineer' && melchor.name === 'Melchor');
+  assert.ok(melchor.introLines.some((l) => /luna/i.test(l)), 'Melchor first speaks of the moon');
+  assert.ok(melchor.hostileLines.length > 0, 'he has words for a Starmaker, too');
+  assert.ok((comun.npcs ?? []).filter((n) => n.visual === 'moonConvert').length >= 2, 'his converts listen beside the projector');
+  for (const id of ['npc_hormiga_exiliada', 'npc_ant_constructora', 'npc_ant_marcador', 'npc_ant_voluntaria', 'npc_ant_fanatico_plaza', 'npc_ant_botera', 'npc_peregrino_cobre', 'npc_sacerdote_rojo']) {
+    const owner = act2Rooms.flatMap((r) => r.npcs ?? []).find((n) => n.id === id);
+    assert.ok(owner && (owner.moonLines ?? []).length > 0, `${id} reacts to Melchor's preaching`);
+  }
 });
 
 test('crimsonGate deflects greatsword and explodes after 3 Harkenbell hits, unlocking umbral exit', async () => {
@@ -1185,3 +1210,156 @@ test('Marcador Ixbal quest supports accept, refuse, gated crystal pickups, and 3
 
 
 
+
+test('Act 2 signature behaviours: scarab rebounds twice then turns dizzy, zealot fans shards, brute slams waves', async () => {
+  const { spawnEnemiesForRoom } = await import('./controller/enemySystem');
+  const room = WORLD_ROOMS.cuevas_carmesies;
+  const makeCtx = (playerX: number, playerY: number, enemies: EnemyState[]) =>
+    ({
+      room,
+      player: createInitialPlayer(playerX, playerY),
+      enemies,
+      boss: null,
+      companion: null,
+      projectiles: [],
+      brokenWalls: new Set<string>(),
+      openedGates: new Set<string>(),
+      dashGhosts: [],
+      shakeTrauma: 0,
+      hitstopTimer: 0,
+      damageTaken: 0,
+      spawnParticle: () => {},
+      burstParticles: () => {},
+      emitHud: () => {},
+      persistSave: () => {},
+      handlePlayerPostHit: () => {},
+      clearInputs: () => {},
+      audio: {
+        playHit: () => {},
+        playPlayerHurt: () => {},
+        playHammerClang: () => {},
+        playWallCrack: () => {},
+        playSacredBell: () => {},
+        playBossSlam: () => {},
+        playSporeBurst: () => {},
+      },
+    }) as unknown as ControllerContext;
+
+  const scarabSpawn = room.enemies.find((e) => e.kind === 'crystalScarab')!;
+  assert.ok(scarabSpawn, 'cuevas hosts a rolling scarab');
+  {
+    const scarab = spawnEnemiesForRoom({ ...room, enemies: [{ ...scarabSpawn, x: 2600, patrolMinX: 2400, patrolMaxX: 2620 }] } as typeof room)[0];
+    scarab.stateTimer = 0;
+    const ctx = makeCtx(2450, scarab.y + 40, [scarab]);
+    let guard = 0;
+    while (scarab.state !== 'attack' && guard++ < 600) updateEnemies(ctx, 1 / 60);
+    assert.equal(scarab.state, 'attack', 'the scarab charges when the player is near');
+    guard = 0;
+    while (scarab.state === 'attack' && guard++ < 600) updateEnemies(ctx, 1 / 60);
+    assert.equal(scarab.state, 'recover', 'it ends up dizzy');
+    assert.equal(scarab.bounceCount, 2, 'after rebounding off both ends of its run');
+  }
+
+  {
+    // A lunar convert marks the floor under the player with a pale, telegraphed column
+    const acolyte = {
+      id: 'moon', kind: 'moonAcolyte' as const, x: 2460, y: 557, patrolMinX: 2400, patrolMaxX: 2560,
+    };
+    const [e] = spawnEnemiesForRoom({ ...room, enemies: [acolyte] } as typeof room);
+    e.stateTimer = 0;
+    const player = createInitialPlayer(2600, 690);
+    const ctx = makeCtx(0, 0, [e]);
+    ctx.player = player;
+    let guard = 0;
+    while (ctx.projectiles.length === 0 && guard++ < 300) updateEnemies(ctx, 1 / 60);
+    const pillar = ctx.projectiles[0];
+    assert.ok(pillar && pillar.style === 'pillar' && pillar.color === 'pale' && pillar.tell === 0.45, 'pale pillar with a tell');
+    assert.equal(pillar.floorY, e.y + e.h, 'anchored to the acolyte floor');
+    const grounded = { ...ctx, player: createInitialPlayer(pillar.x, pillar.floorY - 60), projectiles: [pillar], damageTaken: 0 } as unknown as ControllerContext;
+    updateProjectiles(grounded, 1 / 60);
+    assert.equal(grounded.damageTaken, 0, 'harmless while telling');
+    (grounded.projectiles[0] as { tell?: number }).tell = 0;
+    updateProjectiles(grounded, 1 / 60);
+    assert.equal(grounded.damageTaken, 1, 'the moon column strikes');
+  }
+
+  {
+    // The zealot's staff sheds a 3-shard fan
+    const zealot = { id: 'z', kind: 'antZealot' as const, x: 1700, y: 719, patrolMinX: 1650, patrolMaxX: 1800 };
+    const [e] = spawnEnemiesForRoom({ ...room, enemies: [zealot] } as typeof room);
+    e.stateTimer = 0;
+    const ctx = makeCtx(1740, 760, [e]);
+    let guard = 0;
+    while (ctx.projectiles.length === 0 && guard++ < 300) updateEnemies(ctx, 1 / 60);
+    assert.equal(ctx.projectiles.length, 3, 'three shards in a narrow fan');
+    assert.ok(ctx.projectiles.every((pr) => pr.color === 'scarlet' && pr.parryable), 'all parryable');
+  }
+
+  {
+    // The brute's charge ends in a slam sending two low crystal waves along the floor
+    const brute = { id: 'b', kind: 'crimsonBrute' as const, x: 900, y: 816, patrolMinX: 800, patrolMaxX: 1100 };
+    const [e] = spawnEnemiesForRoom({ ...room, enemies: [brute] } as typeof room);
+    const ctx = makeCtx(960, 860, [e]);
+    let guard = 0;
+    while (ctx.projectiles.length === 0 && guard++ < 900) updateEnemies(ctx, 1 / 60);
+    assert.equal(ctx.projectiles.length, 2, 'a wave each way');
+    assert.ok(ctx.projectiles.every((pr) => pr.style === 'wave' && (pr.size ?? 1) < 0.7), 'low enough to jump');
+    assert.ok(ctx.projectiles[0].vx * ctx.projectiles[1].vx < 0, 'racing in opposite directions');
+  }
+});
+
+test('crystal fauna shatter into parryable shards when slain', async () => {
+  const { spawnEnemyDeathBurst } = await import('./controller/playerSystem');
+  const { spawnEnemiesForRoom } = await import('./controller/enemySystem');
+  const room = WORLD_ROOMS.umbral_escarlata;
+  const ctx = { projectiles: [], burstParticles: () => {}, projCounter: 0 } as unknown as ControllerContext;
+  const mite = spawnEnemiesForRoom(room).find((e) => e.kind === 'crystalMite')!;
+  spawnEnemyDeathBurst(ctx, mite);
+  assert.equal(ctx.projectiles.length, 3, 'the mite bursts upward into three shards');
+  assert.ok(ctx.projectiles.every((pr) => pr.parryable && pr.life < 1), 'short-lived and parryable');
+  const zealot = { id: 'z', kind: 'antZealot' as const, x: 10, y: 10 };
+  const [other] = spawnEnemiesForRoom({ ...room, enemies: [zealot] } as typeof room);
+  ctx.projectiles.length = 0;
+  spawnEnemyDeathBurst(ctx, other);
+  assert.equal(ctx.projectiles.length, 0, 'other ants do not shatter');
+});
+
+test('the newborn moon faith: Melchor asks, records a stance, and the ant folk react once', async () => {
+  const { buildNpcDialoguePayload } = await import('./controller/worldInteractions');
+  const comun = WORLD_ROOMS.comun_lunar;
+  const melchor = (comun.npcs ?? []).find((n) => n.id === 'npc_melchor')!;
+  const orador = (WORLD_ROOMS.ciudad_hormigas.npcs ?? []).find((n) => n.id === 'npc_ant_fanatico_plaza')!;
+  const ctx = {
+    room: WORLD_ROOMS.ciudad_hormigas,
+    talkedNpcs: new Set<string>(),
+    starmakerChoice: 'none',
+    hasHarkenbell: false,
+    bossDefeated: false,
+    domeWatcherKilled: false,
+    relicsFound: 0,
+    relicsSpent: 0,
+    explorerRecruited: false,
+    collectedPickups: new Set<string>(),
+  } as unknown as ControllerContext;
+
+  ctx.room = comun;
+  const first = buildNpcDialoguePayload(ctx, melchor, false);
+  assert.ok(first.options && first.options.length === 3, 'three stances offered');
+  assert.ok(first.options.every((o) => o.recordsFlags?.includes('moon_melchor_met')), 'every stance records the meeting');
+  assert.ok(first.lines.some((l) => /luna/i.test(l)), 'he speaks of the moon first');
+
+  ctx.room = WORLD_ROOMS.ciudad_hormigas;
+  const before = buildNpcDialoguePayload(ctx, orador, false);
+  assert.ok(!(before.lines ?? []).some((l) => /plata/i.test(l)), 'no moon talk before meeting Melchor');
+
+  for (const f of first.options![0].recordsFlags!) ctx.talkedNpcs.add(f);
+  const reaction = buildNpcDialoguePayload(ctx, orador, false);
+  assert.ok(ctx.talkedNpcs.has('moon_npc_ant_fanatico_plaza'), 'the reaction is recorded');
+  assert.ok(reaction.lines.some((l) => /hereje de plata/i.test(l)), 'the Orador Rojo rails against the silver heretic');
+  const again = buildNpcDialoguePayload(ctx, orador, true);
+  assert.ok(!again.lines.some((l) => /hereje de plata/i.test(l)), 'and does not repeat it');
+
+  ctx.room = comun;
+  const follow = buildNpcDialoguePayload(ctx, melchor, true);
+  assert.ok(!follow.options && follow.lines.some((l) => /oyentes/i.test(l)), 'Melchor follows up according to the stance');
+});

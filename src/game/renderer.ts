@@ -25,7 +25,8 @@ import {
   drawSacredBells,
   drawTowerBackdrop,
 } from './renderer/towerRenderer';
-import { drawAct2Backdrop, drawWaterZones } from './renderer/act2Renderer';
+import { drawWaterZones } from './renderer/act2Renderer';
+import { drawAct2Backdrop } from './renderer/act2Surfaces';
 import {
   drawCompanion,
   drawNpc,
@@ -100,7 +101,8 @@ export class GameRenderer {
     const isAct2 =
       state.room.biome === 'crimsonCaves' ||
       state.room.biome === 'cenote' ||
-      state.room.biome === 'antCity';
+      state.room.biome === 'antCity' ||
+      state.room.biome === 'moonCommune';
 
     // 4. Multi-Plane Backdrop: 2.5D Glass Observatory, Tower Belfry, Act 2 Caverns/Cenote/City, Fungal Cavern, or Obsidian Dunes
     if (isObservatory) {

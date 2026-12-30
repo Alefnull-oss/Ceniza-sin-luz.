@@ -1,7 +1,8 @@
 import { ArtTextureLibrary, fbm } from '../artTextures';
 import type { PickupItem, PropDeco, ShortcutGate } from '../types';
 import { drawFungalWatcherEyes, drawSeedOfLife, drawSpecialProp, type WatchTarget } from './fungalRenderer';
-import { drawAct2Platform, drawAct2Prop } from './act2Renderer';
+import { drawAct2Prop } from './act2Renderer';
+import { drawAct2Platform } from './act2Surfaces';
 import { drawTowerProp } from './towerRenderer';
 import { drawTownProp } from './townRenderer';
 import type { DrawGlowFn, RenderState } from './types';
@@ -268,7 +269,19 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
       continue;
     }
 
-    const pulse = 0.24 + Math.sin(state.time * 2.1 + exit.x) * 0.09;
+    // Light spilling from the passage: cool pale in the ash lands, lantern-amber in the crimson ant
+    // world, jade in the cenote and silver in Melchor's Común (subtler, so the masonry stays readable)
+    const biome = state.room.biome;
+    const glowRgb =
+      biome === 'crimsonCaves' || biome === 'antCity'
+        ? '240,150,96'
+        : biome === 'cenote'
+          ? '120,210,200'
+          : biome === 'moonCommune'
+            ? '226,236,248'
+            : '182,208,228';
+    const isAct2 = biome === 'crimsonCaves' || biome === 'antCity' || biome === 'cenote' || biome === 'moonCommune';
+    const pulse = (isAct2 ? 0.15 : 0.24) + Math.sin(state.time * 2.1 + exit.x) * (isAct2 ? 0.05 : 0.09);
     let g: CanvasGradient;
     if (exit.direction === 'right') {
       g = ctx.createLinearGradient(exit.x + exit.w, 0, exit.x - 74, 0);
@@ -279,8 +292,8 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
     } else {
       g = ctx.createLinearGradient(0, exit.y + exit.h, 0, exit.y - 80);
     }
-    g.addColorStop(0, `rgba(182,208,228,${pulse})`);
-    g.addColorStop(1, 'rgba(182,208,228,0)');
+    g.addColorStop(0, `rgba(${glowRgb},${pulse})`);
+    g.addColorStop(1, `rgba(${glowRgb},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(exit.x - 36, exit.y - 24, exit.w + 72, exit.h + 48);
   }

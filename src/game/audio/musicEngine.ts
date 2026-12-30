@@ -416,6 +416,12 @@ export function tickAtmosphericMusic(
     if (step % 2 === 1 || (isFight && bossPhase === 2)) {
       playCelloPulse(ctx, musicGain, q, 0.09, 0.5);
     }
+  } else if (mood === 'moonCommune') {
+    // Fallback lunar nocturne (same F Lydian moonrise figure)
+    const motif = [77, null, null, 81, null, 84, null, 88, null, 89, null, null, 88, null, 84, null];
+    const idx = step % 16;
+    if (motif[idx] !== null) playMusicBoxNote(ctx, musicGain, motif[idx] as number, 0.1, 4.2);
+    if (idx % 8 === 0) playPianoNote(ctx, musicGain, idx === 0 ? 41 : 36, 0.1, 3.4);
   } else if (mood === 'crimsonCaves') {
     // Deep echoing Hungarian-minor cavern tension with low wood-drum pulse & clay ocarina echoes
     const motif = [62, null, 65, 68, null, 69, null, 68, 62, null, 69, 70, 68, null, 65, null];
@@ -442,6 +448,14 @@ export function tickAtmosphericMusic(
     if (n !== null) playOcarinaNote(ctx, musicGain, n, 0.15, 0.95);
     if (d !== null) playWoodDrumNote(ctx, musicGain, d, 0.16);
     if (idx % 6 === 0) playCelloPulse(ctx, musicGain, idx === 0 ? 45 : 50, 0.1, 0.55);
+  } else if (mood === 'moonCommune') {
+    // Melchor's lunar nocturne: glassy F Lydian music-box moonrise figure over a soft low drone
+    const motif = [65, null, null, 69, null, 72, null, 76, null, 77, null, null, 76, null, 72, null];
+    const idx = step % 16;
+    const n = motif[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n + 12, 0.095, 4.6);
+    if (idx % 8 === 0) playCelloPulse(ctx, musicGain, idx === 0 ? 41 : 36, 0.11, 1.6);
+    if (idx === 4 || idx === 12) playPianoNote(ctx, musicGain, idx === 4 ? 72 : 74, 0.06, 3.6);
   }
 }
 
@@ -580,7 +594,9 @@ export class AtmosphericMusicDirector {
                     ? 1620
                     : mood === 'antCity'
                       ? 1420
-                      : mood === 'dome' || mood === 'crimsonCaves'
+                      : mood === 'moonCommune'
+                        ? 1740
+                        : mood === 'dome' || mood === 'crimsonCaves'
                         ? 1120
                         : 1020;
     this.rack.setStringsCutoff(stringsCutoff, 1.0);
@@ -713,6 +729,7 @@ export class AtmosphericMusicDirector {
           this.mood === 'dome' ||
           this.mood === 'cenote' ||
           this.mood === 'antCity' ||
+          this.mood === 'moonCommune' ||
           this.mood === 'victory' ||
           this.mood === 'depths') &&
         (bar % 2 === 0 ||
@@ -915,6 +932,11 @@ export class AtmosphericMusicDirector {
           time,
           humanizeVelocity(isPhase2 ? 0.6 : 0.4, step, bar, 0.07)
         );
+      } else if (this.mood === 'moonCommune') {
+        // A single high glass bell at the turn of every other bar: the moon's slow pulse
+        if (step === 0 && bar % 2 === 0) {
+          this.rack.playShimmerBell(bar % 4 === 0 ? 'F5' : 'C6', stepSec * 2.6, time, humanizeVelocity(0.3, step, bar, 0.05));
+        }
       } else if (this.mood === 'fungal') {
         // Close-mic saxophone valve key-click percussion + eerie bell harmonic
         this.rack.playSandBrush(0.055, time, humanizeVelocity(0.32, step, bar, 0.05));

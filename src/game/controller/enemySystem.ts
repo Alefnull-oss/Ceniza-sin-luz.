@@ -31,7 +31,11 @@ export function spawnEnemiesForRoom(room: RoomDef, crimsonGateExploded = false):
                             ? { w: 30, h: 24, hp: 22 }
                             : sp.kind === 'cenoteSkimmer'
                               ? { w: 44, h: 30, hp: 32 }
-                              : { w: 32, h: 32, hp: 26 };
+                              : sp.kind === 'crystalScarab'
+                                ? { w: 46, h: 44, hp: 60 }
+                                : sp.kind === 'moonAcolyte'
+                                  ? { w: 40, h: 58, hp: 48 }
+                                  : { w: 32, h: 32, hp: 26 };
       return {
         id: sp.id,
         kind: sp.kind,
@@ -140,7 +144,8 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
       e.kind === 'crimsonBrute' ||
       e.kind === 'antZealot' ||
       e.kind === 'shieldAnt' ||
-      e.kind === 'crystalMite';
+      e.kind === 'crystalMite' ||
+      e.kind === 'crystalScarab';
     const frenzied = isCrimson && (e.frenzyTimer ?? 0) > 0;
     const aiDt = frenzied ? dt * 1.65 : dt;
     if (frenzied && Math.random() < 0.25) {
@@ -401,8 +406,30 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
         }
         e.stateTimer -= dt;
         if (e.stateTimer <= 0) {
+          // Signature: the charge ends in a slam that sends two low crystal waves racing along the floor
           e.state = 'recover';
           e.stateTimer = frenzied ? 0.36 : 0.72;
+          for (const dir of [-1, 1] as const) {
+            ctx.projectiles.push({
+              id: `brute_${dir}_${++ctx.projCounter}`,
+              x: ecx + dir * 20,
+              y: e.y + e.h - 20,
+              vx: dir * (frenzied ? 250 : 190),
+              vy: 0,
+              radius: 12,
+              fromBoss: true,
+              parryable: true,
+              life: 1.05,
+              maxLife: 1.05,
+              color: 'scarlet',
+              style: 'wave',
+              size: 0.62,
+              floorY: e.y + e.h,
+            });
+          }
+          ctx.audio.playBossSlam();
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.22);
+          ctx.burstParticles(ecx, e.y + e.h - 4, 12, '#ff4d5a', 160, 110, 'dust');
         }
       } else {
         e.stateTimer -= aiDt;
@@ -421,20 +448,26 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
       } else if (e.state === 'telegraph') {
         e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) {
+          // Signature: the staff clicks and sheds a 3-shard fan of veta glass (narrow spread, all parryable)
           const len = Math.max(1, Math.hypot(dx, dy));
-          ctx.projectiles.push({
-            id: `az_${++ctx.projCounter}`,
-            x: ecx,
-            y: ecy - 8,
-            vx: (dx / len) * (frenzied ? 310 : 240),
-            vy: (dy / len) * (frenzied ? 310 : 240),
-            radius: 9,
-            fromBoss: false,
-            parryable: true,
-            life: 2.8,
-            maxLife: 2.8,
-            color: 'scarlet',
-          });
+          const speed = frenzied ? 290 : 225;
+          const base = Math.atan2(dy, dx);
+          for (const off of [-0.21, 0, 0.21]) {
+            ctx.projectiles.push({
+              id: `az_${++ctx.projCounter}`,
+              x: ecx,
+              y: ecy - 8,
+              vx: Math.cos(base + off) * speed,
+              vy: Math.sin(base + off) * speed,
+              radius: frenzied ? 8 : 7,
+              fromBoss: false,
+              parryable: true,
+              life: 2.4,
+              maxLife: 2.4,
+              color: 'scarlet',
+            });
+          }
+          ctx.audio.playHammerClang(0.28);
           e.state = 'recover';
           e.stateTimer = frenzied ? 0.55 : 1.25;
         }
@@ -540,6 +573,106 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
         });
         e.state = 'patrol';
         e.stateTimer = 2.1;
+      }
+    } else if (e.kind === 'crystalScarab') {
+      // Rolling crystal scarab: a faceted boulder that charges in a straight line, rebounds off its patrol
+      // bounds twice and then cracks open, dizzy — soft underside exposed (double damage while recovering).
+      const spdMult = frenzied ? 1.5 : 1;
+      if (e.state === 'patrol') {
+        e.vx = e.facing * 42 * spdMult;
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx * 0.4) * dt));
+        if (e.x <= e.patrolMinX) e.facing = 1;
+        if (e.x >= e.patrolMaxX) e.facing = -1;
+        e.stateTimer -= aiDt;
+        if (Math.abs(dx) < 300 && Math.abs(dy) < 70 && e.stateTimer <= 0) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.state = 'telegraph';
+          e.stateTimer = frenzied ? 0.3 : 0.5;
+        }
+      } else if (e.state === 'telegraph') {
+        e.vx = 0;
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          e.state = 'attack';
+          e.stateTimer = frenzied ? 1.8 : 2.4;
+          e.bounceCount = 0;
+          ctx.audio.playHammerClang(0.3);
+        }
+      } else if (e.state === 'attack') {
+        e.vx = e.facing * 250 * spdMult;
+        e.x += (e.vx + e.knockVx * 0.2) * dt;
+        if (Math.random() < 0.5) {
+          ctx.spawnParticle(ecx - e.facing * 14, e.y + e.h - 4, -e.facing * 60, -40 - Math.random() * 40, 2.6, 0.28, '#ff6b5c', 90, 'spark');
+        }
+        if (e.x <= e.patrolMinX || e.x >= e.patrolMaxX) {
+          e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x));
+          e.bounceCount = (e.bounceCount ?? 0) + 1;
+          if (e.bounceCount >= 2) {
+            e.state = 'recover';
+            e.stateTimer = frenzied ? 0.8 : 1.5;
+            ctx.audio.playWallCrack(true);
+            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.2);
+            ctx.burstParticles(ecx, e.y + e.h - 6, 10, '#ff4b5e', 150, 120, 'spark');
+          } else {
+            e.facing = e.facing === 1 ? -1 : 1;
+          }
+        }
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = 1.2;
+        }
+      } else {
+        e.vx = 0;
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          e.state = 'patrol';
+          e.stateTimer = 1.4;
+        }
+      }
+    } else if (e.kind === 'moonAcolyte') {
+      // Lunar convert guarding the threshold: marks the floor under the player, then a column of
+      // projected moonlight falls there (telegraphed, unparryable — step out of the disc).
+      e.facing = dx >= 0 ? 1 : -1;
+      if (e.state === 'patrol') {
+        e.vx = Math.sin(e.animTime * 1.6) * 38;
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx) * dt));
+        e.stateTimer -= aiDt;
+        if (dist < 430 && e.stateTimer <= 0) {
+          e.state = 'telegraph';
+          e.stateTimer = frenzied ? 0.32 : 0.58;
+        }
+      } else if (e.state === 'telegraph') {
+        e.vx = 0;
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          ctx.projectiles.push({
+            id: `moon_${++ctx.projCounter}`,
+            x: p.x + p.w / 2,
+            y: e.y + e.h - 115,
+            vx: 0,
+            vy: 0,
+            radius: 14,
+            fromBoss: true,
+            parryable: false,
+            life: 1.15,
+            maxLife: 1.15,
+            color: 'pale',
+            style: 'pillar',
+            tell: 0.45,
+            size: 1,
+            floorY: e.y + e.h,
+          });
+          ctx.audio.playSacredBell(1.35, 0.5);
+          e.state = 'recover';
+          e.stateTimer = frenzied ? 1.0 : 1.9;
+        }
+      } else {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          e.state = 'patrol';
+          e.stateTimer = 1.2;
+        }
       }
     }
 

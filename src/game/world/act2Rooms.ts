@@ -8,7 +8,8 @@ export type Act2RoomId =
   | 'galerias_vetas'
   | 'ciudad_hormigas'
   | 'barrio_canales'
-  | 'santuario_hormiguero';
+  | 'santuario_hormiguero'
+  | 'comun_lunar';
 
 export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
   // 1) Deep subterranean breach east of Galería de Seda Negra (no white mycelium nearby!)
@@ -276,6 +277,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'e_cuevas_zealot_1', kind: 'antZealot', x: 1840, y: 507, patrolMinX: 1720, patrolMaxX: 2010 },
       { id: 'e_cuevas_brute_1', kind: 'crimsonBrute', x: 2440, y: 723, patrolMinX: 2370, patrolMaxX: 2560 },
       { id: 'e_cuevas_mite_2', kind: 'crystalMite', x: 2920, y: 916, patrolMinX: 2790, patrolMaxX: 3090 },
+      { id: 'e_cuevas_scarab_1', kind: 'crystalScarab', x: 2660, y: 896, patrolMinX: 2540, patrolMaxX: 2860 },
     ],
     npcs: [
       {
@@ -298,6 +300,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         ],
         hostileLines: [
           'Por favor… no descargues ese rencor sobre quienes solo intentamos sobrevivir.',
+        ],
+        moonLines: [
+          '¿Ya conociste al de la armadura blanca, allá donde acaba el canal? Dice que arriba hay un espejo que mira sin hambre.',
+          'No sé si creerle… pero anoche soñé con una luz fría y, por primera vez, no temblé.',
         ],
       },
     ],
@@ -730,9 +736,9 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       // Main grand plaza floor at y=900 (all houses & NPCs rest flush here!)
       { x: -40, y: 900, w: 4000, h: 220, kind: 'mesostone' },
       // West arrival terrace flush with left exit
-      { x: -40, y: 760, w: 280, h: 140, kind: 'mesostone' },
+      { x: -40, y: 760, w: 280, h: 140, kind: 'crimsonbrick' },
       // East departure terrace flush with right exit
-      { x: 3600, y: 760, w: 340, h: 140, kind: 'mesostone' },
+      { x: 3600, y: 760, w: 340, h: 140, kind: 'crimsonbrick' },
       // Circular tiered walkways & bridges across the metropolis
       { x: 420, y: 690, w: 360, h: 24, kind: 'antbridge', oneWay: true },
       { x: 960, y: 635, w: 420, h: 24, kind: 'antbridge', oneWay: true },
@@ -815,6 +821,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'e_city_zealot_1', kind: 'antZealot', x: 1940, y: 487, patrolMinX: 1785, patrolMaxX: 2110 },
       { id: 'e_city_brute_1', kind: 'crimsonBrute', x: 2840, y: 548, patrolMinX: 2765, patrolMaxX: 3040 },
       { id: 'e_city_mite_1', kind: 'crystalMite', x: 3320, y: 636, patrolMinX: 3225, patrolMaxX: 3500 },
+      { id: 'e_city_scarab_1', kind: 'crystalScarab', x: 640, y: 856, patrolMinX: 460, patrolMaxX: 900 },
     ],
     npcs: [
       {
@@ -837,6 +844,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         hostileLines: [
           'No rompas los arcos que tanto nos costó levantar…',
         ],
+        moonLines: [
+          'Melchor pidió permiso para levantar su espejo en una plaza nueva, al este del barrio.',
+          'Diseñé yo las peanas de plata: por primera vez un arco que no sirve para guardarse del frío, sino para mirar.',
+        ],
       },
       {
         id: 'npc_ant_marcador',
@@ -857,6 +868,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         hostileLines: [
           'Entiendo… supongo que tampoco es fácil mirar estas piedras desde fuera.',
         ],
+        moonLines: [
+          'El ingeniero de blanco dice que la Marca de la Veta es un anzuelo. ¡Por las siete antenas!',
+          'Yo solo quería que Teya dejara de temblar… pero desde que subió a mirar su luna, ya no me pide el sello.',
+        ],
       },
       {
         id: 'npc_ant_voluntaria',
@@ -875,6 +890,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         ],
         hostileLines: [
           'No quiero pelear… solo quiero dejar de sentir tanto frío.',
+        ],
+        moonLines: [
+          'Melchor me dejó mirar por su aparato. Vi algo redondo y pálido, muy lejos, que no me pedía nada.',
+          'Ya no sueño con los ojos del cielo, viajero. Sueño con esa rueda quieta.',
         ],
       },
       {
@@ -895,6 +914,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         ],
         hostileLines: [
           'Entonces vete hacia el frío si tanto te agrada el silencio blanco.',
+        ],
+        moonLines: [
+          '¡Hereje de plata! Predica un espejo muerto para robarles el calor a mis hermanos.',
+          '¡La veta arde; su luna no calienta ni una sola antena!',
         ],
       },
     ],
@@ -943,8 +966,9 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: -40, y: 0, w: 60, h: 390, kind: 'mesostone' },
       { x: -40, y: 590, w: 60, h: 30, kind: 'mesostone' },
       { x: -40, y: 820, w: 60, h: 240, kind: 'mesostone' },
-      // Right wall
-      { x: 2780, y: 0, w: 80, h: 1060, kind: 'mesostone' },
+      // Right wall opening y=415..615 to the Común de la Luna
+      { x: 2780, y: 0, w: 80, h: 415, kind: 'mesostone' },
+      { x: 2780, y: 615, w: 80, h: 445, kind: 'crimsonbrick' },
       // Ceiling
       { x: -40, y: -40, w: 2900, h: 90, kind: 'mesostone' },
       // Canal basin floor
@@ -992,6 +1016,17 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         targetY: 590,
         direction: 'left',
       },
+      {
+        id: 'exit_canales_to_comun',
+        x: 2765,
+        y: 415,
+        w: 45,
+        h: 200,
+        targetRoom: 'comun_lunar',
+        targetX: 90,
+        targetY: 555,
+        direction: 'right',
+      },
     ],
     loreTablets: [
       {
@@ -1026,6 +1061,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'e_can_shield_1', kind: 'shieldAnt', x: 1960, y: 709, patrolMinX: 1860, patrolMaxX: 2220 },
       { id: 'e_can_zealot_1', kind: 'antZealot', x: 1960, y: 442, patrolMinX: 1865, patrolMaxX: 2110 },
       { id: 'e_can_skimmer_2', kind: 'cenoteSkimmer', x: 430, y: 715, patrolMinX: 340, patrolMaxX: 520 },
+      { id: 'e_can_acolyte_1', kind: 'moonAcolyte', x: 2500, y: 557, patrolMinX: 2400, patrolMaxX: 2700 },
     ],
     npcs: [
       {
@@ -1046,6 +1082,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         hostileLines: [
           'Cuídate cerca del agua… no hace falta pelear aquí.',
         ],
+        moonLines: [
+          'Medio barrio sube al Común de la Luna a oír al forastero de blanco. El otro medio ya no le habla.',
+          'Yo solo quiero que el agua siga corriendo y que nadie apague nada.',
+        ],
       },
       {
         id: 'npc_peregrino_cobre',
@@ -1065,6 +1105,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         ],
         hostileLines: [
           'He caminado demasiado lejos para levantar armas contra otro viajero.',
+        ],
+        moonLines: [
+          'En el este adoran la sal, en el oeste el cristal rojo… y ahora aquí, un espejo lejano.',
+          'Melchor al menos no promete calor: promete verdad. Es la primera oferta honesta que oigo en este mundo.',
         ],
       },
     ],
@@ -1106,8 +1150,8 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: 2380, y: 0, w: 80, h: 1000, kind: 'mesostone' },
       { x: -40, y: -40, w: 2520, h: 100, kind: 'mesostone' },
       // Floor with center descent opening x=1060..1380 back down to Ciudad de las Hormigas
-      { x: -40, y: 840, w: 1100, h: 160, kind: 'mesostone' },
-      { x: 1380, y: 840, w: 1100, h: 160, kind: 'mesostone' },
+      { x: -40, y: 840, w: 1100, h: 160, kind: 'crimsonbrick' },
+      { x: 1380, y: 840, w: 1100, h: 160, kind: 'crimsonbrick' },
       // Central altar dais bridge over the descent opening
       { x: 1020, y: 745, w: 400, h: 24, kind: 'antbridge', oneWay: true },
       { x: 460, y: 635, w: 320, h: 24, kind: 'antbridge', oneWay: true },
@@ -1191,6 +1235,10 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         hostileLines: [
           'Si apagas nuestra fogata, solo quedará el silencio frío de arriba.',
         ],
+        moonLines: [
+          'Si su luna es verdad, nuestra fogata es solo una hoguera de miedo. Si es mentira, la habremos apagado por un espejo.',
+          'No sé qué esperar, viajero. Pero no dejes que nadie te diga qué mirar.',
+        ],
       },
     ],
     props: [
@@ -1202,6 +1250,179 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: 1360, y: 60, kind: 'hangingLantern', scale: 1.15 },
       { x: 2100, y: 840, kind: 'redBannerPole', scale: 1.2 },
       { x: 1960, y: 840, kind: 'clayPots', scale: 1.05 },
+    ],
+  },
+  // 9) Común de la Luna — the birth of a new faith: Melchor's communal plaza lit by a projected moon
+  comun_lunar: {
+    id: 'comun_lunar',
+    name: 'Común de la Luna',
+    subtitle: 'Una plaza nueva donde se alaba un espejo lejano',
+    biome: 'moonCommune',
+    width: 3200,
+    height: 960,
+    mapX: 20,
+    mapY: 2,
+    mapW: 2,
+    mapH: 1,
+    ambientLight: 0.68,
+    starDensity: 0.02,
+    music: 'moonCommune',
+    houses: [
+      { id: 'h_comun_rot', x: 560, y: 760, w: 420, h: 200, variant: 'antCircular', hasWarmLight: false },
+    ],
+    platforms: [
+      // Left wall opening y=415..615 back to the Barrio de los Canales
+      { x: -40, y: 0, w: 60, h: 415, kind: 'moonashlar' },
+      { x: -40, y: 615, w: 60, h: 345, kind: 'moonashlar' },
+      { x: 3140, y: 0, w: 100, h: 960, kind: 'moonashlar' },
+      // Ceiling
+      { x: -40, y: -40, w: 3280, h: 100, kind: 'crimsonbrick' },
+      // Main plaza floor
+      { x: -40, y: 760, w: 3280, h: 200, kind: 'moonashlar' },
+      // West entry terrace flush with the canals
+      { x: -40, y: 615, w: 420, h: 145, kind: 'moonashlar' },
+      // Communal dais carrying the moon projector
+      { x: 1480, y: 700, w: 560, h: 60, kind: 'moonashlar' },
+      { x: 1250, y: 730, w: 210, h: 24, kind: 'moonashlar', oneWay: true },
+      { x: 2060, y: 730, w: 210, h: 24, kind: 'moonashlar', oneWay: true },
+      // Side galleries
+      { x: 540, y: 600, w: 300, h: 24, kind: 'moonashlar', oneWay: true },
+      { x: 2380, y: 600, w: 320, h: 24, kind: 'moonashlar', oneWay: true },
+      // Melchor's balcony (chalkboard + copper moon relic)
+      { x: 2560, y: 470, w: 480, h: 24, kind: 'moonashlar', oneWay: true },
+    ],
+    breakableWalls: [],
+    spikes: [],
+    exits: [
+      {
+        id: 'exit_comun_to_canales',
+        x: -20,
+        y: 415,
+        w: 45,
+        h: 200,
+        targetRoom: 'barrio_canales',
+        targetX: 2740,
+        targetY: 555,
+        direction: 'left',
+      },
+    ],
+    loreTablets: [
+      {
+        id: 'lore_comun_acta',
+        x: 1540,
+        y: 700,
+        title: 'Acta del Común',
+        subtitle: 'Grabada en plata sobre caliza',
+        kind: 'mesoStele',
+        lines: [
+          '«Nosotros, obreras y soldados de la colmena, fundamos este Común para mirar juntos hacia arriba sin pedir calor a cambio.»',
+          '«Melchor de la armadura blanca será nuestro Ingeniero hasta que la Luna se apague o hasta que dejemos de tener preguntas.»',
+          '«La fogata de la veta seguirá ardiendo en la ciudad. Nadie la apagará: solo dejaremos de temerle al frío.»',
+        ],
+      },
+      {
+        id: 'lore_comun_pizarra',
+        x: 2720,
+        y: 470,
+        title: 'Pizarra de Melchor',
+        subtitle: 'Números de cobre y tiza',
+        kind: 'mesoStele',
+        lines: [
+          '«Ciclo 29: el disco menguó un sexto. Repite cada 27 pasos de vigilia. No parpadea: responde.»',
+          '«Las estrellas cosidas pierden pulso cuando el disco crece. La Luna no fue hecha por manos de Starmaker: es anterior a ellos, y les sobrevivirá.»',
+          '«El frío de la ceniza baja de los ojos falsos, no de la rueda pálida. Nota: preguntar a la colmena si las antenas sueñan.»',
+        ],
+      },
+    ],
+    braziers: [{ id: 'brazier_comun', x: 1120, y: 760, name: 'Brasero de Plata del Común' }],
+    pickups: [
+      {
+        id: 'pickup_relic_comun',
+        x: 2840,
+        y: 420,
+        kind: 'relic',
+        name: 'Luna de Cobre',
+        description: 'Disco de cobre pulido que reproduce la rueda pálida. Aún huele a aceite de salinas y a tiza.',
+      },
+    ],
+    gates: [],
+    enemies: [
+      { id: 'e_comun_scarab_1', kind: 'crystalScarab', x: 820, y: 716, patrolMinX: 640, patrolMaxX: 1040 },
+    ],
+    npcs: [
+      {
+        id: 'npc_melchor',
+        name: 'Melchor',
+        title: 'Ingeniero de la Luna Naciente',
+        x: 1900,
+        y: 700,
+        visual: 'moonEngineer',
+        facing: -1,
+        introLines: [
+          'Ah… un visitante que camina en dos patas y huele a ceniza. No temas a mis vigías: solo desconfían de quien trae el calor rojo de la veta.',
+          'Mira hacia arriba, forastero. ¿Ves esa rueda pálida? No es una estrella cosida ni un ojo que acecha. Es la Luna. Yo la traje aquí.',
+          'Estudié a los que tejieron astros falsos. Aprendí a medir la luz que llega de verdad a través de la ceniza: un solo cuerpo, redondo, que calla y que vuelve cada noche.',
+          'Este traje me mantiene vivo en los pozos fríos donde aún se ve el cielo. Y este proyector la reproduce para mis hermanos hormiga, que nacieron sin techo y sin luna.',
+          'Los de la veta roja prometen calor. Yo no prometo calor: prometo verdad. ¿Y tú? ¿Qué es para ti la Luna?',
+        ],
+        repeatLines: [
+          'La Luna crece y mengua, pero nunca miente. Cuando la niebla baja, vuelve. Eso enseño a mis oyentes.',
+          'Mis vigías olfatean la veta en quien pasa. Diles que vienes de mi parte… si es que vienes de mi parte.',
+        ],
+        hostileLines: [
+          'Tú… tú cosiste esos ojos muertos que aterrorizan a las hormigas. Reconozco el hilo de la Estrella Lejana en tu capa.',
+          'No apartes la mirada. Mira la Luna. Mira lo que un Starmaker nunca pudo dar: una luz que no se apaga cuando dejas de cantarle.',
+        ],
+        hostilePrompt: 'Observar al ingeniero',
+      },
+      {
+        id: 'npc_oyente_balam',
+        name: 'Oyente Balam',
+        title: 'Obrero convertido',
+        x: 1660,
+        y: 700,
+        visual: 'moonConvert',
+        facing: 1,
+        introLines: [
+          'Antes cantaba a la veta como todos. Luego subí a escuchar al de blanco.',
+          'No es que la veta mintiera. Es que la Luna no pide nada: ni sello, ni fiebre, ni entregar a mi hermana a una grieta.',
+          'El Orador Rojo dice que estamos perdidos. Pero duermo sin brasero y ya no me tiemblan las antenas.',
+        ],
+        repeatLines: ['La rueda pálida vuelve cada noche. Yo subo a mirarla cada noche.'],
+        hostileLines: ['Tú cosiste los ojos del cielo. Balam no te responde. La Luna tampoco.'],
+      },
+      {
+        id: 'npc_oyente_ix',
+        name: 'Oyente Ix',
+        title: 'Primera nacida del Común',
+        x: 1980,
+        y: 700,
+        visual: 'moonConvert',
+        facing: -1,
+        introLines: [
+          '¡Mira, mira! Yo soy la primera larva que eclosionó bajo la Luna.',
+          'Melchor dice que no nací sin cielo: nací con un cielo nuevo, pequeño y plateado, que cabe en una plaza.',
+          'Cuando sea grande quiero medir estrellas de verdad, como él.',
+        ],
+        repeatLines: ['¿Tú también vienes a mirar la Luna? Yo le cuento mis cosas. Melchor dice que está bien.'],
+        hostileLines: ['El de blanco dice que no hay malas preguntas, pero tú me das miedo. Me voy junto al proyector.'],
+      },
+    ],
+    props: [
+      { x: 1780, y: 700, kind: 'moonProjector', scale: 1.0 },
+      { x: 1300, y: 760, kind: 'moonBanner', scale: 1.1 },
+      { x: 2220, y: 760, kind: 'moonBanner', scale: 1.1, flip: true },
+      { x: 2600, y: 470, kind: 'moonChalk', scale: 1.0 },
+      { x: 1470, y: 760, kind: 'mesoColumn', scale: 1.05 },
+      { x: 2050, y: 760, kind: 'mesoColumn', scale: 1.05 },
+      { x: 380, y: 760, kind: 'crystalClusterBig', scale: 1.0 },
+      { x: 1020, y: 760, kind: 'crystalClusterBig', scale: 0.9, flip: true },
+      { x: 1240, y: 760, kind: 'clayPots', scale: 1.0 },
+      { x: 2460, y: 760, kind: 'clayPots', scale: 1.0 },
+      { x: 2320, y: 760, kind: 'moonBanner', scale: 0.95 },
+      { x: 420, y: 50, kind: 'hangingRoots', scale: 1.2 },
+      { x: 980, y: 50, kind: 'hangingRoots', scale: 1.1 },
+      { x: 2300, y: 50, kind: 'hangingLantern', scale: 1.0 },
     ],
   },
 };

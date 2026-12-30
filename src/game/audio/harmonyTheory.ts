@@ -501,6 +501,28 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         metalPulse: getPattern(5, 12),
       };
 
+    case 'moonCommune':
+      // Melchor's lunar nocturne: slow F Lydian, a serene rising "moonrise" figure in the music box
+      return {
+        bpm: 64,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'F lydian',
+        droneMidis: [29, 36, 41],
+        windLevel: 0.016,
+        droneLevel: 0.058,
+        reverbWet: 0.8,
+        delayWet: 0.5,
+        progressionA: ['Fmaj7#11', 'G6', 'Am9', 'Cmaj7'],
+        progressionB: ['D9', 'Em7', 'Fmaj7#11', 'G6'],
+        melodyA: [0, null, 4, null, 7, null, 9, null, 12, null, null, 11, 7, null, null, null],
+        melodyB: [7, null, 4, 2, 4, null, 7, null, 9, null, 7, 4, null, null, null, null],
+        chimePattern: [null, null, 7, null, null, null, 11, null, null, null, 12, null, null, 11, null, null],
+        harpPulse: getPattern(5, 16),
+        drumPulse: getPattern(1, 16),
+        metalPulse: getPattern(3, 16),
+      };
+
     case 'silence':
       return {
         bpm: 44,

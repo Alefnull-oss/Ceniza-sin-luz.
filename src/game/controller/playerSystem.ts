@@ -79,7 +79,8 @@ export function applyHarkenbellFactionEffect(
     enemy.kind === 'crimsonBrute' ||
     enemy.kind === 'antZealot' ||
     enemy.kind === 'shieldAnt' ||
-    enemy.kind === 'crystalMite';
+    enemy.kind === 'crystalMite' ||
+    enemy.kind === 'crystalScarab';
 
   if (isCrimson) {
     enemy.frenzyTimer = 3.8;
@@ -800,7 +801,7 @@ export function executeDiveImpact(ctx: ControllerContext): void {
         }
         continue;
       }
-      e.hp -= Math.round(p.nailDamage * diveMult);
+      e.hp -= Math.round(p.nailDamage * diveMult * scarabVulnerability(e));
       e.hitFlashTimer = 0.09;
       e.knockVx = Math.sign(e.x + e.w / 2 - cx || 1) * 320;
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 12);
@@ -809,6 +810,7 @@ export function executeDiveImpact(ctx: ControllerContext): void {
       if (killed) {
         e.state = 'ko';
         e.koTimer = 0.35;
+        spawnEnemyDeathBurst(ctx, e);
       } else if (isBell) {
         applyHarkenbellFactionEffect(ctx, e, false);
       }
@@ -970,7 +972,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
           continue;
         }
       }
-      e.hp -= slashDmg;
+      e.hp -= Math.round(slashDmg * scarabVulnerability(e));
       e.hitFlashTimer = 0.07;
       e.knockVx = (p.slashDir === 'left' ? -1 : p.slashDir === 'right' ? 1 : e.x + e.w / 2 >= p.x + p.w / 2 ? 1 : -1) * (isBell ? 200 : 260);
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 11);
@@ -991,6 +993,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
       if (killed) {
         e.state = 'ko';
         e.koTimer = 0.35;
+        spawnEnemyDeathBurst(ctx, e);
       } else if (isBell) {
         applyHarkenbellFactionEffect(ctx, e, false);
       }
@@ -1076,4 +1079,38 @@ export function resolveSlashHits(ctx: ControllerContext): void {
       ctx.emitHud();
     }
   }
+}
+
+/** Act 2: a dizzy scarab (cracked open while recovering) takes double damage. */
+function scarabVulnerability(e: EnemyState): number {
+  return e.kind === 'crystalScarab' && e.state === 'recover' ? 2 : 1;
+}
+
+/**
+ * Act 2 signature: crystal fauna shatters when slain into a short-lived spray of parryable shards
+ * (the mite bursts upward, the scarab sprays sideways). Called from both player kill sites.
+ */
+export function spawnEnemyDeathBurst(ctx: ControllerContext, e: EnemyState): void {
+  if (e.kind !== 'crystalMite' && e.kind !== 'crystalScarab') return;
+  const cx = e.x + e.w / 2;
+  const cy = e.y + e.h / 2;
+  const isMite = e.kind === 'crystalMite';
+  const angles = isMite ? [-2.5, -1.57, -0.64] : [2.8, 3.4, 2.0, 1.14, -3.14];
+  for (const a of angles) {
+    const speed = isMite ? 150 : 165;
+    ctx.projectiles.push({
+      id: `shard_${++ctx.projCounter}`,
+      x: cx,
+      y: cy,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed + (isMite ? -20 : 0),
+      radius: isMite ? 5 : 6,
+      fromBoss: false,
+      parryable: true,
+      life: isMite ? 0.75 : 0.85,
+      maxLife: isMite ? 0.75 : 0.85,
+      color: 'scarlet',
+    });
+  }
+  ctx.burstParticles(cx, cy, isMite ? 8 : 12, '#ff6b5c', 140, 160, 'spark');
 }

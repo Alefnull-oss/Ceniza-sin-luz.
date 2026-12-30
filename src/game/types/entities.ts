@@ -115,6 +115,8 @@ export interface EnemyState {
   stunTimer?: number;
   frenzyTimer?: number;
   frenzyCharges?: number;
+  /** Act 2 crystalScarab: wall rebounds performed during the current roll */
+  bounceCount?: number;
 }
 
 export type BossMove =

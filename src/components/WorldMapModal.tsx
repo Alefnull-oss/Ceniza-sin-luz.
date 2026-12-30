@@ -128,6 +128,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
       const hasLitBrazier = r.braziers.some((b) => hud.litBraziers.includes(b.id));
       const isAct2Crimson = r.biome === 'crimsonCaves' || r.biome === 'antCity';
       const isCenote = r.biome === 'cenote';
+      const isMoon = r.biome === 'moonCommune';
 
       rc.rectangle(x, y, w, h, {
         seed: r.id.length * 13 + r.mapX * 7,
@@ -137,9 +138,11 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
           : isVisited
             ? r.isBossRoom
               ? 'rgba(130, 50, 38, 0.32)'
-              : isCenote
-                ? 'rgba(26, 94, 102, 0.38)'
-                : isAct2Crimson
+              : isMoon
+                ? 'rgba(150, 160, 186, 0.42)'
+                : isCenote
+                  ? 'rgba(26, 94, 102, 0.38)'
+                  : isAct2Crimson
                   ? 'rgba(92, 24, 34, 0.42)'
                   : r.isSecret
                     ? 'rgba(42, 62, 82, 0.34)'
@@ -153,9 +156,11 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
           : isVisited
             ? r.isBossRoom
               ? '#d89a56'
-              : isCenote
-                ? '#64ccc4'
-                : isAct2Crimson
+              : isMoon
+                ? '#dde6f4'
+                : isCenote
+                  ? '#64ccc4'
+                  : isAct2Crimson
                   ? '#b84252'
                   : r.isSecret
                     ? '#a8c7d8'

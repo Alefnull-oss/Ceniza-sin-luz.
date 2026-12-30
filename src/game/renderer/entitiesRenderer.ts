@@ -674,6 +674,78 @@ export function drawProjectiles(
   drawGlow: DrawGlowFn
 ): void {
   for (const pr of list) {
+    // ---- Act 2 crimson-fauna projectile styles --------------------------------
+    if (pr.style === 'wave' && pr.floorY !== undefined && pr.color === 'scarlet') {
+      // Racing crest of veta glass shards sent by the brute's slam
+      const size = pr.size ?? 1;
+      const hgt = 66 * size;
+      const fade = Math.min(1, pr.life * 3);
+      ctx.save();
+      ctx.translate(pr.x, pr.floorY);
+      ctx.globalAlpha = fade;
+      drawGlow(ctx, 'crimson', 0, -hgt * 0.4, hgt * 0.8, 0.55);
+      ctx.fillStyle = '#8c1b2c';
+      ctx.strokeStyle = '#ff8d93';
+      ctx.lineWidth = 1.2;
+      for (let k = 0; k < 4; k++) {
+        const u = k / 3;
+        const x = (u - 0.5) * 22;
+        const hh = hgt * (0.55 + 0.45 * Math.sin(u * Math.PI));
+        ctx.beginPath();
+        ctx.moveTo(x - 4, 0);
+        ctx.lineTo(x + Math.sign(pr.vx) * 2, -hh);
+        ctx.lineTo(x + 4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(255,140,130,${0.4 * fade})`;
+      ctx.fillRect(-14, -3, 28, 3);
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'pillar' && pr.floorY !== undefined && pr.color === 'pale') {
+      // Lunar convert's moonlight: a pale disc marks the floor, then a column falls
+      ctx.save();
+      if ((pr.tell ?? 0) > 0) {
+        const prog = 1 - (pr.tell ?? 0) / ((pr.maxLife - 0.7) || 0.5);
+        ctx.translate(pr.x, pr.floorY);
+        ctx.scale(1, 0.3);
+        ctx.strokeStyle = `rgba(226,236,248,${0.35 + prog * 0.5})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 46 - prog * 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(226,236,248,${0.12 + prog * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 40 - prog * 10, 0, Math.PI * 2);
+        ctx.arc(12 - prog * 3, -2, 34 - prog * 9, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+      } else {
+        const active = Math.min(1, pr.life / 0.7);
+        const hgt = 230 * Math.min(1, (0.7 - pr.life) * 8 + 0.2);
+        ctx.translate(pr.x, pr.floorY);
+        ctx.globalAlpha = active * 0.85;
+        drawGlow(ctx, 'silver', 0, -hgt * 0.5, hgt * 0.7, 0.6);
+        const pg = ctx.createLinearGradient(-22, 0, 22, 0);
+        pg.addColorStop(0, 'rgba(226,236,248,0)');
+        pg.addColorStop(0.5, 'rgba(244,247,252,0.92)');
+        pg.addColorStop(1, 'rgba(226,236,248,0)');
+        ctx.fillStyle = pg;
+        ctx.fillRect(-22, -hgt, 44, hgt);
+        for (let k = 0; k < 4; k++) {
+          const u = (time * 2 + k / 4) % 1;
+          ctx.fillStyle = `rgba(255,255,255,${0.7 * (1 - u)})`;
+          ctx.beginPath();
+          ctx.arc(0, -hgt + u * hgt, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      continue;
+    }
+
     // ---- Act 1.5 carillon projectile styles ----------------------------------
     if (pr.style === 'wave' && pr.floorY !== undefined) {
       const size = pr.size ?? 1;

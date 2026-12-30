@@ -1,7 +1,7 @@
 import type { EnemyState, HouseDeco, NpcAnimState, NpcDef, Platform, PropDeco } from '../types';
 import type { DrawGlowFn, RenderState } from './types';
 
-function drawCircularRingMotif(
+export function drawCircularRingMotif(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
@@ -26,7 +26,7 @@ function drawCircularRingMotif(
   ctx.restore();
 }
 
-function drawGrecaBand(
+export function drawGrecaBand(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -48,258 +48,6 @@ function drawGrecaBand(
     ctx.lineTo(gx + step * 0.25, y + h * 0.3);
   }
   ctx.stroke();
-  ctx.restore();
-}
-
-export function drawAct2Backdrop(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  state: RenderState
-): void {
-  const biome = state.room.biome;
-  const camX = state.cameraX;
-  const camY = state.cameraY;
-  const time = state.time;
-
-  ctx.save();
-
-  if (biome === 'crimsonCaves') {
-    // Rich multi-layered subterranean cavern with warm amber-copper haze & mineral crystal veins
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#09050b');
-    bgGrad.addColorStop(0.45, '#190a12');
-    bgGrad.addColorStop(0.82, '#291018');
-    bgGrad.addColorStop(1, '#31131b');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle deep chasm warmth glow
-    const warmGrad = ctx.createRadialGradient(width * 0.5, height * 0.88, 40, width * 0.5, height * 0.78, width * 0.72);
-    warmGrad.addColorStop(0, 'rgba(214, 72, 62, 0.14)');
-    warmGrad.addColorStop(0.55, 'rgba(130, 32, 46, 0.08)');
-    warmGrad.addColorStop(1, 'rgba(20, 8, 12, 0)');
-    ctx.fillStyle = warmGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    // Far monumental subterranean vault arches & aqueduct viaducts (0.14x parallax)
-    const p0 = -(camX * 0.14) % 520;
-    ctx.fillStyle = '#12070d';
-    for (let x = p0 - 520; x < width + 520; x += 520) {
-      ctx.beginPath();
-      ctx.moveTo(x, height);
-      ctx.lineTo(x, height * 0.22);
-      ctx.quadraticCurveTo(x + 260, height * 0.02, x + 520, height * 0.22);
-      ctx.lineTo(x + 520, height);
-      ctx.lineTo(x + 448, height);
-      ctx.lineTo(x + 448, height * 0.34);
-      ctx.quadraticCurveTo(x + 260, height * 0.12, x + 72, height * 0.34);
-      ctx.lineTo(x + 72, height);
-      ctx.closePath();
-      ctx.fill();
-
-      // Distant hanging lantern dots along far aqueduct spans
-      const flicker = 0.72 + Math.sin(time * 2.5 + x * 0.04) * 0.22;
-      ctx.fillStyle = `rgba(244, 174, 96, ${0.42 * flicker})`;
-      ctx.beginPath();
-      ctx.arc(x + 260, height * 0.26, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#12070d';
-    }
-
-    // Midground crystal-veined stalactites, waterfall streaks & distant crystal spires (0.3x parallax)
-    const p2 = -(camX * 0.3) % 360;
-    for (let x = p2 - 360; x < width + 360; x += 360) {
-      ctx.fillStyle = '#1c0b12';
-      ctx.beginPath();
-      ctx.moveTo(x + 24, 0);
-      ctx.lineTo(x + 58, height * 0.29);
-      ctx.lineTo(x + 82, height * 0.18);
-      ctx.lineTo(x + 104, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      // Distant waterfall mist column
-      const flowShift = (time * 38) % 90;
-      const wfGrad = ctx.createLinearGradient(x + 148, 0, x + 148, height);
-      wfGrad.addColorStop(0, 'rgba(196, 128, 122, 0.05)');
-      wfGrad.addColorStop(0.6, 'rgba(218, 148, 136, 0.09)');
-      wfGrad.addColorStop(1, 'rgba(180, 92, 92, 0.03)');
-      ctx.fillStyle = wfGrad;
-      ctx.fillRect(x + 142, height * 0.24, 14, height * 0.76);
-      ctx.fillStyle = 'rgba(255, 212, 200, 0.1)';
-      ctx.fillRect(x + 146, height * 0.24 + flowShift * 3, 4, 34);
-
-      // Glowing clustered crystal ridge in midground
-      const pulse = 0.62 + Math.sin(time * 1.9 + x * 0.025) * 0.18;
-      ctx.fillStyle = `rgba(188, 36, 56, ${0.3 * pulse})`;
-      ctx.beginPath();
-      ctx.moveTo(x + 218, height);
-      ctx.lineTo(x + 240, height * 0.64);
-      ctx.lineTo(x + 260, height * 0.76);
-      ctx.lineTo(x + 278, height * 0.58);
-      ctx.lineTo(x + 298, height);
-      ctx.closePath();
-      ctx.fill();
-
-      // Mineral highlight veins inside pillar
-      ctx.strokeStyle = `rgba(244, 132, 114, ${0.24 * pulse})`;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(x + 58, height * 0.04);
-      ctx.quadraticCurveTo(x + 68, height * 0.16, x + 56, height * 0.27);
-      ctx.stroke();
-    }
-
-    // Floating warm cavern embers drifting slowly upward
-    for (let i = 0; i < 20; i++) {
-      const mx = ((i * 197 + time * 14 - camX * 0.25) % (width + 80) + width + 80) % (width + 80) - 40;
-      const my = ((i * 131 - time * (16 + (i % 4) * 5)) % height + height) % height;
-      const alpha = 0.18 + Math.sin(time * 2.4 + i) * 0.12;
-      ctx.fillStyle = i % 3 === 0 ? `rgba(250, 198, 126, ${alpha})` : `rgba(240, 96, 108, ${alpha})`;
-      ctx.beginPath();
-      ctx.arc(mx, my, 1.4 + (i % 2) * 0.9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (biome === 'cenote') {
-    // Deep serene limestone karst cenote with layered jade water-mist and daylight oculus shafts
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#071620');
-    bgGrad.addColorStop(0.45, '#0b2532');
-    bgGrad.addColorStop(0.85, '#08202c');
-    bgGrad.addColorStop(1, '#04121b');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    // Overhead skylight oculus shaft + secondary slanted light rays
-    const oculusX = width * 0.5 - (camX - 520) * 0.07;
-    const beamGrad = ctx.createLinearGradient(oculusX, 0, oculusX, height * 0.96);
-    beamGrad.addColorStop(0, 'rgba(176, 246, 248, 0.36)');
-    beamGrad.addColorStop(0.48, 'rgba(72, 192, 202, 0.18)');
-    beamGrad.addColorStop(1, 'rgba(28, 118, 134, 0.02)');
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(oculusX - 135, 0);
-    ctx.lineTo(oculusX + 135, 0);
-    ctx.lineTo(oculusX + 310, height);
-    ctx.lineTo(oculusX - 310, height);
-    ctx.closePath();
-    ctx.fill();
-
-    // Distant carved limestone terraces & circular sunken shrines (0.2x parallax)
-    const p1 = -(camX * 0.2) % 420;
-    for (let x = p1 - 420; x < width + 420; x += 420) {
-      ctx.fillStyle = '#071b24';
-      ctx.fillRect(x + 18, height * 0.36, 150, height * 0.64);
-      ctx.fillRect(x + 44, height * 0.26, 98, height * 0.11);
-      ctx.fillStyle = 'rgba(104, 192, 186, 0.12)';
-      ctx.fillRect(x + 44, height * 0.26, 98, 4);
-      drawCircularRingMotif(ctx, x + 93, height * 0.5, 28, 'rgba(122, 214, 206, 0.14)', 1.2);
-
-      // Gentle falling water droplet ribbon
-      ctx.fillStyle = 'rgba(166, 238, 242, 0.1)';
-      ctx.fillRect(x + 318, 0, 5, height);
-
-      // Hanging vines / roots swaying slowly
-      const sway = Math.sin(time * 0.9 + x * 0.02) * 9;
-      ctx.strokeStyle = 'rgba(66, 140, 128, 0.42)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(x + 215, 0);
-      ctx.quadraticCurveTo(x + 215 + sway, height * 0.24, x + 210 + sway * 1.3, height * 0.54);
-      ctx.moveTo(x + 258, 0);
-      ctx.quadraticCurveTo(x + 258 - sway, height * 0.2, x + 264 - sway, height * 0.42);
-      ctx.stroke();
-    }
-
-    // Drifting bioluminescent jade water motes
-    for (let i = 0; i < 18; i++) {
-      const mx = ((i * 211 + Math.sin(time + i) * 28 - camX * 0.2) % (width + 80) + width + 80) % (width + 80) - 40;
-      const my = ((i * 119 - time * (9 + (i % 3) * 4)) % height + height) % height;
-      ctx.fillStyle = `rgba(154, 248, 238, ${0.2 + Math.sin(time * 2 + i) * 0.1})`;
-      ctx.beginPath();
-      ctx.arc(mx, my, 1.5 + (i % 2) * 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (biome === 'antCity') {
-    // Monumental subterranean Mesoamerican & Circular Hive metropolis
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#0a070d');
-    bgGrad.addColorStop(0.45, '#190e15');
-    bgGrad.addColorStop(0.85, '#29141a');
-    bgGrad.addColorStop(1, '#31161b');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    // Warm horizon bounce glow from hundreds of distant city braziers
-    const horizonGlow = ctx.createLinearGradient(0, height * 0.55, 0, height);
-    horizonGlow.addColorStop(0, 'rgba(220, 118, 66, 0)');
-    horizonGlow.addColorStop(1, 'rgba(218, 92, 58, 0.18)');
-    ctx.fillStyle = horizonGlow;
-    ctx.fillRect(0, height * 0.55, width, height * 0.45);
-
-    // Far skyline: stepped pyramids & glowing circular hive towers (0.16x parallax)
-    const p1 = -(camX * 0.16) % 580;
-    const parallaxY = -(camY * 0.05);
-    for (let x = p1 - 580; x < width + 580; x += 580) {
-      const baseY = height * 0.96 + parallaxY;
-      // Stepped pyramid silhouette with subtle warm rim light
-      ctx.fillStyle = '#150b11';
-      for (let tier = 0; tier < 5; tier++) {
-        const tw = 260 - tier * 42;
-        const tx = x + 28 + tier * 21;
-        const ty = baseY - (tier + 1) * 52;
-        ctx.fillRect(tx, ty, tw, 54);
-        ctx.fillStyle = 'rgba(214, 146, 86, 0.12)';
-        ctx.fillRect(tx, ty, tw, 2);
-        ctx.fillStyle = '#150b11';
-      }
-
-      // Colossal circular rotunda silhouette with lantern rings
-      const rotX = x + 412;
-      const rotY = height * 0.54 + parallaxY;
-      ctx.fillStyle = '#190e14';
-      ctx.fillRect(rotX - 88, rotY, 176, height - rotY + 40);
-      ctx.beginPath();
-      ctx.arc(rotX, rotY, 102, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(222, 148, 92, 0.18)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      const flicker = 0.72 + Math.sin(time * 2.1 + x * 0.03) * 0.16;
-      ctx.fillStyle = `rgba(244, 152, 82, ${0.32 * flicker})`;
-      ctx.beginPath();
-      ctx.arc(rotX, rotY, 26, 0, Math.PI * 2);
-      ctx.arc(rotX - 48, rotY + 84, 12, 0, Math.PI * 2);
-      ctx.arc(rotX + 48, rotY + 84, 12, 0, Math.PI * 2);
-      ctx.arc(rotX, rotY + 128, 10, 0, Math.PI * 2);
-      ctx.fill();
-      drawCircularRingMotif(ctx, rotX, rotY, 60, 'rgba(214, 108, 78, 0.18)', 1.2);
-    }
-
-    // Suspended rope-and-stone causeways with tiny lantern garlands (0.28x parallax)
-    const p2 = -(camX * 0.28) % 640;
-    for (let x = p2 - 640; x < width + 640; x += 640) {
-      ctx.strokeStyle = 'rgba(92, 52, 48, 0.44)';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(x, height * 0.42);
-      ctx.quadraticCurveTo(x + 320, height * 0.51, x + 640, height * 0.42);
-      ctx.stroke();
-      for (let i = 1; i < 6; i++) {
-        const u = i / 6;
-        const lx = x + u * 640;
-        const ly = (1 - u) * (1 - u) * (height * 0.42) + 2 * (1 - u) * u * (height * 0.51) + u * u * (height * 0.42);
-        const tw = 0.7 + Math.sin(time * 3.1 + i + x * 0.02) * 0.25;
-        ctx.fillStyle = `rgba(255, 192, 112, ${0.46 * tw})`;
-        ctx.beginPath();
-        ctx.arc(lx, ly + 8, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
   ctx.restore();
 }
 
@@ -411,132 +159,6 @@ export function drawWaterZones(
   }
 }
 
-export function drawAct2Platform(
-  ctx: CanvasRenderingContext2D,
-  p: Platform,
-  state: RenderState
-): boolean {
-  if (p.kind !== 'crimsonstone' && p.kind !== 'mesostone' && p.kind !== 'antbridge') {
-    return false;
-  }
-
-  ctx.save();
-
-  if (p.kind === 'crimsonstone') {
-    ctx.fillStyle = '#150a0f';
-    ctx.fillRect(p.x, p.y, p.w, p.h);
-
-    if (p.h >= 36) {
-      ctx.strokeStyle = 'rgba(180, 44, 62, 0.2)';
-      ctx.lineWidth = 1.2;
-      for (let sy = p.y + 26; sy < p.y + p.h - 10; sy += 32) {
-        ctx.beginPath();
-        ctx.moveTo(p.x + 6, sy);
-        ctx.lineTo(p.x + p.w - 6, sy + 4);
-        ctx.stroke();
-      }
-      // Subtle glowing mineral veins embedded in the stone
-      ctx.strokeStyle = 'rgba(226, 68, 82, 0.38)';
-      ctx.lineWidth = 1.5;
-      for (let vx = p.x + 64; vx < p.x + p.w - 40; vx += 148) {
-        ctx.beginPath();
-        ctx.moveTo(vx, p.y + 8);
-        ctx.lineTo(vx + 14, p.y + Math.min(p.h - 8, 46));
-        ctx.lineTo(vx + 4, p.y + Math.min(p.h - 4, 82));
-        ctx.stroke();
-      }
-    }
-
-    if (p.h >= 20 && p.y > 0) {
-      ctx.fillStyle = '#381520';
-      ctx.fillRect(p.x, p.y, p.w, 11);
-      ctx.fillStyle = '#a83444';
-      ctx.fillRect(p.x, p.y, p.w, 3.4);
-      ctx.fillStyle = '#f2a49f';
-      ctx.fillRect(p.x, p.y, p.w, 1.4);
-    }
-  } else if (p.kind === 'mesostone') {
-    const isCenote = state.room.biome === 'cenote';
-    ctx.fillStyle = isCenote ? '#172329' : '#201e23';
-    ctx.fillRect(p.x, p.y, p.w, p.h);
-
-    if (p.h >= 48) {
-      // Talud-tablero carved relief panels with Mesoamerican greca borders
-      for (let bx = p.x + 24; bx < p.x + p.w - 68; bx += 136) {
-        const pw = Math.min(104, p.x + p.w - bx - 14);
-        const ph = Math.min(54, p.h - 28);
-        if (pw > 36 && ph > 24) {
-          ctx.fillStyle = isCenote ? '#0f181d' : '#141318';
-          ctx.fillRect(bx, p.y + 18, pw, ph);
-          ctx.strokeStyle = isCenote ? 'rgba(110, 184, 178, 0.24)' : 'rgba(208, 152, 92, 0.26)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(bx, p.y + 18, pw, ph);
-          drawCircularRingMotif(
-            ctx,
-            bx + pw * 0.5,
-            p.y + 18 + ph * 0.5,
-            Math.min(13, ph * 0.34),
-            isCenote ? 'rgba(122, 212, 202, 0.34)' : 'rgba(218, 154, 88, 0.34)',
-            1.1
-          );
-        }
-      }
-      if (p.w > 180) {
-        drawGrecaBand(
-          ctx,
-          p.x + 12,
-          p.y + p.h - 20,
-          p.w - 24,
-          12,
-          isCenote ? 'rgba(104, 178, 172, 0.16)' : 'rgba(198, 134, 84, 0.18)'
-        );
-      }
-    }
-
-    if (p.h >= 20 && p.y > 0) {
-      ctx.fillStyle = isCenote ? '#2c4146' : '#3a3438';
-      ctx.fillRect(p.x, p.y, p.w, 14);
-      ctx.fillStyle = isCenote ? '#549a94' : '#b86c48';
-      ctx.fillRect(p.x, p.y + 11, p.w, 3);
-      ctx.fillStyle = isCenote ? '#a6e2dc' : '#e2cda8';
-      ctx.fillRect(p.x, p.y, p.w, 2.5);
-    }
-  } else {
-    // 'antbridge': carved copper-ringed timber causeway with stepped brackets
-    ctx.fillStyle = '#33201b';
-    ctx.fillRect(p.x, p.y, p.w, 11);
-    ctx.fillStyle = '#9c563a';
-    ctx.fillRect(p.x, p.y, p.w, 4);
-    ctx.fillStyle = '#ebb87c';
-    ctx.fillRect(p.x, p.y, p.w, 1.4);
-
-    // Individual woven plank seams
-    ctx.strokeStyle = 'rgba(20, 10, 10, 0.45)';
-    ctx.lineWidth = 1.2;
-    for (let px = p.x + 18; px < p.x + p.w - 10; px += 18) {
-      ctx.beginPath();
-      ctx.moveTo(px, p.y);
-      ctx.lineTo(px, p.y + 11);
-      ctx.stroke();
-    }
-
-    ctx.strokeStyle = 'rgba(218, 144, 86, 0.62)';
-    ctx.lineWidth = 1.8;
-    for (let rx = p.x + 28; rx < p.x + p.w - 22; rx += 56) {
-      ctx.beginPath();
-      ctx.arc(rx, p.y + 16, 10, Math.PI, 0, true);
-      ctx.stroke();
-      ctx.fillStyle = '#edc086';
-      ctx.beginPath();
-      ctx.arc(rx, p.y + 5.5, 1.9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.restore();
-  return true;
-}
-
 export function drawAct2Prop(
   ctx: CanvasRenderingContext2D,
   prop: PropDeco,
@@ -560,9 +182,184 @@ export function drawAct2Prop(
     kind !== 'mesoColumn' &&
     kind !== 'crystalClusterBig' &&
     kind !== 'hangingRoots' &&
-    kind !== 'crimsonShrine'
+    kind !== 'crimsonShrine' &&
+    kind !== 'moonProjector' &&
+    kind !== 'moonBanner' &&
+    kind !== 'moonChalk'
   ) {
     return false;
+  }
+
+  if (kind === 'moonProjector') {
+    // Melchor's lunar projector: a copper tripod gimbal aiming a pale glass disc at the vault
+    const pulse = 0.8 + Math.sin(time * 1.6) * 0.12;
+    drawGlow(ctx, 'silver', 0, -120, 96 * pulse, 0.5);
+    // light column rising toward the projected moon
+    const col = ctx.createLinearGradient(0, -430, 0, -60);
+    col.addColorStop(0, 'rgba(226,236,248,0.02)');
+    col.addColorStop(1, `rgba(226,236,248,${0.16 * pulse})`);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(-14, -64);
+    ctx.lineTo(-48, -430);
+    ctx.lineTo(48, -430);
+    ctx.lineTo(14, -64);
+    ctx.closePath();
+    ctx.fill();
+    // tripod
+    ctx.strokeStyle = '#6b4730';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-22, 0);
+    ctx.lineTo(0, -46);
+    ctx.moveTo(22, 0);
+    ctx.lineTo(0, -46);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -46);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,236,248,0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // copper column with gear rings
+    ctx.fillStyle = '#9c6a3c';
+    ctx.fillRect(-7, -118, 14, 74);
+    ctx.fillStyle = '#c98c52';
+    ctx.fillRect(-7, -118, 4, 74);
+    ctx.fillStyle = '#5a3a26';
+    ctx.fillRect(5, -118, 2, 74);
+    ctx.strokeStyle = '#df9e5a';
+    ctx.lineWidth = 2;
+    for (const gy of [-58, -84]) {
+      ctx.beginPath();
+      ctx.arc(0, gy, 12, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // fuel vials: crimson veta + pale moon dust
+    ctx.strokeStyle = '#df9e5a';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#ff4b5e';
+    ctx.fillRect(-20, -73, 6, 22);
+    ctx.strokeRect(-20, -73, 6, 22);
+    ctx.fillStyle = '#f4f7fc';
+    ctx.fillRect(14, -73, 6, 22);
+    ctx.strokeRect(14, -73, 6, 22);
+    // gimbal ring & glass disc
+    ctx.strokeStyle = '#c98c52';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, -140, 46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#df9e5a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, -140, 52, 0, Math.PI * 2);
+    ctx.stroke();
+    const dg = ctx.createRadialGradient(-10, -152, 4, 0, -144, 40);
+    dg.addColorStop(0, '#ffffff');
+    dg.addColorStop(0.6, '#dfe8f6');
+    dg.addColorStop(1, '#9fb3d4');
+    ctx.fillStyle = dg;
+    ctx.beginPath();
+    ctx.ellipse(0, -144, 36, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c98c52';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(160,180,210,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-30, -144);
+    ctx.lineTo(30, -144);
+    ctx.moveTo(0, -173);
+    ctx.lineTo(0, -115);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(140,160,190,0.55)';
+    ctx.beginPath();
+    ctx.arc(0, -146, 9, 0, Math.PI * 2);
+    ctx.arc(3, -147, 8, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    return true;
+  }
+
+  if (kind === 'moonBanner') {
+    const wave = Math.sin(time * 2.1 + prop.x * 0.03) * 6;
+    ctx.strokeStyle = '#5a5f70';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -130);
+    ctx.stroke();
+    ctx.fillStyle = '#c9d3e2';
+    ctx.fillRect(-17, -130, 34, 6);
+    ctx.fillStyle = '#dfe6f2';
+    ctx.strokeStyle = '#f4f7fc';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-13, -124);
+    ctx.lineTo(13, -124);
+    ctx.lineTo(11 + wave, -36);
+    ctx.lineTo(wave, -52);
+    ctx.lineTo(-11 + wave, -36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7c88a6';
+    ctx.beginPath();
+    ctx.arc(wave * 0.4, -86, 8, 0, Math.PI * 2);
+    ctx.arc(wave * 0.4 + 4, -87, 7, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(124,136,166,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(wave * 0.6, -62);
+    ctx.lineTo(wave * 0.6, -46);
+    ctx.stroke();
+    return true;
+  }
+
+  if (kind === 'moonChalk') {
+    // Melchor's chalkboard: copper-framed slate with moon phases and sums
+    ctx.strokeStyle = '#6b4730';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-18, 0);
+    ctx.lineTo(-12, -58);
+    ctx.moveTo(18, 0);
+    ctx.lineTo(12, -58);
+    ctx.stroke();
+    ctx.fillStyle = '#1a1d28';
+    ctx.fillRect(-34, -104, 68, 50);
+    ctx.strokeStyle = '#c98c52';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(-34, -104, 68, 50);
+    ctx.strokeStyle = 'rgba(226,236,248,0.75)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      const px = -23 + i * 15;
+      ctx.beginPath();
+      ctx.arc(px, -88, 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(226,236,248,0.75)';
+      ctx.beginPath();
+      if (i === 1) ctx.arc(px, -88, 5, Math.PI * 0.5, Math.PI * 1.5);
+      else if (i === 2) ctx.arc(px, -88, 5, 0, Math.PI * 2);
+      if (i > 0) ctx.fill();
+    }
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-27, -70 + i * 7);
+      ctx.lineTo(-27 + 20 + i * 9, -70 + i * 7);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.ellipse(18, -68, 10, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(226,236,248,0.8)';
+    ctx.beginPath();
+    ctx.arc(18 + 10, -68, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    return true;
   }
 
   if (kind === 'explodedAntHusk') {
@@ -1219,6 +1016,198 @@ export function drawAct2Enemy(
     return true;
   }
 
+  if (e.kind === 'crystalScarab') {
+    // Rolling veta scarab: a faceted crystal boulder (`w: 46, h: 44`) that cracks open, dizzy, after its roll
+    const dizzy = e.state === 'recover';
+    const rolling = e.state === 'attack';
+    const spin = e.x * 0.085 + e.animTime * (rolling ? 9 : 1.5);
+    const wob = dizzy ? Math.sin(e.animTime * 14) * 0.22 : 0;
+    const jitter = telegraph ? Math.sin(e.animTime * 40) * 1.6 : 0;
+    ctx.save();
+    ctx.translate(jitter, dizzy ? 4 : 0);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.44)';
+    ctx.beginPath();
+    ctx.ellipse(0, 21, 22, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!flash) drawGlow(ctx, 'crimson', 0, 0, telegraph ? 46 : 30, telegraph ? 0.75 : dizzy ? 0.3 : 0.45);
+
+    // Legs — tucked in while rolling, splayed when dizzy
+    if (!rolling) {
+      ctx.strokeStyle = flash ? '#fff' : '#1b1015';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      const spread = dizzy ? 1.6 : 1;
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const ly = -8 + i * 8;
+          ctx.beginPath();
+          ctx.moveTo(side * 14, ly);
+          ctx.lineTo(side * (18 + 5 * spread), ly + 6 * spread);
+          ctx.lineTo(side * (20 + 8 * spread), 18);
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.rotate(spin + wob);
+    const R = 18;
+    const n = 7;
+    const angs: number[] = [];
+    for (let k = 0; k < n; k++) angs.push((k * Math.PI * 2) / n + 0.3 + Math.sin(k * 5.1) * 0.12);
+    for (let k = 0; k < n; k++) {
+      const a0 = angs[k];
+      const a1 = angs[(k + 1) % n];
+      const light = 0.5 + 0.5 * Math.cos((a0 + a1) / 2 + 2.3);
+      ctx.fillStyle = flash
+        ? '#fff'
+        : `rgb(${Math.round(96 + 150 * light)},${Math.round(18 + 92 * light)},${Math.round(30 + 90 * light)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a0) * R, Math.sin(a0) * R);
+      ctx.lineTo(Math.cos(a1) * R, Math.sin(a1) * R);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = flash ? '#fff' : '#2a0a10';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let k = 0; k <= n; k++) {
+      const a = angs[k % n];
+      if (k === 0) ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R);
+      else ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+    }
+    ctx.stroke();
+    // facet seams + the scarab silhouette at the core
+    ctx.strokeStyle = flash ? '#fff' : 'rgba(255,190,190,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const a = angs[k];
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+    }
+    ctx.stroke();
+    ctx.fillStyle = flash ? '#fff' : dizzy ? '#f6d9a2' : '#3a0a12';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.5, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (dizzy && !flash) {
+      // pale underside showing: the soft belly is the opening
+      ctx.fillStyle = 'rgba(246,217,162,0.55)';
+      ctx.beginPath();
+      ctx.arc(0, 0, R - 2, 0.2, Math.PI - 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-6, -8, 4, 2.4, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Dizzy stars orbiting the cracked shell
+    if (dizzy && !flash) {
+      for (let i = 0; i < 3; i++) {
+        const a = e.animTime * 5 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = `rgba(255,236,170,${0.5 + Math.sin(a * 3) * 0.2})`;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 16, -26 + Math.sin(a) * 5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return true;
+  }
+
+  if (e.kind === 'moonAcolyte') {
+    // Lunar convert: silver-tabarded ant bearing a pale moon-disc staff (`w: 40, h: 58`)
+    const breath = Math.sin(e.animTime * 4) * 1.4;
+    const robeSway = Math.sin(e.animTime * 5.2) * 3;
+    const lift = telegraph ? -10 : e.state === 'recover' ? 6 : 0;
+    ctx.save();
+    ctx.scale(e.facing, 1);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(0, 28, 16, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const rGrad = ctx.createLinearGradient(-14, -14, 14, 24);
+    rGrad.addColorStop(0, flash ? '#fff' : '#3a4054');
+    rGrad.addColorStop(1, flash ? '#fff' : '#161a24');
+    ctx.fillStyle = rGrad;
+    ctx.strokeStyle = flash ? '#fff' : '#8c99b8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-10, -14 + breath);
+    ctx.lineTo(-16 + robeSway * 0.5, 25);
+    ctx.lineTo(15 + robeSway * 0.5, 25);
+    ctx.lineTo(10, -14 + breath);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (!flash) {
+      // pale stole with the crescent of the Común
+      ctx.fillStyle = '#e6ecf6';
+      ctx.fillRect(-10, -14 + breath, 20, 4.5);
+      ctx.fillRect(-3.5, -9 + breath, 7, 30);
+      ctx.fillStyle = '#7c88a6';
+      ctx.beginPath();
+      ctx.arc(0, 4 + breath, 4.2, 0, Math.PI * 2);
+      ctx.arc(1.8, 3.6 + breath, 3.6, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+    }
+
+    ctx.fillStyle = flash ? '#fff' : '#20242f';
+    ctx.beginPath();
+    ctx.ellipse(2, -20 + breath, 9.5, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#fff' : '#a4b0c8';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -27 + breath);
+    ctx.lineTo(-6, -37 + breath);
+    ctx.lineTo(-13, -33 + breath);
+    ctx.moveTo(5, -27 + breath);
+    ctx.lineTo(11, -37 + breath);
+    ctx.lineTo(17, -32 + breath);
+    ctx.stroke();
+
+    if (!flash) {
+      drawGlow(ctx, 'silver', 17, -36 + breath + lift, telegraph ? 36 : 20, telegraph ? 0.9 : 0.5);
+      ctx.fillStyle = telegraph ? '#ffffff' : '#cfe6ff';
+      ctx.beginPath();
+      ctx.arc(6.5, -21 + breath, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // copper staff crowned by the moon disc
+      ctx.strokeStyle = '#6f6a62';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(14, 24);
+      ctx.lineTo(17, -32 + breath + lift);
+      ctx.stroke();
+      ctx.strokeStyle = '#c9d3e2';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(17, -36 + breath + lift, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = telegraph ? '#ffffff' : '#e6ecf6';
+      ctx.beginPath();
+      ctx.arc(17, -36 + breath + lift, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(140,160,190,0.7)';
+      ctx.beginPath();
+      ctx.arc(17, -36 + breath + lift, 5.5, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.fill();
+    }
+
+    ctx.restore();
+    return true;
+  }
+
   if (e.kind === 'shieldAnt') {
     // Distinct armored phalanx ant carrying a thick curved front carapace shield (`w: 50, h: 66`)
     const breath = Math.sin(e.animTime * 4.5) * 1.2;
@@ -1614,10 +1603,21 @@ export function drawAct2Npc(
   antennaePerp: number,
   drawGlow: DrawGlowFn
 ): boolean {
-  if (npc.visual !== 'antCitizen' && npc.visual !== 'antZealot') {
+  if (
+    npc.visual !== 'antCitizen' &&
+    npc.visual !== 'antZealot' &&
+    npc.visual !== 'moonConvert' &&
+    npc.visual !== 'moonEngineer'
+  ) {
     return false;
   }
 
+  if (npc.visual === 'moonEngineer') {
+    drawMelchor(ctx, time, breath, animKind === 'talking', drawGlow);
+    return true;
+  }
+
+  const isConvert = npc.visual === 'moonConvert';
   const isZealot = npc.visual === 'antZealot';
   const isTalking = animKind === 'talking';
   const twitch =
@@ -1626,15 +1626,15 @@ export function drawAct2Npc(
   const gesture = isTalking ? Math.sin(time * 8 + npc.x) : Math.sin(time * 2 + npc.x) * 0.28;
 
   if (!isHostile) {
-    drawGlow(ctx, isZealot ? 'crimson' : 'amber', 0, -40, 44, isZealot ? 0.26 : 0.18);
+    drawGlow(ctx, isConvert ? 'silver' : isZealot ? 'crimson' : 'amber', 0, -40, 44, isConvert ? 0.22 : isZealot ? 0.26 : 0.18);
   }
 
   ctx.save();
   ctx.scale(facing, 1);
   ctx.rotate(tilt);
 
-  ctx.fillStyle = isZealot ? '#3b111a' : '#2f201c';
-  ctx.strokeStyle = isZealot ? '#982c3c' : '#6c4f42';
+  ctx.fillStyle = isConvert ? '#2d3140' : isZealot ? '#3b111a' : '#2f201c';
+  ctx.strokeStyle = isConvert ? '#7c88a6' : isZealot ? '#982c3c' : '#6c4f42';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.ellipse(-15, -24 + breath * 0.6, 13, 11, -0.35, 0, Math.PI * 2);
@@ -1654,7 +1654,7 @@ export function drawAct2Npc(
   ctx.lineTo(12, 0);
   ctx.stroke();
 
-  ctx.fillStyle = isZealot ? '#691826' : '#614232';
+  ctx.fillStyle = isConvert ? '#3a3f52' : isZealot ? '#691826' : '#614232';
   ctx.strokeStyle = '#120a0e';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -1666,8 +1666,21 @@ export function drawAct2Npc(
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = isZealot ? '#d68f4c' : '#64a89e';
+  ctx.fillStyle = isConvert ? '#e6ecf6' : isZealot ? '#d68f4c' : '#64a89e';
   ctx.fillRect(-10, -44 + breath, 20, 4);
+  if (isConvert) {
+    // the Común's crescent stamped on the breast
+    ctx.fillStyle = '#7c88a6';
+    ctx.beginPath();
+    ctx.arc(0, -30 + breath, 4.4, 0, Math.PI * 2);
+    ctx.arc(2, -30.5 + breath, 3.8, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    // and a small moon disc carried on the back
+    ctx.fillStyle = '#e6ecf6';
+    ctx.beginPath();
+    ctx.arc(-17, -24 + breath * 0.6, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.strokeStyle = '#150d10';
   ctx.lineWidth = 2.5;
@@ -1693,7 +1706,7 @@ export function drawAct2Npc(
   ctx.translate(0, -58 + breath);
   ctx.rotate(lookPitch * 0.56 + (isTalking ? Math.sin(time * 10) * 0.04 : 0));
 
-  ctx.strokeStyle = isZealot ? '#b86872' : '#a88a72';
+  ctx.strokeStyle = isConvert ? '#a4b0c8' : isZealot ? '#b86872' : '#a88a72';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(-3, -10);
@@ -1704,7 +1717,7 @@ export function drawAct2Npc(
   ctx.lineTo(17, -19 - twitch * 0.2);
   ctx.stroke();
 
-  ctx.fillStyle = isZealot ? '#2a131a' : '#3a261f';
+  ctx.fillStyle = isConvert ? '#262b38' : isZealot ? '#2a131a' : '#3a261f';
   ctx.strokeStyle = '#0d080a';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -1722,7 +1735,7 @@ export function drawAct2Npc(
   ctx.lineTo(10 + mOpen, 12);
   ctx.stroke();
 
-  ctx.fillStyle = isHostile || isZealot ? '#e63345' : '#f2c272';
+  ctx.fillStyle = isConvert ? (isHostile ? '#e63345' : '#cfe6ff') : isHostile || isZealot ? '#e63345' : '#f2c272';
   ctx.beginPath();
   ctx.ellipse(3 + eyeGazeX * 0.8, -1 + eyeGazeY * 0.9, 2.5, 3.1, 0, 0, Math.PI * 2);
   ctx.ellipse(8 + eyeGazeX * 0.6, -1 + eyeGazeY * 0.9, 2.0, 2.6, 0, 0, Math.PI * 2);
@@ -1737,4 +1750,227 @@ export function drawAct2Npc(
   ctx.restore();
   ctx.restore();
   return true;
+}
+
+/**
+ * Melchor — the Común de la Luna's engineer. Origin at the feet. Ivory armoured plates over a dark
+ * under-suit, a rounded helmet with three lit horizontal slits and a crest fin, copper tubing feeding
+ * two vials (crimson veta fuel + pale moon dust), and a copper staff crowned by a small moon lantern.
+ */
+function drawMelchor(
+  ctx: CanvasRenderingContext2D,
+  time: number,
+  breath: number,
+  isTalking: boolean,
+  drawGlow: DrawGlowFn
+): void {
+  const ivory = '#e9e4da';
+  const ivoryHi = '#fbf8f2';
+  const dark = '#1c1f2a';
+  const copper = '#b5794a';
+  const copperHi = '#df9e5a';
+  ctx.save();
+  ctx.translate(0, breath * 0.4);
+
+  const plate = (x: number, y: number, w: number, h: number, r: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = '#9a948a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  // Legs: dark under-suit, ivory greaves, copper knees, ivory boots
+  ctx.fillStyle = dark;
+  ctx.fillRect(-9, -24, 7, 24);
+  ctx.fillRect(2, -24, 7, 24);
+  plate(-12, -18, 10, 12, 3, ivory);
+  plate(2, -18, 10, 12, 3, ivory);
+  ctx.fillStyle = copper;
+  ctx.beginPath();
+  ctx.arc(-6.5, -21, 3, 0, Math.PI * 2);
+  ctx.arc(6.5, -21, 3, 0, Math.PI * 2);
+  ctx.fill();
+  plate(-14, -6, 12, 6, 2, ivoryHi);
+  plate(2, -6, 12, 6, 2, ivoryHi);
+
+  // Torso under-suit with articulated abdominal segments
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.moveTo(-8, -52);
+  ctx.lineTo(8, -52);
+  ctx.lineTo(10, -22);
+  ctx.lineTo(-10, -22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#2b2f3b';
+  for (let i = 0; i < 3; i++) ctx.fillRect(-9, -31 - i * 4, 18, 2.6);
+
+  // Backpack with the two vials, and the tubes running up to the helmet
+  plate(-22, -50, 11, 26, 3, '#3a3f4c');
+  ctx.strokeStyle = copperHi;
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#ff4b5e';
+  ctx.fillRect(-20, -46, 3.5, 11);
+  ctx.strokeRect(-20, -46, 3.5, 11);
+  ctx.fillStyle = '#f4f7fc';
+  ctx.fillRect(-15.5, -46, 3.5, 11);
+  ctx.strokeRect(-15.5, -46, 3.5, 11);
+  ctx.strokeStyle = 'rgba(230,224,214,0.8)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-18, -50);
+  ctx.quadraticCurveTo(-28, -58, -20, -68);
+  ctx.moveTo(-15, -48);
+  ctx.quadraticCurveTo(-30, -54, -23, -66);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,75,94,0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-18.5, -50);
+  ctx.quadraticCurveTo(-27, -58, -20.5, -67);
+  ctx.stroke();
+
+  // Chest plate with centre ridge and copper vents
+  ctx.fillStyle = ivory;
+  ctx.strokeStyle = '#a8a296';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-12, -56);
+  ctx.quadraticCurveTo(0, -60, 12, -56);
+  ctx.lineTo(13, -36);
+  ctx.quadraticCurveTo(0, -30, -13, -36);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,112,100,0.6)';
+  ctx.beginPath();
+  ctx.moveTo(0, -58);
+  ctx.lineTo(0, -32);
+  ctx.stroke();
+  ctx.fillStyle = copper;
+  for (let i = 0; i < 3; i++) ctx.fillRect(-9 + i * 6.5, -44, 3.5, 4);
+
+  // Pauldrons with copper rims
+  ctx.fillStyle = ivory;
+  ctx.strokeStyle = '#a8a296';
+  ctx.beginPath();
+  ctx.ellipse(-15, -52, 8, 7, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(15, -52, 8, 7, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = copperHi;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(-15, -52, 8, Math.PI * 0.8, Math.PI * 1.9);
+  ctx.arc(15, -52, 8, Math.PI * 1.1, Math.PI * 2.2);
+  ctx.stroke();
+
+  // Arms: dark under-suit, ivory gauntlets (right hand holds the staff)
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-18, -50);
+  ctx.lineTo(-21, -32);
+  ctx.lineTo(-16, -17);
+  ctx.moveTo(18, -50);
+  ctx.lineTo(23, -36);
+  ctx.lineTo(24, -26);
+  ctx.stroke();
+  plate(-22, -22, 10, 10, 3, ivory);
+  plate(19, -29, 10, 11, 3, ivory);
+  ctx.fillStyle = copper;
+  ctx.beginPath();
+  ctx.arc(-17, -12.5, 1.4, 0, Math.PI * 2);
+  ctx.arc(-13, -11.5, 1.4, 0, Math.PI * 2);
+  ctx.arc(24, -17, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Helmet
+  const hy = -72 + breath * 0.6;
+  drawGlow(ctx, 'silver', 2, hy, 30, isTalking ? 0.42 : 0.32);
+  ctx.fillStyle = ivoryHi;
+  ctx.strokeStyle = '#a8a296';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(2, hy, 11, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // crest fin
+  ctx.fillStyle = ivory;
+  ctx.beginPath();
+  ctx.moveTo(-2, hy - 11);
+  ctx.lineTo(1, hy - 24);
+  ctx.lineTo(6, hy - 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // jaw plate
+  ctx.fillStyle = '#d9d3c8';
+  ctx.beginPath();
+  ctx.moveTo(-9, hy + 5);
+  ctx.lineTo(13, hy + 5);
+  ctx.lineTo(10, hy + 13);
+  ctx.lineTo(-6, hy + 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // three lit slits
+  const slits: Array<[number, number]> = [
+    [-4, 16],
+    [0, 14],
+    [4, 11],
+  ];
+  for (const [sy, w] of slits) {
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(2 - w / 2, hy + sy - 1.2, w, 2.4);
+    ctx.fillStyle = `rgba(170,206,255,${0.72 + Math.sin(time * 2.4) * 0.14})`;
+    ctx.fillRect(3 - w / 2, hy + sy - 0.5, w - 2, 0.9);
+  }
+  // side sensors
+  ctx.strokeStyle = copper;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-7, hy - 8);
+  ctx.lineTo(-13, hy - 14);
+  ctx.moveTo(11, hy - 8);
+  ctx.lineTo(16, hy - 13);
+  ctx.stroke();
+  ctx.fillStyle = '#ffbdc0';
+  ctx.beginPath();
+  ctx.arc(-13.5, hy - 14.5, 1.3, 0, Math.PI * 2);
+  ctx.arc(16.5, hy - 13.5, 1.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Staff crowned by the lunar lantern
+  const raise = isTalking ? Math.sin(time * 3) * 1.5 : 0;
+  const ly = -72 + raise;
+  ctx.strokeStyle = '#7e563e';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(26, 2);
+  ctx.lineTo(26, ly + 4);
+  ctx.stroke();
+  drawGlow(ctx, 'silver', 26, ly, 22, 0.6);
+  ctx.strokeStyle = copperHi;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(26, ly, 8, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#f4f7fc';
+  ctx.beginPath();
+  ctx.arc(26, ly, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(140,160,190,0.7)';
+  ctx.beginPath();
+  ctx.arc(26, ly, 5.5, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.fill();
+
+  ctx.restore();
 }

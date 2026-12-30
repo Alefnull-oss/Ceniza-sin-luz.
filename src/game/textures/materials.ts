@@ -182,6 +182,7 @@ export function bakeSkyWash(noise: NoiseFunction2D, biome: Biome): HTMLCanvasEle
     crimsonCaves: { top: [9, 4, 9], mid: [25, 8, 15], low: [44, 12, 22], cloud: [92, 34, 48], accent: [196, 36, 56] },
     cenote: { top: [6, 16, 24], mid: [12, 34, 46], low: [14, 48, 62], cloud: [64, 148, 164], accent: [122, 226, 220] },
     antCity: { top: [10, 7, 13], mid: [26, 13, 20], low: [44, 18, 26], cloud: [108, 56, 60], accent: [212, 126, 72] },
+    moonCommune: { top: [9, 12, 20], mid: [24, 32, 44], low: [52, 54, 66], cloud: [150, 170, 196], accent: [226, 236, 248] },
   };
 
   const p = palette[biome];

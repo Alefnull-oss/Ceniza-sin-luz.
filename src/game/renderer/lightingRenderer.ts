@@ -38,7 +38,7 @@ export class DynamicLightingPass {
             ? 0.28
             : state.room.biome === 'tower' || state.room.biome === 'cenote'
               ? 0.22
-              : state.room.biome === 'antCity'
+              : state.room.biome === 'antCity' || state.room.biome === 'moonCommune'
                 ? 0.2
                 : 0.16;
     const gloom = isDeadDome ? 0.38 : postWatcherDark ? Math.max(baseGloom, 0.31) : baseGloom;
@@ -90,6 +90,8 @@ export class DynamicLightingPass {
         addLight(n.x, n.y - 62, 230, state.starmakerChoice === 'yes' ? 'rgba(180,76,82,0.28)' : 'rgba(210,224,250,0.52)');
       } else if (n.visual === 'firstPilgrim') {
         addLight(n.x, n.y - 62, 210, 'rgba(255,196,120,0.46)');
+      } else if (n.visual === 'moonEngineer') {
+        addLight(n.x, n.y - 66, 240, 'rgba(214,226,244,0.5)');
       }
     }
     if (state.room.biome === 'fungal') {
@@ -118,7 +120,8 @@ export class DynamicLightingPass {
     if (
       state.room.biome === 'crimsonCaves' ||
       state.room.biome === 'cenote' ||
-      state.room.biome === 'antCity'
+      state.room.biome === 'antCity' ||
+      state.room.biome === 'moonCommune'
     ) {
       for (const wz of state.room.waterZones ?? []) {
         if (wz.kind === 'cenote') {
@@ -132,6 +135,12 @@ export class DynamicLightingPass {
           addLight(prop.x, prop.y - 52, 230, 'rgba(255,168,94,0.56)');
         } else if (prop.kind === 'circularArch') {
           addLight(prop.x, prop.y - 72, 210, 'rgba(238,156,96,0.34)');
+        } else if (prop.kind === 'moonProjector') {
+          const pulse = 1 + Math.sin(state.time * 1.6) * 0.05;
+          addLight(prop.x, prop.y - 140, 330 * pulse, 'rgba(226,236,248,0.6)');
+          addLight(prop.x, prop.y - 20, 200, 'rgba(200,216,236,0.3)');
+        } else if (prop.kind === 'moonBanner') {
+          addLight(prop.x, prop.y - 86, 120, 'rgba(226,236,248,0.3)');
         }
       }
       for (const e of state.enemies) {

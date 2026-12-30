@@ -18,7 +18,8 @@ export type MusicMood =
   | 'victory'
   | 'crimsonCaves'
   | 'cenote'
-  | 'antCity';
+  | 'antCity'
+  | 'moonCommune';
 
 export type Biome =
   | 'town'
@@ -33,7 +34,8 @@ export type Biome =
   | 'tower'
   | 'crimsonCaves'
   | 'cenote'
-  | 'antCity';
+  | 'antCity'
+  | 'moonCommune';
 
 export type RoomId =
   | 'aldea_ceniza'
@@ -61,7 +63,8 @@ export type RoomId =
   | 'acueducto_sangre'
   | 'ciudad_hormigas'
   | 'barrio_canales'
-  | 'santuario_hormiguero';
+  | 'santuario_hormiguero'
+  | 'comun_lunar';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
@@ -79,7 +82,9 @@ export type EnemyKind =
   | 'antZealot'
   | 'shieldAnt'
   | 'crystalMite'
-  | 'cenoteSkimmer';
+  | 'cenoteSkimmer'
+  | 'crystalScarab'
+  | 'moonAcolyte';
 
 export type WeaponId = 'greatsword' | 'harkenbell';
 
@@ -103,7 +108,8 @@ export interface Rect {
 export interface Platform extends Rect {
   /**
    * 'silverstone' / 'silverledge' are La Atalaya's own floors;
-   * 'crimsonstone' / 'mesostone' / 'antbridge' serve Act 2 caves and the Mesoamerican ant city.
+   * 'crimsonstone' / 'mesostone' / 'antbridge' / 'crimsonbrick' serve Act 2 caves and the Mesoamerican ant city;
+   * 'moonashlar' is the silvered masonry of Melchor's Común de la Luna.
    */
   kind:
     | 'obsidian'
@@ -115,7 +121,9 @@ export interface Platform extends Rect {
     | 'silverledge'
     | 'crimsonstone'
     | 'mesostone'
-    | 'antbridge';
+    | 'antbridge'
+    | 'crimsonbrick'
+    | 'moonashlar';
   oneWay?: boolean;
   /** Optional cracked appearance hinting at hidden paths */
   hintGlow?: boolean;
@@ -226,7 +234,9 @@ export type NpcVisualKind =
   | 'villagerChild'
   | 'towerMadman'
   | 'antCitizen'
-  | 'antZealot';
+  | 'antZealot'
+  | 'moonEngineer'
+  | 'moonConvert';
 
 export interface DialogueOption {
   id: string;
@@ -273,6 +283,8 @@ export interface NpcDef {
   postBossLines?: string[];
   /** Cold/hostile lines if player admitted being a Starmaker */
   hostileLines: string[];
+  /** Act 2: one-time lines reacting to Melchor's newborn moon faith, once the player has met him */
+  moonLines?: string[];
   /** Optional branching choice shown at the end of introLines */
   question?: {
     options: DialogueOption[];
@@ -375,7 +387,10 @@ export interface PropDeco {
     | 'mesoColumn'
     | 'crystalClusterBig'
     | 'hangingRoots'
-    | 'crimsonShrine';
+    | 'crimsonShrine'
+    | 'moonProjector'
+    | 'moonBanner'
+    | 'moonChalk';
   scale?: number;
   flip?: boolean;
 }

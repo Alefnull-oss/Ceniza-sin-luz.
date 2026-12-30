@@ -557,6 +557,85 @@ export function buildNpcDialoguePayload(
     };
   }
 
+  // Act 2 — Melchor, engineer of the newborn moon faith (custom 3-stance question, like Ixbal's quest)
+  if (npc.id === 'npc_melchor') {
+    const stances = ['moon_faith_joined', 'moon_faith_curious', 'moon_faith_doubted'] as const;
+    const stance = stances.find((f) => ctx.talkedNpcs.has(f));
+    if (ctx.talkedNpcs.has('moon_melchor_met') && stance) {
+      const followUp: Record<(typeof stances)[number], string[]> = {
+        moon_faith_joined: [
+          'Los oyentes ya te cuentan entre los suyos. Siéntate en las gradas cuando la Luna salga.',
+          'Y dile al Orador Rojo, si lo ves, que su fogata no me molesta: solo pido un lugar donde mirar.',
+        ],
+        moon_faith_curious: [
+          '¿Volviste a mirar por el ocular? El disco menguó un sexto desde tu visita. La Luna no espera a nadie, pero siempre vuelve.',
+          'Cuando quieras contradice mis números: la pizarra está arriba, en el balcón.',
+        ],
+        moon_faith_doubted: [
+          'Sigo sin convencerte, y eso me gusta. Una fe que no admite una réplica es solo otra hoguera.',
+          'Mide. Vuelve. La Luna seguirá ahí, sin pedirte nada.',
+        ],
+      };
+      return { title: 'Ingeniero de la Luna Naciente', lines: followUp[stance] };
+    }
+    return {
+      title: 'Ingeniero de la Luna Naciente',
+      lines: [
+        ...npc.introLines,
+        'Sube a mi balcón si quieres leer mis números: la Luna crece y mengua cada veintisiete pasos de vigilia. Ni las estrellas cosidas son tan puntuales.',
+      ],
+      options: [
+        {
+          id: 'opt_moon_faith',
+          label: 'Una luz verdadera',
+          tone: 'curious',
+          recordsFlags: ['moon_melchor_met', 'moon_faith_joined'],
+          nextSubtitle: 'Oyente del Común Lunar',
+          nextLines: [
+            'Entonces ya eres de los nuestros. No hay juramento ni sello: solo mirar arriba y no tener miedo.',
+            'Y dile a los de la veta que la Luna no les roba el calor; solo les devuelve la mirada.',
+          ],
+        },
+        {
+          id: 'opt_moon_see',
+          label: 'Deja que mire por tu aparato',
+          tone: 'normal',
+          recordsFlags: ['moon_melchor_met', 'moon_faith_curious'],
+          nextSubtitle: 'Vista por el ocular',
+          nextLines: [
+            'Acércate. No toques la lente: es cobre de las salinas y se raya con un aliento.',
+            '¿La ves? Quieta. Fría. Irrepetible. Los que cosimos astros tardamos años en aceptar lo que no podemos fabricar.',
+          ],
+        },
+        {
+          id: 'opt_moon_doubt',
+          label: 'Otro espejo engañoso',
+          tone: 'warning',
+          recordsFlags: ['moon_melchor_met', 'moon_faith_doubted'],
+          nextSubtitle: 'Escepticismo honesto',
+          nextLines: [
+            'Bien. Dudar es la primera plegaria de la ciencia.',
+            'Entonces no te pido que creas: te pido que midas. Sube a mi balcón, lee mi pizarra y contradice mis números.',
+          ],
+        },
+      ],
+    };
+  }
+
+  // Act 2 — the newborn moon faith ripples through the ant folk once the player has met Melchor
+  if (
+    ctx.talkedNpcs.has('moon_melchor_met') &&
+    npc.moonLines &&
+    npc.moonLines.length > 0 &&
+    !ctx.talkedNpcs.has(`moon_${npc.id}`)
+  ) {
+    ctx.talkedNpcs.add(`moon_${npc.id}`);
+    return {
+      title: 'Bajo la Luna Naciente',
+      lines: [...(alreadyTalked ? npc.repeatLines : npc.introLines), ...npc.moonLines],
+    };
+  }
+
   const baseLines = alreadyTalked ? npc.repeatLines : npc.introLines;
   const extraLines: string[] = [];
   if (ctx.room.id === 'aldea_ceniza' && ctx.domeWatcherKilled && !ctx.talkedNpcs.has(`darksky_${npc.id}`)) {
