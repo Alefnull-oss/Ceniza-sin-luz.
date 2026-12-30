@@ -1166,11 +1166,6 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
-  public skipTowerGateIntro = (): void => {
-    if (!this.activeGateIntro) return;
-    this.finishTowerGateIntro();
-  };
-
   /**
    * Act 1.5 — "Ascender a la Atalaya" no longer teleports into the vestibule:
    * the player arrives at the Atrio de la Gran Puerta through a short 3D ascent cinematic

@@ -254,7 +254,7 @@ export const NEST_ROOMS: Pick<
     gates: [],
     enemies: [
       { id: 'e_seda_1', kind: 'weaver', x: 520, y: 670, patrolMinX: 300, patrolMaxX: 880 },
-      { id: 'e_seda_2', kind: 'weaver', x: 1100, y: 540, patrolMinX: 980, patrolMaxX: 1220 },
+      { id: 'e_seda_2', kind: 'weaver', x: 1100, y: 678, patrolMinX: 980, patrolMaxX: 1220 },
       { id: 'e_seda_3', kind: 'moth', x: 1180, y: 310 },
     ],
     props: [

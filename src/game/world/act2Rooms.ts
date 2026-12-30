@@ -277,7 +277,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { id: 'e_cuevas_zealot_1', kind: 'antZealot', x: 1840, y: 507, patrolMinX: 1720, patrolMaxX: 2010 },
       { id: 'e_cuevas_brute_1', kind: 'crimsonBrute', x: 2440, y: 723, patrolMinX: 2370, patrolMaxX: 2560 },
       { id: 'e_cuevas_mite_2', kind: 'crystalMite', x: 2920, y: 916, patrolMinX: 2790, patrolMaxX: 3090 },
-      { id: 'e_cuevas_scarab_1', kind: 'crystalScarab', x: 2660, y: 896, patrolMinX: 2540, patrolMaxX: 2860 },
+      { id: 'e_cuevas_scarab_1', kind: 'crystalScarab', x: 2800, y: 896, patrolMinX: 2780, patrolMaxX: 3120 },
     ],
     npcs: [
       {
