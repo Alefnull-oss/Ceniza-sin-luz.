@@ -76,7 +76,7 @@ export class ArtTextureLibrary {
   }
 
   public getBakedStele(
-    kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom',
+    kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'mesoStele',
     read: boolean
   ): CachedPropCanvas {
     const key = `${kind}_${read ? 'r' : 'u'}`;

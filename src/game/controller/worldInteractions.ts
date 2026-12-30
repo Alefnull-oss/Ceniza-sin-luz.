@@ -1,12 +1,93 @@
 import { rectsOverlap } from '../physics';
-import type { CompanionState, PickupItem, RoomId } from '../types';
+import type { CompanionState, DialogueOption, NpcDef, PickupItem, RoomId } from '../types';
 import { restoreCompanion } from './companionSystem';
 import type { ControllerContext } from './types';
 
-function buildCompanionDialogue(
+const HARKENBELL_COMPANION_QUESTION: {
+  title: string;
+  lines: string[];
+  options: DialogueOption[];
+} = {
+  title: 'Una campana desconocida',
+  lines: [
+    '¡Oye, espera un segundo, hermano de ceniza! ¿Qué es esa campana tan rara de bronce y plata que llevas colgando del manto?',
+    'No la tenías antes de perderte allá arriba… dime la verdad: ¿a dónde fuiste y de dónde sacaste esa campana?',
+  ],
+  options: [
+    {
+      id: 'opt_comp_bell_tower',
+      label: 'Subí a la Atalaya y vencí al Vigía',
+      tone: 'curious',
+      recordsFlags: ['companion_bell_asked', 'companion_bell_tower'],
+      nextSubtitle: 'El secreto de la Atalaya Plateada',
+      nextLines: [
+        '¿Hasta la mismísima Atalaya Plateada…? Con razón sentí zumbar todo el aire desde aquí abajo.',
+        'Así que el Vigía de la Cúpula escuchaba raíces blancas subiendo hacia la Estrella Lejana… qué escalofrío me recorre las seis patas.',
+        'Guarda bien esa campana, hermano. No suena como el acero común; vibra como si las falsas estrellas la recordaran.',
+      ],
+    },
+    {
+      id: 'opt_comp_bell_secret',
+      label: 'La tomé en una cúpula silenciosa',
+      tone: 'warning',
+      recordsFlags: ['companion_bell_asked', 'companion_bell_secret'],
+      nextSubtitle: 'Bronce de mal augurio',
+      nextLines: [
+        '¿Una cúpula tan alta que ni el viento entra…? Ya veo por qué prefieres no darme muchos detalles.',
+        'Tiene una hendidura plateada que parece un ojo cerrado. Me da mala espina, la verdad… aunque si abre paso en la oscuridad, valdrá la pena.',
+        'Solo ten cuidado cuando la hagas tañer en estas cuevas: todo lo vivo aquí abajo reacciona a su eco.',
+      ],
+    },
+  ],
+};
+
+const TOWN_BELL_REACTIONS: Record<string, { labelSubtitle: string; lines: string[]; reminder: string }> = {
+  npc_vecino_puerta: {
+    labelSubtitle: 'Espanto en el umbral',
+    lines: [
+      '¡Puaj! ¡Guarda esa campana tan fea y lúgubre antes de que la hagas sonar dentro de mi sala sin puerta!',
+      'Tiene una grieta que parece un ojo partido mirándome fijo… y huele a bronce viejo y a velorio. No me la vuelvas a enseñar.',
+    ],
+    reminder: '¿Sigues cargando esa campana horrible en el cinto? Al menos tápala con tu manto mientras estés en mi sala.',
+  },
+  npc_marta: {
+    labelSubtitle: 'Rechazo de la costurera',
+    lines: [
+      '¡Ay, por los telares! ¡No nos enseñes esa campana tan fea, pequeño!',
+      'Parece arrancada de la garganta de un santo loco. Aléjala de mis telas antes de que la plata fría les contagie ese zumbido.',
+    ],
+    reminder: 'Sigo viendo la sombra de esa campana fea bajo tu capa… cúbrela bien, por favor.',
+  },
+  npc_lia: {
+    labelSubtitle: 'Escalofrío junto a la vela',
+    lines: [
+      '¡Quita, quita! ¡No me enseñes esa campana tan fea!',
+      'Hasta la llama de mi vela se encogió cuando la sacaste… parece una cabeza de hierro mirándonos sin pestañear.',
+    ],
+    reminder: 'Por favor no toques esa campana fea aquí adentro; ya bastante miedo dan los ojos del cielo ahí fuera.',
+  },
+  npc_barrendero: {
+    labelSubtitle: 'Desagrado en la plaza',
+    lines: [
+      '¡Aparta ese cacharro tan feo y maldito de mi vista!',
+      'Bastante cuesta ya barrer ceniza bajo este cielo que nos mira sin parpadear como para que encima andes presumiendo una campana de velorio.',
+    ],
+    reminder: 'Guarda esa campana lúgubre lejos de mi escoba, muchacho.',
+  },
+  npc_ultimo_peregrino: {
+    labelSubtitle: 'Advertencia bajo la venda',
+    lines: [
+      'Esa campana de bronce partido… ¡escóndela bajo el manto, viajero! Es la Harkenbell de la Cúpula.',
+      'Es un objeto tétrico e impío. Que nadie en esta aldea muerta la vea ni oiga su tañido: despierta por igual lo que duerme arriba y la fiebre roja de abajo.',
+    ],
+    reminder: 'Mantén oculta esa campana profana mientras camines entre los pocos vecinos que quedan en pie.',
+  },
+};
+
+export function buildCompanionDialogue(
   ctx: ControllerContext,
   comp: CompanionState
-): { title: string; lines: string[] } {
+): { title: string; lines: string[]; options?: DialogueOption[] } {
   if (ctx.bossDefeated && !ctx.talkedNpcs.has('companion_post_boss')) {
     ctx.talkedNpcs.add('companion_post_boss');
     const wearNote =
@@ -56,54 +137,34 @@ function buildCompanionDialogue(
     };
   }
 
-  if (ctx.bossDefeated) {
-    const postRoomLines: Partial<Record<RoomId, string[]>> = {
-      camara_arana: [
-        'Sin los gritos de la araña, esta cuna parece casi en paz… aunque esas perlas colgantes arriba me siguen dando escalofríos.',
-      ],
-      observatorio_roto: [
-        'Qué calma tan fría entre estos bronces rotos… y si escuchas bien detrás del muro del fondo, parece crujir algo seco y vivo a la vez.',
-      ],
-      santuario_ojos: [
-        'Vaya cristalera… desde aquí se ve todo el mar de sal negra. Ese telescopio apunta justo hacia las falsas estrellas.',
-      ],
-      nido_estelar: [
-        'Míralas de cerca… no son estrellas de verdad. Son ojos cosidos con hilos sobre nuestras cabezas.',
-        'Pase lo que pase, llegamos hasta el corazón de la bóveda juntos, hermano de ceniza.',
-      ],
-      osario_cordyceps: [
-        '¡Puaj! ¿Ves esos caparazones huecos? Algo blanco les reventó desde dentro y floreció igual que las estrellas del cielo…',
-        'No respires muy hondo el polvillo pálido. Mi lámpara chirría cada vez que una de esas esporas roza la llama.',
-      ],
-      invernadero_micelio: [
-        'Los Starmakers no tallaban vidrio ni piedra… ¡cultivaban esto dentro de insectos vivos!',
-        'Siento la piel bajo mi caparazón erizada. Tomemos lo que haya que tomar y no miremos demasiado tiempo a los bulbos blancos.',
-      ],
-      atalaya_vestibulo: [
-        '¡Tanta plata y tanto silencio sagrado! Esas campanas vibran incluso si nadie las toca.',
-        'Prueba a golpear una con tu mandoble cuando los acólitos se acerquen: su eco congela el aire.',
-      ],
-      atalaya_ascenso: [
-        'Qué vértigo entre estas cornisas de seda y púas de plata… ¡pero el sonido del coro allá arriba nos está llamando!',
-      ],
-      atalaya_trono: [
-        'Una armadura enorme agrietada… y ese martillo es una campana entera. ¡Cuidado con sus saltos!',
-      ],
-      atalaya_cupula: [
-        'Mira hacia fuera de la cúpula… esas raíces blancas gigantes se alzan hacia la estrella lejana.',
-        'Y ese vigía habla como si le ardiera la cabeza… no dejes que su melodía te atrape.',
-      ],
-    };
+  if (ctx.hasHarkenbell && !ctx.talkedNpcs.has('companion_bell_asked')) {
     return {
-      title: 'Compañero de Lámpara',
-      lines: postRoomLines[ctx.room.id] ?? [
-        'Después de vencer a la araña de la cuna, hasta el viento de sal se siente distinto.',
-        'Sigue adelante, yo cubro tu espalda y salto tras de ti en cuanto tomes altura.',
+      title: HARKENBELL_COMPANION_QUESTION.title,
+      lines: HARKENBELL_COMPANION_QUESTION.lines,
+      options: HARKENBELL_COMPANION_QUESTION.options,
+    };
+  }
+
+  if (
+    ctx.domeWatcherKilled &&
+    !ctx.talkedNpcs.has('companion_dark_sky') &&
+    (ctx.room.biome === 'sky' ||
+      ctx.room.biome === 'sanctuary' ||
+      ctx.room.biome === 'desert' ||
+      ctx.room.biome === 'ruins' ||
+      ctx.room.biome === 'ribs')
+  ) {
+    ctx.talkedNpcs.add('companion_dark_sky');
+    return {
+      title: 'Cielo inmóvil',
+      lines: [
+        '¿Alzaste la vista desde que bajaste de la torre…? El cielo se volvió mucho más oscuro y pesado.',
+        'Las luces falsas dejaron de parpadear. Siento como si cientos de pupilas nos siguieran a cada paso… caminemos atentos, hermano.',
       ],
     };
   }
 
-  const roomLines: Partial<Record<RoomId, string[]>> = {
+  const preBossRoomLines: Partial<Record<RoomId, string[]>> = {
     dunas_origen: [
       'A cielo abierto el viento apaga cualquier antorcha común, pero el bronce de mi lámpara resiste.',
       'Si subes a los salientes altos con el doble salto, estirar mis patas me cuesta algo de aliento, ¡pero te sigo!',
@@ -137,11 +198,380 @@ function buildCompanionDialogue(
     ],
   };
 
+  if (ctx.bossDefeated) {
+    const postRoomLines: Partial<Record<RoomId, string[]>> = {
+      ...preBossRoomLines,
+      camara_arana: [
+        'Sin los gritos de la araña, esta cuna parece casi en paz… aunque esas perlas colgantes arriba me siguen dando escalofríos.',
+      ],
+      observatorio_roto: [
+        'Qué calma tan fría entre estos bronces rotos… y si escuchas bien detrás del muro del fondo, parece crujir algo seco y vivo a la vez.',
+      ],
+      santuario_ojos: [
+        'Vaya cristalera… desde aquí se ve todo el mar de sal negra. Ese telescopio apunta justo hacia las falsas estrellas.',
+      ],
+      nido_estelar: [
+        ctx.domeWatcherKilled
+          ? 'Desde que bajaste de la Atalaya, todas esas falsas estrellas nos miran fijas en silencio. Pensemos bien nuestro próximo paso, hermano.'
+          : 'Míralas de cerca… no son estrellas de verdad. Son ojos cosidos con hilos sobre nuestras cabezas.',
+        'Pase lo que pase, llegamos hasta el corazón de la bóveda juntos, hermano de ceniza.',
+      ],
+      osario_cordyceps: [
+        '¡Puaj! ¿Ves esos caparazones huecos? Algo blanco les reventó desde dentro y floreció igual que las estrellas del cielo…',
+        'No respires muy hondo el polvillo pálido. Mi lámpara chirría cada vez que una de esas esporas roza la llama.',
+      ],
+      invernadero_micelio: [
+        'Los Starmakers no tallaban vidrio ni piedra… ¡cultivaban esto dentro de insectos vivos!',
+        'Siento la piel bajo mi caparazón erizada. Tomemos lo que haya que tomar y no miremos demasiado tiempo a los bulbos blancos.',
+      ],
+      atalaya_portal: [
+        'La gran Puerta de la Semilla… incluso desde este atrio se oye el zumbido de bronce de la torre.',
+      ],
+      atalaya_vestibulo: [
+        '¡Tanta plata y tanto silencio sagrado! Esas campanas vibran incluso si nadie las toca.',
+        'Prueba a golpear una con tu mandoble cuando los acólitos se acerquen: su eco congela el aire.',
+      ],
+      atalaya_ascenso: [
+        'Qué vértigo entre estas cornisas de seda y púas de plata… ¡pero el sonido del coro allá arriba nos está llamando!',
+      ],
+      atalaya_trono: [
+        'Una armadura enorme agrietada… y ese martillo es una campana entera. ¡Cuidado con sus saltos!',
+      ],
+      atalaya_cupula: [
+        'Mira hacia fuera de la cúpula… esas raíces blancas gigantes se alzan hacia la estrella lejana.',
+        'Y ese vigía habla como si le ardiera la cabeza… no dejes que su melodía te atrape.',
+      ],
+      umbral_escarlata: [
+        'Qué raro… debajo de toda esa seda negra había una veta tibia exhalando vapor rojo.',
+        ctx.talkedNpcs.has('companion_bell_tower')
+          ? 'Esa hormiga enorme no parece atacarnos… solo tapa el paso con la frente. Quizá tu campana la despierte demasiado.'
+          : 'El acero rebota contra su testa. Prueba hacer sonar la campana cerca de la grieta para que su fiebre la saque de allí.',
+      ],
+      cuevas_carmesies: [
+        'Los acueductos cortan toda la cueva… vigila la corriente si saltas cerca del agua.',
+        'Me duele pensar en la obrera que selló la entrada. No lo hizo por maldad, solo tenía miedo del frío de arriba.',
+      ],
+      cenote_escarlata: [
+        'Qué lugar tan tranquilo… el agua aquí sigue limpia y fresca, casi como si recordara un tiempo antes de la niebla.',
+        'Cuidado con esos insectos plateados que planean sobre el pozo.',
+      ],
+      acueducto_sangre: [
+        'Construyeron compuertas enteras para desviar el agua tibia hacia la ciudad. Fíjate en las flechas de la corriente.',
+      ],
+      galerias_vetas: [
+        'Excavaron vetas enteras para no depender del fuego de leña. Sus herramientas están gastadas de tanto trabajar en la oscuridad.',
+        ctx.talkedNpcs.has('quest_mark_accepted') && !ctx.collectedPickups.has('pickup_qc_galerias')
+          ? 'Siento un cristal tibio zumbando en el saliente alto del este… debe ser uno de los que olvidó Ixbal.'
+          : 'Dicen que hasta caravanas de otros reinos vienen hasta estas galerías buscando esquirlas rojas.',
+      ],
+      ciudad_hormigas: [
+        'Pirámides escalonadas, rotundas circulares… y cada rincón lleno de braseros para ahuyentar el silencio del cielo.',
+        ctx.talkedNpcs.has('quest_mark_completed')
+          ? 'Ayudamos a Ixbal a terminar el ritual… pero no dejo de preguntarme si Teya se sentirá más libre o solo más atada.'
+          : ctx.talkedNpcs.has('quest_mark_refused')
+            ? 'Creo que hicimos bien en no cargar con esos cristales, hermano. Ojalá encuentren otra forma de abrigarse.'
+            : 'Me encoge el corazón ver cómo se abrazan al calor rojo sabiendo que los lastima poco a poco…',
+      ],
+      barrio_canales: [
+        'Este barrio sobre el agua se siente vivo a pesar de todo. Las linternas colgadas sobre los canales me recuerdan un puerto antiguo.',
+        'Escucha al peregrino que descansa en el balcón: si otros pueblos también veneran la veta roja, la desesperación llega mucho más lejos de lo que pensábamos.',
+      ],
+      santuario_hormiguero: [
+        'Desde esta altura hasta el humo huele a tristeza. Nadie aquí adora una guerra: solo le tienen pavor a volver a quedarse a oscuras.',
+      ],
+    };
+    return {
+      title: 'Compañero de Lámpara',
+      lines: postRoomLines[ctx.room.id] ?? [
+        'Después de vencer a la araña de la cuna, hasta el viento de sal se siente distinto.',
+        'Sigue adelante, yo cubro tu espalda y salto tras de ti en cuanto tomes altura.',
+      ],
+    };
+  }
+
   return {
     title: 'Compañero de Lámpara',
-    lines: roomLines[ctx.room.id] ?? [
+    lines: preBossRoomLines[ctx.room.id] ?? [
       'Aquí sigo, hermano de ceniza. Mi llama arde contigo mientras me queden fuerzas.',
     ],
+  };
+}
+
+export function buildNpcDialoguePayload(
+  ctx: ControllerContext,
+  npc: NpcDef,
+  alreadyTalked: boolean
+): {
+  title: string;
+  lines: string[];
+  options?: DialogueOption[];
+  isHostile?: boolean;
+  isSilent?: boolean;
+} {
+  const isStarmaker = ctx.starmakerChoice === 'yes';
+  const hasAskedAlready = ctx.starmakerChoice !== 'none';
+
+  if (npc.isRecruitableExplorer) {
+    if (!isStarmaker && ctx.hasHarkenbell && !ctx.talkedNpcs.has('companion_bell_asked')) {
+      return HARKENBELL_COMPANION_QUESTION;
+    }
+    const availableRelics = Math.max(0, ctx.relicsFound - ctx.relicsSpent);
+    const introPool =
+      ctx.bossDefeated && npc.postBossLines && npc.postBossLines.length > 0
+        ? npc.postBossLines
+        : alreadyTalked
+          ? npc.repeatLines
+          : npc.introLines;
+
+    if (availableRelics >= 1) {
+      return {
+        title: ctx.bossDefeated ? 'Asombrado por tu victoria' : npc.title,
+        lines: introPool,
+        options: [
+          {
+            id: 'opt_recruit_yes',
+            label: 'Dar 1 reliquia (Reclutar)',
+            recruitsExplorer: true,
+            nextSubtitle: 'Compañero de Lámpara',
+            nextLines: [
+              'Un trato justo, hermano de ceniza. Siento el calor de tu reliquia en el bronce de mi lámpara.',
+              'Iré a tu lado por las dunas y los santuarios. Cuando barra con la llama, los enemigos arderán despacio.',
+            ],
+          },
+          {
+            id: 'opt_recruit_no',
+            label: 'Ahora no',
+            nextLines: [
+              'Como gustes. Mantendré la llama viva junto al puente hasta que me necesites.',
+            ],
+          },
+        ],
+      };
+    }
+    return {
+      title: ctx.bossDefeated ? 'Asombrado por tu victoria' : npc.title,
+      lines: [
+        ...introPool,
+        'No llevas reliquias libres ahora mismo. Busca alguna en los salientes altos de las Dunas, en la Ruina del Vigía o en el Observatorio y vuelve conmigo.',
+      ],
+    };
+  }
+
+  if (isStarmaker) {
+    const silentPilgrim = Boolean(npc.special);
+    return {
+      title: silentPilgrim ? 'Silencio absoluto' : 'Vecino hostil',
+      lines: silentPilgrim
+        ? ['...', 'El Último Peregrino mantiene la mirada baja bajo la venda. Ya no te dirigirá la palabra.']
+        : npc.hostileLines,
+      isHostile: true,
+      isSilent: silentPilgrim,
+    };
+  }
+
+  if (npc.question && !hasAskedAlready) {
+    return {
+      title: npc.title,
+      lines: npc.introLines,
+      options: npc.question.options,
+    };
+  }
+
+  // Non-recruited Explorer in Aldea de la Ceniza also reacts to the Harkenbell
+  if (npc.id === 'npc_primer_peregrino' && ctx.hasHarkenbell && !ctx.talkedNpcs.has('companion_bell_asked')) {
+    return HARKENBELL_COMPANION_QUESTION;
+  }
+
+  // Aldea de la Ceniza villagers notice and react to the Harkenbell Inaudita
+  const townBellReaction = TOWN_BELL_REACTIONS[npc.id];
+  if (ctx.room.id === 'aldea_ceniza' && ctx.hasHarkenbell && townBellReaction) {
+    const flagId = `bell_shown_${npc.id}`;
+    if (!ctx.talkedNpcs.has(flagId)) {
+      const darkSkyFallback = ctx.domeWatcherKilled
+        ? [
+            'Ah… perdona el susto. Es solo que el cielo afuera dejó de parpadear y pesa más oscuro que nunca.',
+            'No sé qué pasó arriba de las dunas, pero camina con cuidado, pequeño manto rojo.',
+          ]
+        : ['Está bien, sigamos con calma. Qué silencio tan raro pesa hoy sobre la ceniza.'];
+      return {
+        title: npc.title,
+        lines: [
+          npc.id === 'npc_ultimo_peregrino'
+            ? 'Espera, pequeño manto rojo… siento vibrar un bronce helado bajo tu capa. ¿Qué trajiste de las alturas?'
+            : 'Oye… ¿qué es ese bulto de bronce tan raro que asoma bajo tu manto rojo?',
+        ],
+        options: [
+          {
+            id: `opt_show_bell_${npc.id}`,
+            label: 'Enseñar la campana',
+            tone: 'curious',
+            recordsFlags: [flagId],
+            nextSubtitle: townBellReaction.labelSubtitle,
+            nextLines: townBellReaction.lines,
+          },
+          {
+            id: `opt_hide_bell_${npc.id}`,
+            label: 'Ocultarla bajo el manto',
+            tone: 'normal',
+            nextLines: darkSkyFallback,
+          },
+        ],
+      };
+    }
+  }
+
+  // Side Quest: Los Cristales del Marcado (Marcador Ixbal) with El Explorador choice
+  if (npc.id === 'npc_ant_marcador') {
+    const qcIds = ['pickup_qc_cuevas', 'pickup_qc_galerias', 'pickup_qc_cenote'];
+    const foundCount = qcIds.filter((id) => ctx.collectedPickups.has(id)).length;
+    const accepted = ctx.talkedNpcs.has('quest_mark_accepted');
+    const refused = ctx.talkedNpcs.has('quest_mark_refused');
+    const completed = ctx.talkedNpcs.has('quest_mark_completed');
+
+    if (completed) {
+      return {
+        title: 'Marca Completada',
+        lines: [
+          'Teya ya duerme junto al brasero sin temblar… gracias por no juzgarnos, viajero.',
+          'Aunque… su voz sonó un poco más baja al despertar. Ojalá solo sea el cansancio.',
+        ],
+      };
+    }
+
+    if (refused) {
+      return {
+        title: 'Escriba de la Veta',
+        lines: [
+          'No te culpo por haber dicho que no… quizá tenga que bajar yo mismo aunque me tiemblen las rodillas.',
+          'El Explorador tenía razón en dudar. Aun así, ojalá nunca tengáis que elegir entre el frío y el ardor.',
+        ],
+      };
+    }
+
+    if (accepted) {
+      if (foundCount >= 3) {
+        return {
+          title: 'Los Tres Cristales',
+          lines: [
+            '¡Has vuelto con los tres Cristales de Veta! Mira cómo siguen tibios en tus manos…',
+            'Teya ya lleva toda la vigilia esperando junto al altar. ¿Me los entregas para terminar la marca?',
+          ],
+          options: [
+            {
+              id: 'opt_mark_deliver',
+              label: 'Entregar los cristales',
+              tone: 'curious',
+              completesQuest: 'markQuest',
+              recordsFlags: ['quest_mark_completed'],
+              nextSubtitle: 'Recompensa de la Vigilia (+1 HP, +1 Reliquia)',
+              nextLines: [
+                'Que el calor te acompañe allá donde el cielo guarde silencio… toma esta máscara y una moneda antigua de nuestra colmena.',
+                ctx.explorerRecruited
+                  ? 'El Explorador baja la lámpara en silencio: «Ojalá esto le traiga alivio de verdad, hermano…»'
+                  : 'Teya sonríe al sentir el cristal contra el pecho, aunque una pequeña tos le corta el aliento.',
+              ],
+            },
+            {
+              id: 'opt_mark_hold',
+              label: 'Guardarlos un momento',
+              tone: 'normal',
+              nextLines: ['Como prefieras, viajero… estaré aquí junto al altar cuando te decidas.'],
+            },
+          ],
+        };
+      }
+      return {
+        title: 'Cristales Extraviados',
+        lines: [
+          `Llevas ${foundCount} de 3 Cristales de Veta.`,
+          'Los dejé olvidados en las Cuevas Carmesíes, las Galerías de Vetas y la terraza oriental del Cenote.',
+        ],
+      };
+    }
+
+    const explorerNote = ctx.explorerRecruited
+      ? 'Tu compañero El Explorador te murmura al oído: «No me gusta cómo les cambia la voz… pero ella está temblando de frío. Tú decides si bajamos.»'
+      : 'La joven a su lado se abraza los hombros en silencio, esperando junto al brasero.';
+    return {
+      title: 'Los Cristales del Marcado',
+      lines: [...npc.introLines, explorerNote],
+      options: [
+        {
+          id: 'opt_mark_accept',
+          label: 'Aceptar y buscar los cristales',
+          tone: 'curious',
+          recordsFlags: ['quest_mark_accepted'],
+          nextSubtitle: 'Misión iniciada (0/3 Cristales)',
+          nextLines: [
+            '¡Oh, gracias de verdad! Brillarás más que cualquier brasero si vuelves con ellos.',
+            ctx.explorerRecruited
+              ? 'El Explorador asiente con calma: «Bajemos juntos por las cuevas. Si vemos algo raro, nos cubrimos la espalda.»'
+              : 'Te esperaré aquí mismo, sin apartarme de la plaza.',
+          ],
+        },
+        {
+          id: 'opt_mark_refuse',
+          label: 'Negarnos a ayudar',
+          tone: 'warning',
+          recordsFlags: ['quest_mark_refused'],
+          nextSubtitle: 'Decisión tomada',
+          nextLines: [
+            'Entiendo… supongo que tampoco es fácil mirar estas piedras desde fuera.',
+            ctx.explorerRecruited
+              ? 'El Explorador exhala aliviado: «Gracias por detenerte, hermano. No me gustaría contribuir a algo que no entendemos.»'
+              : 'Veré cómo consigo una esquirla antes de que termine la noche.',
+          ],
+        },
+      ],
+    };
+  }
+
+  // Act 2 contextual bell reactions for ant NPCs
+  if (ctx.hasHarkenbell && npc.id === 'npc_hormiga_exiliada' && !ctx.talkedNpcs.has('ant_exiled_bell')) {
+    ctx.talkedNpcs.add('ant_exiled_bell');
+    return {
+      title: 'Mirada hacia el bronce',
+      lines: [
+        ...npc.introLines,
+        'Y esa campana plateada que llevas al cinto… así que su tañido fue lo que rompió la fiebre que retenía a mi hermana como cerrojo.',
+      ],
+    };
+  }
+
+  if (ctx.hasHarkenbell && npc.id === 'npc_ant_fanatico_plaza' && !ctx.talkedNpcs.has('ant_zealot_bell')) {
+    ctx.talkedNpcs.add('ant_zealot_bell');
+    return {
+      title: 'Recelo ante la campana',
+      lines: [
+        ...npc.introLines,
+        '¡Y guarda esa campana pálida! Su eco hiede al silencio frío de la torre blanca… aquí solo honramos el calor de la veta.',
+      ],
+    };
+  }
+
+  if (ctx.bossDefeated && npc.postBossLines && npc.postBossLines.length > 0 && !ctx.talkedNpcs.has(`postboss_${npc.id}`)) {
+    ctx.talkedNpcs.add(`postboss_${npc.id}`);
+    return {
+      title: 'Agradecido por el descanso',
+      lines: npc.postBossLines,
+    };
+  }
+
+  const baseLines = alreadyTalked ? npc.repeatLines : npc.introLines;
+  const extraLines: string[] = [];
+  if (ctx.room.id === 'aldea_ceniza' && ctx.domeWatcherKilled && !ctx.talkedNpcs.has(`darksky_${npc.id}`)) {
+    ctx.talkedNpcs.add(`darksky_${npc.id}`);
+    extraLines.push(
+      'Además… ¿notaste el cielo sobre la aldea? Desde hace un rato las luces falsas dejaron de parpadear y parecen mirarnos en la oscuridad.'
+    );
+  }
+  if (ctx.hasHarkenbell && townBellReaction && ctx.talkedNpcs.has(`bell_shown_${npc.id}`)) {
+    extraLines.push(townBellReaction.reminder);
+  }
+
+  return {
+    title: npc.title,
+    lines: extraLines.length > 0 ? [...baseLines, ...extraLines] : baseLines,
   };
 }
 
@@ -151,6 +581,7 @@ export function updatePickups(ctx: ControllerContext): void {
     if (ctx.collectedPickups.has(item.id)) continue;
     if (item.id === 'shrine_double_jump' && ctx.room.id === 'camara_arana' && !ctx.bossDefeated) continue;
     if (item.id === 'pickup_nail_atalaya' && ctx.room.id === 'atalaya_trono' && !ctx.towerBossDefeated) continue;
+    if (item.kind === 'questCrystal' && !ctx.talkedNpcs.has('quest_mark_accepted')) continue;
     const box = { x: item.x - 24, y: item.y - 24, w: 48, h: 48 };
     if (rectsOverlap(p, box)) {
       collectItem(ctx, item);
@@ -161,7 +592,7 @@ export function updatePickups(ctx: ControllerContext): void {
 export function collectItem(ctx: ControllerContext, item: PickupItem): void {
   ctx.collectedPickups.add(item.id);
   ctx.audio.playDiscovery();
-  ctx.burstParticles(item.x, item.y, 26, '#efe7d6', 220, -40, 'soul');
+  ctx.burstParticles(item.x, item.y, 26, item.kind === 'questCrystal' ? '#ff7a84' : '#efe7d6', 220, -40, 'soul');
 
   if (item.kind === 'dashShrine') ctx.player.hasDash = true;
   else if (item.kind === 'doubleJumpShrine') ctx.player.hasDoubleJump = true;
@@ -177,14 +608,23 @@ export function collectItem(ctx: ControllerContext, item: PickupItem): void {
     ctx.relicsFound += 1;
   }
 
+  const qcFound =
+    item.kind === 'questCrystal'
+      ? ['pickup_qc_cuevas', 'pickup_qc_galerias', 'pickup_qc_cenote'].filter((id) =>
+          ctx.collectedPickups.has(id)
+        ).length
+      : 0;
+
   ctx.activeDiscovery = {
-    title: item.name,
+    title: item.kind === 'questCrystal' ? `${item.name} (${qcFound}/3)` : item.name,
     subtitle:
       item.kind === 'dashShrine' || item.kind === 'doubleJumpShrine'
         ? 'Habilidad Despertada'
         : item.kind === 'relic'
           ? 'Reliquia del Desierto'
-          : 'Bendición de Sal',
+          : item.kind === 'questCrystal'
+            ? 'Encargo de Marcador Ixbal'
+            : 'Bendición de Sal',
     description: item.description,
     kind: item.kind,
   };
@@ -209,7 +649,9 @@ export function updateInteractables(ctx: ControllerContext): void {
               ? 'Escuchar'
               : tab.kind === 'bellAltar'
                 ? 'Leer salterio'
-                : 'Leer';
+                : tab.kind === 'mesoStele'
+                  ? 'Descifrar estela'
+                  : 'Leer';
       found = {
         x: tab.x,
         y: tab.y,
@@ -235,7 +677,7 @@ export function updateInteractables(ctx: ControllerContext): void {
 
       // Trigger one-time surprised hop animation + tiny bug chirp when player first enters NPC's view
       const existingAnim = ctx.npcAnims[npc.id];
-      if (!isStarmaker && dist < 145 && !existingAnim?.triggeredSurprise) {
+      if (!isStarmaker && !(npc.opensDomeScene && ctx.domeWatcherKilled) && dist < 145 && !existingAnim?.triggeredSurprise) {
         ctx.npcAnims[npc.id] = {
           kind: 'surprised',
           timer: 0.55,
@@ -247,7 +689,11 @@ export function updateInteractables(ctx: ControllerContext): void {
       if (dist < 88) {
         const hasAskedAlready = ctx.starmakerChoice !== 'none';
         const promptLabel = npc.opensDomeScene
-          ? 'Escuchar al Vigía'
+          ? ctx.domeWatcherKilled
+            ? 'Contemplar restos'
+            : ctx.domeNpcMet
+              ? 'Acercarse al Vigía'
+              : 'Escuchar al Vigía'
           : isStarmaker
             ? npc.hostilePrompt ?? 'Hablar'
             : npc.isRecruitableExplorer
@@ -264,136 +710,49 @@ export function updateInteractables(ctx: ControllerContext): void {
             ctx.player.facing = npc.x >= px ? 1 : -1;
 
             if (npc.opensDomeScene) {
-              ctx.openDomeScene();
+              if (!ctx.domeNpcMet) {
+                ctx.openDomeScene('dialogue');
+              } else if (!ctx.domeWatcherKilled) {
+                ctx.openDomeScene('execution');
+              } else {
+                ctx.audio.setDialogueDuck(true);
+                ctx.activeDialogue = {
+                  npcId: npc.id,
+                  name: npc.name,
+                  title: 'Silencio consumado',
+                  visual: npc.visual,
+                  lines: [
+                    'Solo queda la túnica vacía, una campanilla caída y un silencio que aplasta los oídos.',
+                    'Arriba, cada falsa estrella sigue clavada en ti sin parpadear.',
+                  ],
+                  lineIndex: 0,
+                  isSilent: true,
+                };
+                ctx.emitHud();
+              }
               return;
             }
 
             ctx.audio.setDialogueDuck(true);
-
-            if (npc.isRecruitableExplorer) {
-              const availableRelics = Math.max(0, ctx.relicsFound - ctx.relicsSpent);
-              ctx.npcAnims[npc.id] = {
-                kind: 'talking',
-                timer: 0,
-                triggeredSurprise: true,
-              };
-              ctx.audio.playNpcVoice(npc.visual, 'normal');
-
-              const introPool =
-                ctx.bossDefeated && npc.postBossLines && npc.postBossLines.length > 0
-                  ? npc.postBossLines
-                  : alreadyTalked
-                    ? npc.repeatLines
-                    : npc.introLines;
-
-              if (availableRelics >= 1) {
-                ctx.activeDialogue = {
-                  npcId: npc.id,
-                  name: npc.name,
-                  title: ctx.bossDefeated ? 'Asombrado por tu victoria' : npc.title,
-                  visual: npc.visual,
-                  lines: introPool,
-                  lineIndex: 0,
-                  options: [
-                    {
-                      id: 'opt_recruit_yes',
-                      label: 'Dar 1 reliquia (Reclutar)',
-                      recruitsExplorer: true,
-                      nextSubtitle: 'Compañero de Lámpara',
-                      nextLines: [
-                        'Un trato justo, hermano de ceniza. Siento el calor de tu reliquia en el bronce de mi lámpara.',
-                        'Iré a tu lado por las dunas y los santuarios. Cuando barra con la llama, los enemigos arderán despacio.',
-                      ],
-                    },
-                    {
-                      id: 'opt_recruit_no',
-                      label: 'Ahora no',
-                      nextLines: [
-                        'Como gustes. Mantendré la llama viva junto al puente hasta que me necesites.',
-                      ],
-                    },
-                  ],
-                };
-              } else {
-                ctx.activeDialogue = {
-                  npcId: npc.id,
-                  name: npc.name,
-                  title: ctx.bossDefeated ? 'Asombrado por tu victoria' : npc.title,
-                  visual: npc.visual,
-                  lines: [
-                    ...introPool,
-                    'No llevas reliquias libres ahora mismo. Busca alguna en los salientes altos de las Dunas, en la Ruina del Vigía o en el Observatorio y vuelve conmigo.',
-                  ],
-                  lineIndex: 0,
-                };
-              }
-            } else if (isStarmaker) {
-              const silentPilgrim = Boolean(npc.special);
-              ctx.npcAnims[npc.id] = {
-                kind: silentPilgrim ? 'silent' : 'hostile',
-                timer: 0.45,
-                triggeredSurprise: true,
-              };
-              ctx.audio.playNpcVoice(npc.visual, silentPilgrim ? 'silent' : 'hostile');
-              ctx.activeDialogue = {
-                npcId: npc.id,
-                name: npc.name,
-                title: silentPilgrim ? 'Silencio absoluto' : 'Vecino hostil',
-                visual: npc.visual,
-                lines: silentPilgrim
-                  ? ['...', 'El Último Peregrino mantiene la mirada baja bajo la venda. Ya no te dirigirá la palabra.']
-                  : npc.hostileLines,
-                lineIndex: 0,
-                isHostile: true,
-                isSilent: silentPilgrim,
-              };
-            } else if (ctx.bossDefeated && npc.postBossLines && npc.postBossLines.length > 0) {
-              ctx.npcAnims[npc.id] = {
-                kind: 'talking',
-                timer: 0,
-                triggeredSurprise: true,
-              };
-              ctx.audio.playNpcVoice(npc.visual, 'normal');
-              ctx.activeDialogue = {
-                npcId: npc.id,
-                name: npc.name,
-                title: 'Agradecido por el descanso',
-                visual: npc.visual,
-                lines: npc.postBossLines,
-                lineIndex: 0,
-              };
-            } else if (npc.question && !hasAskedAlready) {
-              ctx.npcAnims[npc.id] = {
-                kind: 'talking',
-                timer: 0,
-                triggeredSurprise: true,
-              };
-              ctx.audio.playNpcVoice(npc.visual, 'normal');
-              ctx.activeDialogue = {
-                npcId: npc.id,
-                name: npc.name,
-                title: npc.title,
-                visual: npc.visual,
-                lines: npc.introLines,
-                lineIndex: 0,
-                options: npc.question.options,
-              };
-            } else {
-              ctx.npcAnims[npc.id] = {
-                kind: 'talking',
-                timer: 0,
-                triggeredSurprise: true,
-              };
-              ctx.audio.playNpcVoice(npc.visual, 'normal');
-              ctx.activeDialogue = {
-                npcId: npc.id,
-                name: npc.name,
-                title: npc.title,
-                visual: npc.visual,
-                lines: alreadyTalked ? npc.repeatLines : npc.introLines,
-                lineIndex: 0,
-              };
-            }
+            const payload = buildNpcDialoguePayload(ctx, npc, alreadyTalked);
+            const animKind = payload.isSilent ? 'silent' : payload.isHostile ? 'hostile' : 'talking';
+            ctx.npcAnims[npc.id] = {
+              kind: animKind,
+              timer: payload.isHostile ? 0.45 : 0,
+              triggeredSurprise: true,
+            };
+            ctx.audio.playNpcVoice(npc.visual, payload.isSilent ? 'silent' : payload.isHostile ? 'hostile' : 'normal');
+            ctx.activeDialogue = {
+              npcId: npc.id,
+              name: npc.name,
+              title: payload.title,
+              visual: npc.visual,
+              lines: payload.lines,
+              lineIndex: 0,
+              options: payload.options,
+              isHostile: payload.isHostile,
+              isSilent: payload.isSilent,
+            };
 
             ctx.persistSave();
             ctx.emitHud();
@@ -448,7 +807,7 @@ export function updateInteractables(ctx: ControllerContext): void {
           comp.action = 'talk';
           ctx.audio.setDialogueDuck(true);
           ctx.audio.playNpcVoice('firstPilgrim', 'normal');
-          const { title, lines } = buildCompanionDialogue(ctx, comp);
+          const { title, lines, options } = buildCompanionDialogue(ctx, comp);
           ctx.activeDialogue = {
             npcId: 'companion',
             name: 'El explorador',
@@ -456,6 +815,7 @@ export function updateInteractables(ctx: ControllerContext): void {
             visual: 'firstPilgrim',
             lines,
             lineIndex: 0,
+            options,
           };
           ctx.persistSave();
           ctx.emitHud();
@@ -501,6 +861,7 @@ export function checkExits(ctx: ControllerContext): void {
   for (const exit of ctx.room.exits) {
     if (exit.requiresBossDefeated && !ctx.bossDefeated) continue;
     if (exit.requiresTowerBossDefeated && !ctx.towerBossDefeated) continue;
+    if (exit.requiresCrimsonGateExploded && !ctx.crimsonGateExploded) continue;
     if (rectsOverlap(p, exit)) {
       ctx.transition = {
         active: true,

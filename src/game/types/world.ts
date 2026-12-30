@@ -13,7 +13,12 @@ export type MusicMood =
   | 'fungal'
   | 'tower'
   | 'towerBoss'
-  | 'victory';
+  | 'dome'
+  | 'silence'
+  | 'victory'
+  | 'crimsonCaves'
+  | 'cenote'
+  | 'antCity';
 
 export type Biome =
   | 'town'
@@ -25,7 +30,10 @@ export type Biome =
   | 'sanctuary'
   | 'sky'
   | 'fungal'
-  | 'tower';
+  | 'tower'
+  | 'crimsonCaves'
+  | 'cenote'
+  | 'antCity';
 
 export type RoomId =
   | 'aldea_ceniza'
@@ -45,13 +53,35 @@ export type RoomId =
   | 'atalaya_vestibulo'
   | 'atalaya_ascenso'
   | 'atalaya_trono'
-  | 'atalaya_cupula';
+  | 'atalaya_cupula'
+  | 'umbral_escarlata'
+  | 'cuevas_carmesies'
+  | 'galerias_vetas'
+  | 'cenote_escarlata'
+  | 'acueducto_sangre'
+  | 'ciudad_hormigas'
+  | 'barrio_canales'
+  | 'santuario_hormiguero';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
 export type AbilityId = 'dash' | 'doubleJump' | 'wallCling';
 
-export type EnemyKind = 'crawler' | 'moth' | 'weaver' | 'sentinel' | 'acolyte' | 'chimeWisp';
+export type EnemyKind =
+  | 'crawler'
+  | 'moth'
+  | 'weaver'
+  | 'sentinel'
+  | 'acolyte'
+  | 'chimeWisp'
+  | 'crimsonGate'
+  | 'crimsonBrute'
+  | 'antZealot'
+  | 'shieldAnt'
+  | 'crystalMite'
+  | 'cenoteSkimmer';
+
+export type WeaponId = 'greatsword' | 'harkenbell';
 
 export type PickupKind =
   | 'maskShard'
@@ -59,7 +89,9 @@ export type PickupKind =
   | 'nailSeal'
   | 'relic'
   | 'dashShrine'
-  | 'doubleJumpShrine';
+  | 'doubleJumpShrine'
+  | 'harkenbell'
+  | 'questCrystal';
 
 export interface Rect {
   x: number;
@@ -70,13 +102,31 @@ export interface Rect {
 
 export interface Platform extends Rect {
   /**
-   * 'silverstone' / 'silverledge' are La Atalaya's own floors: darkened silver
-   * plates engraved with the Seed of Life (solid blocks & one-way ledges).
+   * 'silverstone' / 'silverledge' are La Atalaya's own floors;
+   * 'crimsonstone' / 'mesostone' / 'antbridge' serve Act 2 caves and the Mesoamerican ant city.
    */
-  kind: 'obsidian' | 'basalt' | 'bone' | 'bridge' | 'silk' | 'silverstone' | 'silverledge';
+  kind:
+    | 'obsidian'
+    | 'basalt'
+    | 'bone'
+    | 'bridge'
+    | 'silk'
+    | 'silverstone'
+    | 'silverledge'
+    | 'crimsonstone'
+    | 'mesostone'
+    | 'antbridge';
   oneWay?: boolean;
   /** Optional cracked appearance hinting at hidden paths */
   hintGlow?: boolean;
+}
+
+export interface WaterZone extends Rect {
+  id: string;
+  kind: 'river' | 'cenote';
+  /** Horizontal stream push speed in px/s for 'river' currents */
+  flowVx?: number;
+  flowVy?: number;
 }
 
 export interface BreakableWall extends Rect {
@@ -100,6 +150,7 @@ export interface RoomExit extends Rect {
   direction: Direction;
   requiresBossDefeated?: boolean;
   requiresTowerBossDefeated?: boolean;
+  requiresCrimsonGateExploded?: boolean;
   gateId?: string;
 }
 
@@ -110,7 +161,7 @@ export interface LoreTablet {
   title: string;
   subtitle: string;
   lines: string[];
-  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'bellAltar';
+  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'bellAltar' | 'mesoStele';
 }
 
 export interface BellNode {
@@ -173,7 +224,9 @@ export type NpcVisualKind =
   | 'villagerSeamstress'
   | 'villagerSweeper'
   | 'villagerChild'
-  | 'towerMadman';
+  | 'towerMadman'
+  | 'antCitizen'
+  | 'antZealot';
 
 export interface DialogueOption {
   id: string;
@@ -184,6 +237,9 @@ export interface DialogueOption {
   nextSubtitle?: string;
   marksHostile?: boolean;
   recruitsExplorer?: boolean;
+  recordsFlags?: string[];
+  /** Grants side-quest completion reward when selected */
+  completesQuest?: 'markQuest';
 }
 
 export type NpcAnimKind = 'idle' | 'surprised' | 'talking' | 'hostile' | 'silent';
@@ -243,7 +299,18 @@ export interface HouseDeco {
   y: number;
   w: number;
   h: number;
-  variant: 'inn' | 'cottage' | 'shack' | 'tower' | 'spire' | 'shellArch' | 'cathedral' | 'viaduct';
+  variant:
+    | 'inn'
+    | 'cottage'
+    | 'shack'
+    | 'tower'
+    | 'spire'
+    | 'shellArch'
+    | 'cathedral'
+    | 'viaduct'
+    | 'antCircular'
+    | 'mesoPyramid'
+    | 'aqueductArch';
   hasWarmLight?: boolean;
   /** True when the dwelling stands deserted with no inhabitant inside */
   empty?: boolean;
@@ -293,7 +360,22 @@ export interface PropDeco {
     | 'hangingChain'
     | 'bellRack'
     | 'infectedHusk'
-    | 'greatChain';
+    | 'greatChain'
+    | 'crimsonCrystal'
+    | 'crimsonVein'
+    | 'mesoSteleProp'
+    | 'antBrazier'
+    | 'aqueductSpout'
+    | 'cenoteReed'
+    | 'explodedAntHusk'
+    | 'circularArch'
+    | 'hangingLantern'
+    | 'clayPots'
+    | 'redBannerPole'
+    | 'mesoColumn'
+    | 'crystalClusterBig'
+    | 'hangingRoots'
+    | 'crimsonShrine';
   scale?: number;
   flip?: boolean;
 }
@@ -329,6 +411,7 @@ export interface RoomDef {
   houses?: HouseDeco[];
   npcs?: NpcDef[];
   bells?: BellNode[];
+  waterZones?: WaterZone[];
   bossKind?: 'spider' | 'bellKnight';
   bossSpawn?: { x: number; y: number; arenaMinX: number; arenaMaxX: number; floorY: number };
 }

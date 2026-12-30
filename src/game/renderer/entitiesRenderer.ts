@@ -1,5 +1,6 @@
 import type { BossState, EnemyState, Particle, ProjectileState } from '../types';
 import { drawSeedOfLife } from './fungalRenderer';
+import { drawAct2Enemy } from './act2Renderer';
 import { drawTowerEnemy } from './towerRenderer';
 import type { DrawGlowFn } from './types';
 
@@ -23,6 +24,11 @@ export function drawEnemy(
   const attacking = e.state === 'attack';
 
   if (drawTowerEnemy(ctx, e, time, drawGlow)) {
+    ctx.restore();
+    return;
+  }
+
+  if (drawAct2Enemy(ctx, e, time, drawGlow)) {
     ctx.restore();
     return;
   }
@@ -316,6 +322,19 @@ export function drawEnemy(
     ctx.quadraticCurveTo(flick * 0.5, -9, 4, 5);
     ctx.closePath();
     ctx.fill();
+  }
+
+  if ((e.frenzyTimer ?? 0) > 0 && e.state !== 'ko') {
+    drawGlow(ctx, 'crimson', 0, 0, Math.max(e.w, e.h) * 0.9, 0.48 + Math.sin(time * 24) * 0.14);
+    ctx.strokeStyle = 'rgba(255, 64, 86, 0.85)';
+    ctx.lineWidth = 1.6;
+    for (let k = 0; k < 3; k++) {
+      const a = time * 14 + k * 2.1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (e.w * 0.35), Math.sin(a) * (e.h * 0.35));
+      ctx.lineTo(Math.cos(a + 0.3) * (e.w * 0.72), Math.sin(a - 0.2) * (e.h * 0.72));
+      ctx.stroke();
+    }
   }
 
   if ((e.stunTimer ?? 0) > 0 && e.state !== 'ko') {
@@ -641,6 +660,10 @@ export function drawChildFacedSpiderBoss(
     }
   }
 
+  if ((boss.frenzyTimer ?? 0) > 0 && boss.move !== 'ko') {
+    drawGlow(ctx, 'crimson', bodyX, bodyY, 175, 0.58 + Math.sin(time * 20) * 0.15);
+  }
+
   ctx.restore();
 }
 
@@ -822,6 +845,174 @@ export function drawProjectiles(
       ctx.lineTo(4.2, 4 + (time * 17) % 6);
       ctx.stroke();
       drawSeedOfLife(ctx, 0, 0, 15, 'rgba(240, 246, 255, 0.5)', 1, time * 1.5, 1);
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'seedWave') {
+      const fade = Math.min(1, pr.life / Math.max(0.01, pr.maxLife * 0.45));
+      const ageFrac = Math.max(0, Math.min(1, 1 - pr.life / Math.max(0.01, pr.maxLife)));
+      const ang = Math.atan2(pr.vy, pr.vx);
+
+      // Flowing tapered comet ribbon trail in world space
+      if (pr.trail && pr.trail.length >= 2) {
+        const pts = pr.trail;
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let k = 1; k < pts.length; k++) {
+          const u = k / pts.length;
+          const prev = pts[k - 1];
+          const curr = pts[k];
+          ctx.globalAlpha = fade * u * 0.34;
+          ctx.strokeStyle = '#7eaed8';
+          ctx.lineWidth = (4 + u * 26) * (0.85 + ageFrac * 0.25);
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(curr.x, curr.y);
+          ctx.stroke();
+
+          ctx.globalAlpha = fade * u * 0.62;
+          ctx.strokeStyle = '#eaf4ff';
+          ctx.lineWidth = 2 + u * 9;
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(curr.x, curr.y);
+          ctx.stroke();
+        }
+        // Drifting secondary echo ring glyph near mid-tail
+        const echoPt = pts[Math.floor(pts.length * 0.45)];
+        ctx.globalAlpha = fade * 0.38;
+        ctx.strokeStyle = '#d4e8fa';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(echoPt.x, echoPt.y, 12 + ageFrac * 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(ang);
+      ctx.globalAlpha = fade;
+      const scaleWave = 1 + ageFrac * 0.34;
+      drawGlow(ctx, 'silver', 0, 0, 52 * scaleWave, 0.78);
+      // Triple concentric harmonic silver sound-wave crescents
+      ctx.strokeStyle = 'rgba(244, 249, 255, 0.96)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(-8, 0, 26 * scaleWave, -0.98, 0.98);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(176, 208, 232, 0.72)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(-18, 0, 23 * scaleWave, -0.84, 0.84);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(128, 174, 214, 0.48)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(-28, 0, 19 * scaleWave, -0.68, 0.68);
+      ctx.stroke();
+      // Luminous Seed of Life core carried inside the sound-wave
+      drawSeedOfLife(ctx, 0, 0, 14.5 * (1 + ageFrac * 0.16), '#f5faff', 1.6, time * 5.8, 0.98);
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'fungalTentacle' && pr.floorY !== undefined) {
+      const age = pr.maxLife - pr.life;
+      const grow = Math.min(1, age / 0.11);
+      const fade = Math.min(1, pr.life / 0.16);
+      const hgt = 155 * grow;
+      const bend = Math.sin(pr.x * 0.1 + time * 14) * 5.5;
+      ctx.save();
+      ctx.translate(pr.x, pr.floorY);
+      ctx.globalAlpha = fade;
+      drawGlow(ctx, 'ivory', 0, -hgt * 0.48, 76, 0.66);
+
+      // Floor shockwave ring & mycelium crack burst
+      const shockProg = Math.min(1, age / 0.24);
+      ctx.strokeStyle = `rgba(244, 246, 252, ${(1 - shockProg) * 0.75})`;
+      ctx.lineWidth = 2.4 * (1 - shockProg) + 0.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 18 + shockProg * 36, 4 + shockProg * 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(238, 242, 250, 0.9)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 26 * fade, 6.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Twin miniature flanking white cordyceps shoots erupting from base
+      for (const side of [-1, 1] as const) {
+        const subH = 44 * grow;
+        ctx.fillStyle = '#e7e4dc';
+        ctx.strokeStyle = '#332f38';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(side * 10, 0);
+        ctx.quadraticCurveTo(side * 22, -subH * 0.55, side * 26, -subH);
+        ctx.quadraticCurveTo(side * 14, -subH * 0.45, side * 18, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Main sharp tapering white cordyceps spire with dark chitin contrast rim
+      ctx.fillStyle = '#f5f2eb';
+      ctx.strokeStyle = '#2a262e';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(-15, 0);
+      ctx.quadraticCurveTo(-8.5 + bend * 0.5, -hgt * 0.55, bend, -hgt);
+      ctx.quadraticCurveTo(8.5 + bend * 0.5, -hgt * 0.55, 15, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp inner ivory rim glow
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-10, -2);
+      ctx.quadraticCurveTo(-4 + bend * 0.5, -hgt * 0.55, bend, -hgt + 3);
+      ctx.quadraticCurveTo(4 + bend * 0.5, -hgt * 0.55, 10, -2);
+      ctx.stroke();
+
+      // Pulsing luminous central mycelial vein from base to tip
+      ctx.strokeStyle = `rgba(220, 236, 255, ${0.65 + Math.sin(time * 22 + pr.x) * 0.25})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.quadraticCurveTo(bend * 0.55, -hgt * 0.52, bend, -hgt + 8);
+      ctx.stroke();
+
+      // Dark chitinous rings & staggered razor side thorns along the white tentacle
+      for (let k = 1; k <= 5; k++) {
+        const u = k / 6;
+        const ry = -hgt * u;
+        const rw = 14.5 * (1 - u * 0.72);
+        const rx = bend * u * u;
+        ctx.strokeStyle = 'rgba(92, 86, 94, 0.68)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(rx - rw, ry);
+        ctx.lineTo(rx + rw, ry);
+        ctx.stroke();
+        if (k === 1 || k === 2 || k === 3 || k === 4) {
+          const dir = k % 2 === 0 ? 1 : -1;
+          const thornLen = k === 4 ? 14 : 22;
+          ctx.fillStyle = '#fbfaf6';
+          ctx.strokeStyle = '#312c36';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry + 5);
+          ctx.lineTo(rx + dir * thornLen, ry - 18);
+          ctx.lineTo(rx, ry - 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
       ctx.restore();
       continue;
     }

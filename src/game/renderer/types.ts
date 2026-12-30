@@ -86,6 +86,9 @@ export interface RenderState {
   companion: CompanionState | null;
   explorerRecruited: boolean;
   towerBossDefeated?: boolean;
+  domeWatcherKilled?: boolean;
+  crimsonGateExploded?: boolean;
+  questMarkAccepted?: boolean;
   bellStates?: Record<string, BellRuntimeState>;
 }
 

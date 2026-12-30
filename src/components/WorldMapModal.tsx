@@ -18,14 +18,17 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
   const visited = new Set(hud.visitedRooms);
   const rooms = Object.values(WORLD_ROOMS);
 
+  const minMapX = Math.min(0, ...rooms.map((r) => r.mapX));
+  const maxMapX = Math.max(14, ...rooms.map((r) => r.mapX + r.mapW - 1));
+  const colCount = maxMapX - minMapX + 1;
   const minMapY = Math.min(0, ...rooms.map((r) => r.mapY));
   const maxMapY = Math.max(2, ...rooms.map((r) => r.mapY + r.mapH - 1));
   const rowCount = maxMapY - minMapY + 1;
-  const cellW = 58;
-  const cellH = 54;
+  const cellW = 54;
+  const cellH = 52;
   const padX = 28;
   const padY = 26;
-  const mapW = 15 * cellW + padX * 2;
+  const mapW = colCount * cellW + padX * 2;
   const mapH = rowCount * cellH + padY * 2 + 10;
 
   useEffect(() => {
@@ -94,7 +97,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
     const drawnPairs = new Set<string>();
     for (const r of rooms) {
       if (!visited.has(r.id)) continue;
-      const rx = padX + r.mapX * cellW + (r.mapW * cellW) / 2;
+      const rx = padX + (r.mapX - minMapX) * cellW + (r.mapW * cellW) / 2;
       const ry = padY + (r.mapY - minMapY) * cellH + (r.mapH * cellH) / 2;
       for (const ex of r.exits) {
         const dest = WORLD_ROOMS[ex.targetRoom];
@@ -102,7 +105,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
         const pairKey = [r.id, dest.id].sort().join('--');
         if (drawnPairs.has(pairKey)) continue;
         drawnPairs.add(pairKey);
-        const dx = padX + dest.mapX * cellW + (dest.mapW * cellW) / 2;
+        const dx = padX + (dest.mapX - minMapX) * cellW + (dest.mapW * cellW) / 2;
         const dy = padY + (dest.mapY - minMapY) * cellH + (dest.mapH * cellH) / 2;
         rc.line(rx, ry, dx, dy, {
           seed: pairKey.length * 19,
@@ -118,11 +121,13 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
     for (const r of rooms) {
       const isVisited = visited.has(r.id);
       const isCurrent = hud.roomId === r.id;
-      const x = padX + r.mapX * cellW + 4;
+      const x = padX + (r.mapX - minMapX) * cellW + 4;
       const y = padY + (r.mapY - minMapY) * cellH + 5;
       const w = r.mapW * cellW - 8;
       const h = r.mapH * cellH - 10;
       const hasLitBrazier = r.braziers.some((b) => hud.litBraziers.includes(b.id));
+      const isAct2Crimson = r.biome === 'crimsonCaves' || r.biome === 'antCity';
+      const isCenote = r.biome === 'cenote';
 
       rc.rectangle(x, y, w, h, {
         seed: r.id.length * 13 + r.mapX * 7,
@@ -132,9 +137,13 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
           : isVisited
             ? r.isBossRoom
               ? 'rgba(130, 50, 38, 0.32)'
-              : r.isSecret
-                ? 'rgba(42, 62, 82, 0.34)'
-                : 'rgba(30, 34, 48, 0.65)'
+              : isCenote
+                ? 'rgba(26, 94, 102, 0.38)'
+                : isAct2Crimson
+                  ? 'rgba(92, 24, 34, 0.42)'
+                  : r.isSecret
+                    ? 'rgba(42, 62, 82, 0.34)'
+                    : 'rgba(30, 34, 48, 0.65)'
             : 'rgba(16, 17, 25, 0.5)',
         fillStyle: isVisited ? 'hachure' : 'solid',
         hachureAngle: isCurrent ? -35 : 42,
@@ -144,9 +153,13 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
           : isVisited
             ? r.isBossRoom
               ? '#d89a56'
-              : r.isSecret
-                ? '#a8c7d8'
-                : '#7c8299'
+              : isCenote
+                ? '#64ccc4'
+                : isAct2Crimson
+                  ? '#b84252'
+                  : r.isSecret
+                    ? '#a8c7d8'
+                    : '#7c8299'
             : '#2c2f3f',
         strokeWidth: isCurrent ? 2.2 : 1.25,
         strokeLineDash: isVisited ? undefined : [4, 4],
@@ -189,7 +202,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
         ctx.stroke();
       }
     }
-  }, [hud.bossDefeated, hud.towerBossDefeated, hud.litBraziers, hud.roomId, hud.visitedRooms, mapH, mapW, minMapY, rooms, visited]);
+  }, [hud.bossDefeated, hud.towerBossDefeated, hud.litBraziers, hud.roomId, hud.visitedRooms, mapH, mapW, minMapX, minMapY, rooms, visited]);
 
   return (
     <motion.div

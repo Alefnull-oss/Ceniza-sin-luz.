@@ -3,7 +3,7 @@ import { MotionConfig } from 'framer-motion';
 import { GameHud } from './components/GameHud';
 import { IntroCinematic } from './components/IntroCinematic';
 import { DialogueOverlay, DiscoveryOverlay, GameOverModal, LoreOverlay, PauseModal } from './components/Modals';
-import { RelicsModal } from './components/RelicsModal';
+import { InventoryModal } from './components/InventoryModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TowerBossIntro } from './components/TowerBossIntro';
 import { TowerDomeSceneOverlay } from './components/TowerDomeScene';
@@ -79,7 +79,11 @@ export default function App() {
       )}
 
       {hud?.inventoryOpen && (
-        <RelicsModal hud={hud} onClose={() => controllerRef.current?.toggleInventory()} />
+        <InventoryModal
+          hud={hud}
+          onClose={() => controllerRef.current?.closeInventory()}
+          onEquipWeapon={(weapon) => controllerRef.current?.equipWeapon(weapon)}
+        />
       )}
 
       {hud?.activeLore && (
@@ -113,23 +117,44 @@ export default function App() {
 
       {hud?.activeGateIntro && (
         <TowerGateIntro
+          mode={hud.gateSceneMode}
           onBellToll={(pitch) => controllerRef.current?.audio.playSacredBell(pitch, 0.8)}
+          onFootstep={() => controllerRef.current?.audio.playFootstep(0.2)}
           onComplete={() => controllerRef.current?.finishTowerGateIntro()}
         />
       )}
 
       {hud?.activeBossIntro && (
         <TowerBossIntro
+          mode="intro"
           onBellToll={(pitch) => controllerRef.current?.audio.playSacredBell(pitch, 0.9)}
           onHammerSlam={() => controllerRef.current?.audio.playHammerClang(1.0)}
+          onFootstep={() => controllerRef.current?.audio.playFootstep(0.2)}
           onComplete={() => controllerRef.current?.finishTowerBossIntro()}
+          onInfantCry={() => controllerRef.current?.audio.playInfantCry()}
+        />
+      )}
+
+      {hud?.activeBossOutro && (
+        <TowerBossIntro
+          mode="outro"
+          onBellToll={(pitch) => controllerRef.current?.audio.playSacredBell(pitch, 0.72)}
+          onHammerSlam={() => controllerRef.current?.audio.playHammerClang(0.8)}
+          onSlashImpact={() => controllerRef.current?.audio.playHit(true)}
+          onFootstep={() => controllerRef.current?.audio.playFootstep(0.22)}
+          onComplete={() => controllerRef.current?.finishTowerBossOutro()}
           onInfantCry={() => controllerRef.current?.audio.playInfantCry()}
         />
       )}
 
       {hud?.activeDomeScene && (
         <TowerDomeSceneOverlay
+          mode={hud.domeSceneMode}
           onSpeakLine={() => controllerRef.current?.audio.playNpcVoice('towerMadman', 'normal')}
+          onSilenceCut={(sec) => controllerRef.current?.audio.triggerSilenceCut(sec)}
+          onEyeLock={() => controllerRef.current?.audio.playWatchfulGaze(0.95)}
+          onFatalStrike={() => controllerRef.current?.onDomeFatalStrike()}
+          onExecutionComplete={() => controllerRef.current?.finishDomeExecution()}
           onClose={() => controllerRef.current?.closeDomeScene()}
         />
       )}

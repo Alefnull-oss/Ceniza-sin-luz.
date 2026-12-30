@@ -20,14 +20,28 @@ export class DynamicLightingPass {
     const sx = lw / w;
     const sy = lh / h;
 
-    const gloom =
+    const isDeadDome = state.room.id === 'atalaya_cupula' && Boolean(state.domeWatcherKilled);
+    const postWatcherDark =
+      Boolean(state.domeWatcherKilled) &&
+      (state.room.biome === 'tower' ||
+        state.room.biome === 'sky' ||
+        state.room.biome === 'sanctuary' ||
+        state.room.biome === 'desert' ||
+        state.room.biome === 'ruins' ||
+        state.room.biome === 'ribs');
+    const baseGloom =
       state.room.biome === 'depths'
         ? 0.34
-        : state.room.biome === 'nest'
-          ? 0.28
-          : state.room.biome === 'tower'
-            ? 0.22
-            : 0.16;
+        : state.room.biome === 'crimsonCaves'
+          ? 0.3
+          : state.room.biome === 'nest'
+            ? 0.28
+            : state.room.biome === 'tower' || state.room.biome === 'cenote'
+              ? 0.22
+              : state.room.biome === 'antCity'
+                ? 0.2
+                : 0.16;
+    const gloom = isDeadDome ? 0.38 : postWatcherDark ? Math.max(baseGloom, 0.31) : baseGloom;
     lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = `rgb(${Math.round(255 - gloom * 160)},${Math.round(255 - gloom * 165)},${Math.round(255 - gloom * 135)})`;
     lctx.fillRect(0, 0, lw, lh);
@@ -44,7 +58,12 @@ export class DynamicLightingPass {
       lctx.fillRect(px - r, py - r, r * 2, r * 2);
     };
 
-    addLight(state.player.x + state.player.w / 2, state.player.y + 20, 260, 'rgba(255,212,200,0.48)');
+    addLight(
+      state.player.x + state.player.w / 2,
+      state.player.y + 20,
+      isDeadDome ? 220 : postWatcherDark ? 235 : 260,
+      isDeadDome || postWatcherDark ? 'rgba(182,202,226,0.34)' : 'rgba(255,212,200,0.48)'
+    );
     for (const b of state.room.braziers) {
       if (state.litBraziers.has(b.id)) {
         const flick = 1 + Math.sin(state.time * 8 + b.x) * 0.08;
@@ -67,6 +86,7 @@ export class DynamicLightingPass {
     }
     for (const n of state.room.npcs ?? []) {
       if (n.special) {
+        if (n.visual === 'towerMadman' && state.domeWatcherKilled) continue;
         addLight(n.x, n.y - 62, 230, state.starmakerChoice === 'yes' ? 'rgba(180,76,82,0.28)' : 'rgba(210,224,250,0.52)');
       } else if (n.visual === 'firstPilgrim') {
         addLight(n.x, n.y - 62, 210, 'rgba(255,196,120,0.46)');
@@ -92,6 +112,32 @@ export class DynamicLightingPass {
       for (const prop of state.room.props) {
         if (prop.kind === 'seedRoseWindow') {
           addLight(prop.x, prop.y, 440, 'rgba(202,220,250,0.52)');
+        }
+      }
+    }
+    if (
+      state.room.biome === 'crimsonCaves' ||
+      state.room.biome === 'cenote' ||
+      state.room.biome === 'antCity'
+    ) {
+      for (const wz of state.room.waterZones ?? []) {
+        if (wz.kind === 'cenote') {
+          addLight(wz.x + wz.w * 0.5, wz.y + 40, 480, 'rgba(116,228,224,0.44)');
+        }
+      }
+      for (const prop of state.room.props) {
+        if (prop.kind === 'crimsonCrystal' || prop.kind === 'crimsonVein') {
+          addLight(prop.x, prop.y - 34, 185, 'rgba(232,54,74,0.46)');
+        } else if (prop.kind === 'antBrazier') {
+          addLight(prop.x, prop.y - 52, 230, 'rgba(255,168,94,0.56)');
+        } else if (prop.kind === 'circularArch') {
+          addLight(prop.x, prop.y - 72, 210, 'rgba(238,156,96,0.34)');
+        }
+      }
+      for (const e of state.enemies) {
+        if (e.kind === 'crimsonGate' && e.state !== 'ko') {
+          const boost = 1 + (e.frenzyCharges ?? 0) * 0.28;
+          addLight(e.x + e.w * 0.35, e.y + e.h * 0.5, 220 * boost, 'rgba(240,56,74,0.54)');
         }
       }
     }

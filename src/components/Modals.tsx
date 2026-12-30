@@ -162,7 +162,9 @@ export function DialogueOverlay({
 
         {hasOptions ? (
           <div
-            className={`mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 transition-opacity duration-200 ${
+            className={`mt-3 grid grid-cols-1 ${
+              dialogue.options!.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+            } gap-2 transition-opacity duration-200 ${
               ready ? 'opacity-100 pointer-events-auto' : 'opacity-45 pointer-events-none'
             }`}
           >
@@ -224,6 +226,7 @@ export function DiscoveryOverlay({
   discovery: NonNullable<HudSnapshot['activeDiscovery']>;
   onClose: () => void;
 }) {
+  const isHarkenbell = discovery.kind === 'harkenbell';
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -238,22 +241,40 @@ export function DiscoveryOverlay({
         initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-[500px] border border-[#d89a56]/48 bg-[#0c0d14] p-8 sm:p-10 text-center shadow-2xl"
+        className={`w-full max-w-[500px] border ${
+          isHarkenbell ? 'border-[#dce8ff]/55' : 'border-[#d89a56]/48'
+        } bg-[#0c0d14] p-8 sm:p-10 text-center shadow-2xl`}
       >
-        <p className="font-display text-xs tracking-[0.22em] uppercase text-[#d89a56]">
+        <p
+          className={`font-display text-xs tracking-[0.22em] uppercase ${
+            isHarkenbell ? 'text-[#a8c7d8]' : 'text-[#d89a56]'
+          }`}
+        >
           {discovery.subtitle}
         </p>
         <h2 className="font-display text-2xl font-semibold tracking-[0.1em] text-[#efe7d6] mt-2">
           {discovery.title}
         </h2>
-        <div className="mx-auto my-4 h-px w-20 bg-[#b92635]/65" />
-        <p className="font-body text-sm sm:text-base leading-relaxed text-[#efe7d6]/85">
+        <div
+          className={`mx-auto my-4 h-px w-20 ${
+            isHarkenbell ? 'bg-[#dce8ff]/50' : 'bg-[#b92635]/65'
+          }`}
+        />
+        <p
+          className={`font-body text-sm sm:text-base leading-relaxed whitespace-pre-line ${
+            isHarkenbell ? 'italic text-[#f2f6ff]/92' : 'text-[#efe7d6]/85'
+          }`}
+        >
           {discovery.description}
         </p>
         <button
           type="button"
           onClick={onClose}
-          className="font-display mt-7 px-8 py-2.5 text-xs tracking-[0.2em] uppercase bg-[#8e1c28] text-[#f6efe2] border border-[#e05b62]/65 font-semibold hover:bg-[#a92230] transition-colors duration-150"
+          className={`font-display mt-7 px-8 py-2.5 text-xs tracking-[0.2em] uppercase font-semibold transition-colors duration-150 ${
+            isHarkenbell
+              ? 'bg-[#1a2438] text-[#f2f6ff] border border-[#dce8ff]/60 hover:bg-[#263654]'
+              : 'bg-[#8e1c28] text-[#f6efe2] border border-[#e05b62]/65 hover:bg-[#a92230]'
+          }`}
         >
           Aceptar
         </button>

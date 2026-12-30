@@ -171,8 +171,9 @@ export const NEST_ROOMS: Pick<
       // Left entry from Fosa de Sal
       { x: -40, y: 0, w: 60, h: 470, kind: 'obsidian' },
       { x: -40, y: 710, w: 60, h: 190, kind: 'obsidian' },
-      // Right wall
-      { x: 1820, y: 0, w: 60, h: 900, kind: 'obsidian' },
+      // Right wall with deep pit archway y=470..710 leading to El Umbral Escarlata (Act 2)
+      { x: 1820, y: 0, w: 60, h: 470, kind: 'obsidian' },
+      { x: 1820, y: 710, w: 60, h: 190, kind: 'obsidian' },
       // Ceiling opening x=700..860 up to Puente de Costillas
       { x: -40, y: -40, w: 740, h: 80, kind: 'obsidian' },
       { x: 860, y: -40, w: 1020, h: 80, kind: 'obsidian' },
@@ -213,6 +214,17 @@ export const NEST_ROOMS: Pick<
         targetY: 605,
         direction: 'up',
       },
+      {
+        id: 'exit_seda_to_umbral',
+        x: 1805,
+        y: 470,
+        w: 45,
+        h: 240,
+        targetRoom: 'umbral_escarlata',
+        targetX: 90,
+        targetY: 645,
+        direction: 'right',
+      },
     ],
     loreTablets: [
       {
@@ -251,6 +263,9 @@ export const NEST_ROOMS: Pick<
       { x: 960, y: 80, kind: 'cocoon', scale: 1.5 },
       { x: 1560, y: 110, kind: 'webStrand', scale: 1.2 },
       { x: 1440, y: 600, kind: 'statue', scale: 1.0 },
+      // Subtle crimson fissure glow hinting at the deep cavern breach ahead
+      { x: 1715, y: 710, kind: 'crimsonVein', scale: 0.9 },
+      { x: 1768, y: 710, kind: 'crimsonCrystal', scale: 0.72 },
     ],
   },
 

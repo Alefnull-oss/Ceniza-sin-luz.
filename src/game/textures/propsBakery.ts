@@ -305,14 +305,15 @@ function strokeSeedOfLifeMotif(
 
 /** Bakes ornate Rough.js lore steles (blind pilgrims) and Starmaker brass/glass artifacts. */
 export function bakeSteleCanvas(
-  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom',
+  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'mesoStele',
   read: boolean
 ): CachedPropCanvas {
   const isLoom = kind === 'starLoom';
   const isReliq = kind === 'reliquary';
   const isBrass = kind === 'brassLog';
-  const h = kind === 'monument' || isLoom ? 138 : isReliq ? 112 : 96;
-  const w = kind === 'monument' || isLoom ? 84 : isReliq ? 64 : isBrass ? 60 : 44;
+  const isMeso = kind === 'mesoStele';
+  const h = kind === 'monument' || isLoom ? 138 : isReliq || isMeso ? 112 : 96;
+  const w = kind === 'monument' || isLoom ? 84 : isReliq ? 64 : isBrass ? 60 : isMeso ? 54 : 44;
   const cw = w + 48;
   const ch = h + 46;
   const anchorX = cw / 2;
@@ -540,6 +541,49 @@ export function bakeSteleCanvas(
       read ? 'rgba(166,188,208,0.58)' : 'rgba(42,36,28,0.88)',
       1.0
     );
+  } else if (isMeso) {
+    // Mesoamerican carved stepped limestone stele with concentric glyph ring & scarlet/turquoise inlay
+    const rim = read ? 'rgba(166, 178, 174, 0.56)' : 'rgba(222, 168, 108, 0.92)';
+    rc.rectangle(-30, -12, 60, 12, {
+      seed: 1301,
+      roughness: 1.1,
+      fill: '#2a2729',
+      fillStyle: 'solid',
+      stroke: rim,
+      strokeWidth: 1.4,
+    });
+    rc.path('M -22 -12 L -20 -96 L -10 -108 L 10 -108 L 20 -96 L 22 -12 Z', {
+      seed: 1302,
+      roughness: 1.3,
+      fill: '#201d21',
+      fillStyle: 'solid',
+      stroke: rim,
+      strokeWidth: 1.6,
+    });
+    // Recessed Mesoamerican circular sun/hive emblem
+    ctx.strokeStyle = read ? 'rgba(168, 194, 188, 0.42)' : '#e6a866';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, -72, 12, 0, Math.PI * 2);
+    ctx.arc(0, -72, 6.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = read ? 'rgba(128, 160, 156, 0.55)' : '#d9384a';
+    ctx.beginPath();
+    ctx.arc(0, -72, 3, 0, Math.PI * 2);
+    ctx.fill();
+    // Stepped fret glyph carvings down the shaft
+    ctx.strokeStyle = read ? 'rgba(148, 172, 166, 0.35)' : 'rgba(98, 196, 184, 0.78)';
+    ctx.lineWidth = 1.4;
+    for (let gy = -46; gy <= -22; gy += 12) {
+      ctx.beginPath();
+      ctx.moveTo(-12, gy);
+      ctx.lineTo(-4, gy);
+      ctx.lineTo(-4, gy + 5);
+      ctx.lineTo(4, gy + 5);
+      ctx.lineTo(4, gy);
+      ctx.lineTo(12, gy);
+      ctx.stroke();
+    }
   } else {
     // Classic blind-pilgrim carved stone stele / echo / monument
     rc.path(

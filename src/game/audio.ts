@@ -12,7 +12,10 @@ import {
   playBossSlamSfx,
   playDashSfx,
   playDiscoverySfx,
+  playFatalCoupSfx,
   playHammerClangSfx,
+  playHarkenbellDiveSfx,
+  playHarkenbellSlashSfx,
   playHealSfx,
   playHitSfx,
   playInfantCrySfx,
@@ -52,6 +55,7 @@ export class SoundEngine {
   private bossPhase: 1 | 2 = 1;
   private unlocked = false;
   private resumeListenersBound = false;
+  private silenceCutTimer: number | null = null;
 
   public isMuted(): boolean {
     return this.muted;
@@ -98,7 +102,11 @@ export class SoundEngine {
     if (!AudioCtx) return;
 
     try {
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 'playback' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
       this.ctx.onstatechange = () => {
         if (this.ctx?.state === 'running') {
           this.director?.nudge();
@@ -107,8 +115,25 @@ export class SoundEngine {
       this.bindAutoResumeListeners();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.86;
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.86, this.ctx.currentTime);
+
+      // Transparent sub-28Hz DC-offset blocker + fast safety brickwall limiter
+      // so summed reverb tails, sampled piano, drone, and chords never clip/pop.
+      const dcBlocker = this.ctx.createBiquadFilter();
+      dcBlocker.type = 'highpass';
+      dcBlocker.frequency.value = 28;
+      dcBlocker.Q.value = 0.5;
+
+      const masterLimiter = this.ctx.createDynamicsCompressor();
+      masterLimiter.threshold.value = -2.0;
+      masterLimiter.knee.value = 4.0;
+      masterLimiter.ratio.value = 18.0;
+      masterLimiter.attack.value = 0.002;
+      masterLimiter.release.value = 0.09;
+
+      this.masterGain.connect(dcBlocker);
+      dcBlocker.connect(masterLimiter);
+      masterLimiter.connect(this.ctx.destination);
 
       this.reverbNode = this.ctx.createConvolver();
       this.reverbNode.buffer = createReverbBuffer(this.ctx, 2.8, 2.4);
@@ -119,7 +144,7 @@ export class SoundEngine {
       reverbSend.connect(this.masterGain);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.82;
+      this.musicGain.gain.setValueAtTime(0.82, this.ctx.currentTime);
       this.musicGain.connect(this.masterGain);
 
       const ambientBedBus = this.ctx.createGain();
@@ -165,6 +190,19 @@ export class SoundEngine {
     }
   }
 
+  private smoothParamTarget(param: AudioParam, target: number, tau: number): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (typeof param.cancelAndHoldAtTime === 'function') {
+      try {
+        param.cancelAndHoldAtTime(now);
+      } catch {
+        // Ignore if parameter has no active automation
+      }
+    }
+    param.setTargetAtTime(target, now, tau);
+  }
+
   private startFallbackSequencer(): void {
     if (this.fallbackTimer !== null) return;
     this.fallbackTimer = window.setInterval(() => {
@@ -176,7 +214,7 @@ export class SoundEngine {
   public setMuted(mute: boolean): void {
     this.muted = mute;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.86, this.ctx.currentTime, 0.05);
+      this.smoothParamTarget(this.masterGain.gain, mute ? 0 : 0.86, 0.05);
     }
   }
 
@@ -193,13 +231,45 @@ export class SoundEngine {
   public setDialogueDuck(duck: boolean): void {
     if (!this.ctx || !this.musicGain) return;
     const target = duck ? 0.2 : 0.82;
-    this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, duck ? 0.22 : 0.34);
+    this.smoothParamTarget(this.musicGain.gain, target, duck ? 0.22 : 0.34);
   }
 
   public setIntroMusicOverride(active: boolean): void {
     if (!this.ctx || !this.musicGain) return;
     const target = active ? 0.0001 : 0.82;
-    this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, active ? 0.22 : 0.55);
+    this.smoothParamTarget(this.musicGain.gain, target, active ? 0.22 : 0.55);
+  }
+
+  /**
+   * Anti-jumpscare vacuum silence: rapidly cuts the soundtrack to near-silence
+   * and lets it creep uneasily back after `durationSec`.
+   */
+  public triggerSilenceCut(durationSec = 1.6): void {
+    if (!this.ctx || !this.musicGain || this.muted) return;
+    if (this.silenceCutTimer !== null) {
+      window.clearTimeout(this.silenceCutTimer);
+      this.silenceCutTimer = null;
+    }
+    this.smoothParamTarget(this.musicGain.gain, 0.0004, 0.025);
+    this.silenceCutTimer = window.setTimeout(() => {
+      this.silenceCutTimer = null;
+      if (!this.ctx || !this.musicGain || this.muted) return;
+      this.smoothParamTarget(this.musicGain.gain, 0.82, 0.95);
+    }, Math.max(250, Math.round(durationSec * 1000)));
+  }
+
+  /**
+   * Permanent deafening vacuum silence triggered on the fatal execution strike in the dome:
+   * drops all music instantaneously and locks into the 'silence' bed until leaving the dome.
+   */
+  public triggerImmediateDeadSilence(): void {
+    if (this.silenceCutTimer !== null) {
+      window.clearTimeout(this.silenceCutTimer);
+      this.silenceCutTimer = null;
+    }
+    this.setMood('silence');
+    if (!this.ctx || !this.musicGain) return;
+    this.smoothParamTarget(this.musicGain.gain, 0.0002, 0.015);
   }
 
   public setMood(mood: MusicMood): void {
@@ -207,6 +277,13 @@ export class SoundEngine {
     if (!this.ctx || !this.droneGain || !this.windGain) return;
     applyMoodMix(this.ctx, mood, this.droneGain, this.windGain, this.droneOscs);
     this.director?.setMood(mood);
+    if (this.musicGain) {
+      if (mood === 'silence') {
+        this.smoothParamTarget(this.musicGain.gain, 0.14, 0.25);
+      } else {
+        this.smoothParamTarget(this.musicGain.gain, 0.82, 0.4);
+      }
+    }
   }
 
   public playSlash(): void {
@@ -324,9 +401,24 @@ export class SoundEngine {
     playInfantCrySfx(this.ctx, this.sfxGain);
   }
 
+  public playFatalCoupSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playFatalCoupSfx(this.ctx, this.sfxGain);
+  }
+
+  public playHarkenbellSlashSfx(resonant: boolean): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playHarkenbellSlashSfx(this.ctx, this.sfxGain, resonant);
+  }
+
+  public playHarkenbellDiveSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    playHarkenbellDiveSfx(this.ctx, this.sfxGain);
+  }
+
   public setWindLevel(level: number, timeConstant = 0.9): void {
     if (!this.ctx || !this.windGain) return;
-    this.windGain.gain.setTargetAtTime(Math.max(0.01, Math.min(0.45, level)), this.ctx.currentTime, timeConstant);
+    this.smoothParamTarget(this.windGain.gain, Math.max(0.01, Math.min(0.45, level)), timeConstant);
   }
 
   public dispose(): void {
@@ -334,6 +426,10 @@ export class SoundEngine {
     if (this.fallbackTimer !== null) {
       window.clearInterval(this.fallbackTimer);
       this.fallbackTimer = null;
+    }
+    if (this.silenceCutTimer !== null) {
+      window.clearTimeout(this.silenceCutTimer);
+      this.silenceCutTimer = null;
     }
     if (this.director) {
       this.director.dispose();

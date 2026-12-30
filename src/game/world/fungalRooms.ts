@@ -116,7 +116,7 @@ export const FUNGAL_ROOMS: Pick<
       // Left wall with passage y=490..700 back to Observatorio del Horizonte
       { x: -40, y: 0, w: 60, h: 490, kind: 'obsidian' },
       { x: -40, y: 700, w: 60, h: 220, kind: 'obsidian' },
-      // Right wall
+      // Right solid wall (white mycelium conservatory stays isolated from Act 2)
       { x: 1760, y: 0, w: 60, h: 920, kind: 'obsidian' },
       // Ceiling
       { x: -40, y: -40, w: 1860, h: 80, kind: 'obsidian' },

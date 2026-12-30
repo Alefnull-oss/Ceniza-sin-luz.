@@ -59,6 +59,20 @@ export function drawSkyBackdrop(
   mistGrad.addColorStop(1, 'rgba(10,10,16,0.24)');
   ctx.fillStyle = mistGrad;
   ctx.fillRect(0, h * 0.45, w, h * 0.55);
+
+  if (
+    state.domeWatcherKilled &&
+    (state.room.biome === 'town' ||
+      state.room.biome === 'desert' ||
+      state.room.biome === 'ruins' ||
+      state.room.biome === 'ribs' ||
+      state.room.biome === 'sanctuary' ||
+      state.room.biome === 'sky' ||
+      state.room.biome === 'tower')
+  ) {
+    ctx.fillStyle = 'rgba(2, 3, 7, 0.34)';
+    ctx.fillRect(0, 0, w, h);
+  }
 }
 
 export function drawGodRays(
@@ -71,7 +85,9 @@ export function drawGodRays(
   if (state.room.biome === 'depths') return;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  const intensity = state.room.biome === 'sky' || state.room.biome === 'sanctuary' ? 1.5 : 0.95;
+  const intensity =
+    (state.room.biome === 'sky' || state.room.biome === 'sanctuary' ? 1.5 : 0.95) *
+    (state.domeWatcherKilled ? 0.25 : 1);
 
   for (const ray of godRays) {
     const sway = Math.sin(state.time * ray.speed + ray.phase) * 0.02;
@@ -101,25 +117,42 @@ export function drawFalseStars(
   stars: FalseStar[],
   drawGlow: DrawGlowFn
 ): void {
-  const density = state.room.starDensity;
+  const isDome = state.room.id === 'atalaya_cupula';
+  const watchPlayer =
+    Boolean(state.domeWatcherKilled) &&
+    (isDome ||
+      state.room.biome === 'town' ||
+      state.room.biome === 'tower' ||
+      state.room.biome === 'sky' ||
+      state.room.biome === 'sanctuary' ||
+      state.room.biome === 'desert' ||
+      state.room.biome === 'ruins' ||
+      state.room.biome === 'ribs');
+  const density = isDome || watchPlayer ? Math.max(1.0, state.room.starDensity) : state.room.starDensity;
   const truth = state.starTruthLevel;
   const count = Math.min(stars.length, Math.floor(stars.length * Math.min(1, density * 0.72)));
+  const playerScreenX = state.player.x + state.player.w * 0.5 - state.cameraX;
+  const playerScreenY = state.player.y + 18 - state.cameraY;
 
   for (let i = 0; i < count; i++) {
     const s = stars[i];
-    const sway = Math.sin(state.time * (0.45 + s.depth * 0.6) + s.phase) * (2.5 + s.depth * 6);
+    const sway = watchPlayer
+      ? Math.sin(state.time * 0.15 + s.phase) * 0.4
+      : Math.sin(state.time * (0.45 + s.depth * 0.6) + s.phase) * (2.5 + s.depth * 6);
     const px = ((s.x * w - state.cameraX * s.depth * 0.22 + sway) % (w + 40) + (w + 40)) % (w + 40) - 20;
     const py = s.y * h - state.cameraY * s.depth * 0.06;
 
     const blinkWave = Math.sin(state.time * (0.6 + (i % 7) * 0.14) + s.phase * 3.1);
-    const isBlinking = blinkWave > 0.94;
+    const isBlinking = watchPlayer ? false : blinkWave > 0.94;
     const scaleY = isBlinking ? 0.12 : 1;
 
-    const pulse = 0.58 + Math.sin(state.time * (1.2 + s.depth) + s.phase) * 0.28;
+    const pulse = watchPlayer
+      ? 0.86 + Math.sin(state.time * 0.45 + s.phase) * 0.06
+      : 0.58 + Math.sin(state.time * (1.2 + s.depth) + s.phase) * 0.28;
     const alpha = Math.min(0.96, pulse * (0.55 + s.depth * 0.45));
 
-    if (s.hasThread && (truth >= 1 || s.size > 2.0 || state.room.biome === 'nest' || state.room.biome === 'sky')) {
-      const threadAlpha = (0.045 + truth * 0.042 + (state.room.biome === 'sky' ? 0.07 : 0)) * alpha;
+    if (s.hasThread && (isDome || watchPlayer || truth >= 1 || s.size > 2.0 || state.room.biome === 'nest' || state.room.biome === 'sky')) {
+      const threadAlpha = (0.045 + truth * 0.042 + (state.room.biome === 'sky' || isDome || watchPlayer ? 0.09 : 0)) * alpha;
       ctx.strokeStyle = `rgba(232,226,214,${threadAlpha})`;
       ctx.lineWidth = 0.85;
       ctx.beginPath();
@@ -128,13 +161,20 @@ export function drawFalseStars(
       ctx.stroke();
     }
 
-    const haloR = s.size * (4.1 + (truth >= 2 ? 1.5 : 0));
-    drawGlow(ctx, i % 11 === 0 ? 'crimson' : 'ivory', px, py, haloR, alpha * (i % 11 === 0 ? 0.34 : 0.52));
+    const haloR = s.size * (isDome || watchPlayer ? 5.2 : 4.1 + (truth >= 2 ? 1.5 : 0));
+    drawGlow(
+      ctx,
+      isDome || watchPlayer ? 'silver' : i % 11 === 0 ? 'crimson' : 'ivory',
+      px,
+      py,
+      haloR,
+      alpha * (i % 11 === 0 && !isDome && !watchPlayer ? 0.34 : 0.52)
+    );
 
     ctx.save();
     ctx.translate(px, py);
 
-    if (s.size > 2.3 && !isBlinking) {
+    if (s.size > 2.3 && !isBlinking && !watchPlayer) {
       const flare = s.size * (3.2 + Math.sin(state.time * 2 + s.phase) * 0.6);
       ctx.strokeStyle = `rgba(239,231,214,${alpha * 0.36})`;
       ctx.lineWidth = 0.8;
@@ -147,15 +187,28 @@ export function drawFalseStars(
     }
 
     ctx.scale(1, scaleY);
-    ctx.fillStyle = s.tint;
+    ctx.fillStyle = isDome || watchPlayer ? '#ebf2ff' : s.tint;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
-    if (s.size > 2.0 && (truth >= 1 || state.room.biome === 'nest' || state.room.biome === 'sky')) {
-      ctx.ellipse(0, 0, s.size * 1.4, s.size * 0.85, 0, 0, Math.PI * 2);
+    if (
+      isDome ||
+      (watchPlayer && s.size > 1.35) ||
+      (s.size > 2.0 && (truth >= 1 || state.room.biome === 'nest' || state.room.biome === 'sky'))
+    ) {
+      const rx = isDome || watchPlayer ? Math.max(2.7, s.size * 1.5) : s.size * 1.4;
+      const ry = isDome || watchPlayer ? Math.max(1.65, s.size * 0.9) : s.size * 0.85;
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#07080d';
+      let lookX = Math.sin(state.time * 0.3 + s.phase) * 0.65;
+      let lookY = 0;
+      if (watchPlayer) {
+        const ang = Math.atan2(playerScreenY - py, playerScreenX - px);
+        lookX = Math.cos(ang) * rx * 0.34;
+        lookY = Math.sin(ang) * ry * 0.34;
+      }
+      ctx.fillStyle = '#06080f';
       ctx.beginPath();
-      ctx.arc(Math.sin(state.time * 0.3 + s.phase) * 0.65, 0, s.size * 0.34, 0, Math.PI * 2);
+      ctx.arc(lookX, lookY, isDome || watchPlayer ? Math.max(1.0, s.size * 0.42) : s.size * 0.34, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.arc(0, 0, s.size * 0.9, 0, Math.PI * 2);

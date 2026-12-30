@@ -43,9 +43,9 @@ export const TOWER_ROOMS: Pick<
       { x: 430, y: 630, w: 150, h: 20, kind: 'silverledge', oneWay: true },
       { x: 250, y: 520, w: 150, h: 20, kind: 'silverledge', oneWay: true },
       { x: 120, y: 410, w: 150, h: 20, kind: 'silverledge', oneWay: true },
-      // Right boundary with the Great Seed Door opening y=440..700
+      // Right boundary with the Great Seed Door opening y=440..740
       { x: 1900, y: 0, w: 60, h: 440, kind: 'silverstone' },
-      { x: 1900, y: 700, w: 60, h: 280, kind: 'silverstone' },
+      { x: 1900, y: 740, w: 60, h: 240, kind: 'silverstone' },
       // Ceiling
       { x: -40, y: -40, w: 2000, h: 80, kind: 'silverstone' },
     ],
@@ -68,7 +68,7 @@ export const TOWER_ROOMS: Pick<
         x: 1885,
         y: 440,
         w: 45,
-        h: 260,
+        h: 300,
         targetRoom: 'atalaya_vestibulo',
         targetX: 120,
         targetY: 645,
@@ -110,9 +110,9 @@ export const TOWER_ROOMS: Pick<
         x: 1860,
         y: 440,
         w: 60,
-        h: 260,
+        h: 300,
         leverX: 1790,
-        leverY: 700,
+        leverY: 740,
         label: 'Campanilla de la Gran Puerta',
         variant: 'seedDoor',
       },
@@ -295,30 +295,34 @@ export const TOWER_ROOMS: Pick<
       // Upper left secret balcony leading to a Vessel Shard
       { x: 560, y: 490, w: 165, h: 20, kind: 'silverledge', oneWay: true },
       { x: 245, y: 405, w: 235, h: 24, kind: 'silverledge', oneWay: true },
-      // Spike chasm 2
+      // Spike chasm 2 (Carillon suspension bridge)
       { x: 1190, y: 985, w: 490, h: 175, kind: 'silverstone' },
-      // Floating parkour stones & silk swings across chasm 2
+      // Counterweighted choir ledges suspended by full-height chains across chasm 2
+      { x: 1255, y: 830, w: 115, h: 20, kind: 'silverledge', oneWay: true },
       { x: 1275, y: 640, w: 130, h: 20, kind: 'silverledge', oneWay: true },
       { x: 1485, y: 550, w: 125, h: 20, kind: 'silverledge', oneWay: true },
       { x: 1495, y: 780, w: 145, h: 20, kind: 'silverledge', oneWay: true },
-      // High central bell gallery holding a Relic
+      // High central bell gallery holding a Relic (suspended from ceiling vault)
       { x: 1170, y: 380, w: 210, h: 22, kind: 'silverledge', oneWay: true },
-      // Ledge before the carillon well
+      // Solid buttress pier leading into the Counterweight Shaft
       { x: 1680, y: 700, w: 200, h: 420, kind: 'silverstone' },
-      // THE CARRILLON WELL: a 140px-wide wall-jump shaft with a safe pocket floor
+      // CÁMARA DEL CONTRAPESO (anchored solidly from floor y=860 to vaulted ceiling y=40!)
       { x: 1880, y: 860, w: 220, h: 260, kind: 'silverstone' },
-      { x: 1880, y: 300, w: 40, h: 560, kind: 'silverstone' },
-      // Right wall with a 160px-high window (y=440..600) to step out onto the terrace
-      { x: 2060, y: 300, w: 40, h: 140, kind: 'silverstone' },
+      // West wall: ceiling-to-arch (y=40..520), entry arch (y=520..700), lower pier (y=700..860)
+      { x: 1880, y: 40, w: 40, h: 480, kind: 'silverstone' },
+      { x: 1880, y: 700, w: 40, h: 160, kind: 'silverstone' },
+      // East wall: ceiling-to-arch (y=40..440), exit arch (y=440..600), lower pier (y=600..860)
+      { x: 2060, y: 40, w: 40, h: 400, kind: 'silverstone' },
       { x: 2060, y: 600, w: 40, h: 260, kind: 'silverstone' },
-      // Secret crown ledge at the very top of the well (Mask Shard)
+      // Crown belfry niche shelf inside the upper enclosed shaft (Mask Shard)
       { x: 1920, y: 280, w: 140, h: 18, kind: 'silverledge', oneWay: true },
       // Final upper nave terrace & checkpoint before boss
       { x: 2100, y: 740, w: 560, h: 420, kind: 'silverstone' },
+      { x: 2115, y: 650, w: 120, h: 20, kind: 'silverledge', oneWay: true },
       { x: 2360, y: 565, w: 195, h: 22, kind: 'silverledge', oneWay: true },
       // Ceiling
       { x: -40, y: -40, w: 2660, h: 80, kind: 'silverstone' },
-      // Right boundary with Boss Nave exit y=480..740
+      // Right boundary with Boss Nave Seed Door exit y=480..740
       { x: 2560, y: 0, w: 60, h: 480, kind: 'silverstone' },
       { x: 2560, y: 740, w: 60, h: 420, kind: 'silverstone' },
     ],
@@ -644,8 +648,9 @@ export const TOWER_ROOMS: Pick<
       { x: -40, y: 740, w: 700, h: 200, kind: 'silverstone' },
       { x: 920, y: 740, w: 760, h: 200, kind: 'silverstone' },
       { x: 660, y: 736, w: 260, h: 20, kind: 'silverledge', oneWay: true },
-      // Elevated central altar dais for El Vigía de la Cúpula
-      { x: 560, y: 690, w: 460, h: 50, kind: 'silverstone' },
+      // Flanking sanctuary altar steps framing the open descent oculus (x=660..920 clear!)
+      { x: 500, y: 690, w: 150, h: 50, kind: 'silverstone' },
+      { x: 930, y: 690, w: 190, h: 50, kind: 'silverstone' },
       // Curved choir balconies that follow the dome's ribs (2.5D depth cues)
       { x: 140, y: 540, w: 220, h: 20, kind: 'silverledge', oneWay: true },
       { x: 1280, y: 540, w: 220, h: 20, kind: 'silverledge', oneWay: true },
@@ -732,7 +737,7 @@ export const TOWER_ROOMS: Pick<
       { x: 520, y: 110, kind: 'silverCenser', scale: 1.05 },
       { x: 1120, y: 110, kind: 'silverCenser', scale: 1.05 },
       { x: 790, y: 40, kind: 'greatChain', scale: 0.8 },
-      { x: 1090, y: 740, kind: 'seedInlay', scale: 1.2 },
+      { x: 1280, y: 740, kind: 'seedInlay', scale: 1.2 },
       { x: 200, y: 740, kind: 'wallHyphae', scale: 1.1 },
       { x: 1440, y: 740, kind: 'wallHyphae', scale: 1.1, flip: true },
       { x: 1560, y: 740, kind: 'infectedHusk', scale: 1.0, flip: true },

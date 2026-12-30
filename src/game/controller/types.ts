@@ -16,6 +16,7 @@ import type {
   RoomDef,
   RoomId,
   StarmakerChoice,
+  WeaponId,
 } from '../types';
 
 export const PARTICLE_POOL_SIZE = 220;
@@ -45,9 +46,17 @@ export interface ControllerContext {
   towerBossDefeated: boolean;
   towerBossIntroSeen: boolean;
   domeNpcMet: boolean;
+  domeWatcherKilled: boolean;
+  domeSceneMode: 'dialogue' | 'execution';
+  hasHarkenbell: boolean;
+  equippedWeapon: WeaponId;
   /** Persisted: the Act 1.5 gate intro cinematic has already played once */
   towerGateIntroSeen: boolean;
+  towerExitIntroSeen: boolean;
+  crimsonGateExploded: boolean;
+  gateSceneMode: 'enter' | 'exit';
   activeBossIntro: boolean;
+  activeBossOutro: boolean;
   activeDomeScene: boolean;
   activeGateIntro: boolean;
   bellStates: Record<string, BellRuntimeState>;
@@ -107,9 +116,14 @@ export interface ControllerContext {
   handlePlayerPostHit: () => void;
   triggerTowerBossIntro: () => void;
   finishTowerBossIntro: () => void;
+  triggerTowerBossOutro: () => void;
+  finishTowerBossOutro: () => void;
   triggerTowerGateIntro: () => void;
   finishTowerGateIntro: () => void;
-  openDomeScene: () => void;
+  openDomeScene: (mode?: 'dialogue' | 'execution') => void;
   closeDomeScene: () => void;
+  onDomeFatalStrike: () => void;
+  finishDomeExecution: () => void;
+  equipWeapon: (weapon: WeaponId) => void;
   enterActTwo: () => void;
 }

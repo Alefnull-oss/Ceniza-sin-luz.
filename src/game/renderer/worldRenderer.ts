@@ -1,6 +1,7 @@
 import { ArtTextureLibrary, fbm } from '../artTextures';
 import type { PickupItem, PropDeco, ShortcutGate } from '../types';
 import { drawFungalWatcherEyes, drawSeedOfLife, drawSpecialProp, type WatchTarget } from './fungalRenderer';
+import { drawAct2Platform, drawAct2Prop } from './act2Renderer';
 import { drawTowerProp } from './towerRenderer';
 import { drawTownProp } from './townRenderer';
 import type { DrawGlowFn, RenderState } from './types';
@@ -14,7 +15,8 @@ export function drawProp(
   truth: number,
   art: ArtTextureLibrary,
   drawGlow: DrawGlowFn,
-  playerLook?: WatchTarget
+  playerLook?: WatchTarget,
+  crimsonGateExploded = false
 ): void {
   const s = prop.scale ?? 1;
   ctx.save();
@@ -153,6 +155,8 @@ export function drawProp(
     drawTownProp(ctx, prop.kind, time, prop.x, drawGlow);
   } else if (drawTowerProp(ctx, prop, time, drawGlow)) {
     // rendered by towerRenderer
+  } else if (drawAct2Prop(ctx, prop, time, drawGlow, crimsonGateExploded)) {
+    // rendered by act2Renderer
   } else {
     drawSpecialProp(ctx, prop, time, drawGlow, playerLook);
   }
@@ -200,6 +204,70 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
       ctx.restore();
       continue;
     }
+    if (exit.requiresCrimsonGateExploded && !state.crimsonGateExploded) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(180, 28, 46, 0.14)';
+      ctx.fillRect(exit.x, exit.y, exit.w, exit.h);
+      ctx.strokeStyle = 'rgba(232, 64, 82, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(exit.x, exit.y, 10, exit.h);
+      ctx.restore();
+      continue;
+    }
+    const isTower = state.room.biome === 'tower';
+    if (isTower && (exit.direction === 'left' || exit.direction === 'right') && !exit.gateId) {
+      // Reuse the iconic Great Seed Door standing open inside a Neo-Gothic portal on every tower passage!
+      const doorW = 58;
+      const doorX = exit.direction === 'right' ? exit.x - 18 : exit.x + exit.w - 40;
+      drawSeedDoor(
+        ctx,
+        {
+          id: `portal_${exit.id}`,
+          x: doorX,
+          y: exit.y,
+          w: doorW,
+          h: exit.h,
+          leverX: doorX,
+          leverY: exit.y,
+          label: '',
+          variant: 'seedDoor',
+        },
+        true,
+        state.time
+      );
+      continue;
+    }
+
+    if (isTower && (exit.direction === 'up' || exit.direction === 'down')) {
+      // Carved Neo-Gothic silver oculus hatch framing vertical tower passages
+      const cx = exit.x + exit.w * 0.5;
+      const hatchY = exit.direction === 'up' ? exit.y + exit.h : exit.y;
+      ctx.save();
+      const gradY = exit.direction === 'up' ? hatchY + 86 : hatchY - 86;
+      const og = ctx.createLinearGradient(0, hatchY, 0, gradY);
+      og.addColorStop(0, `rgba(196,216,242,${0.26 + Math.sin(state.time * 2.0 + exit.x) * 0.07})`);
+      og.addColorStop(1, 'rgba(196,216,242,0)');
+      ctx.fillStyle = og;
+      ctx.fillRect(exit.x - 16, Math.min(hatchY, gradY), exit.w + 32, 86);
+
+      ctx.fillStyle = '#252c3e';
+      ctx.strokeStyle = '#d4ddee';
+      ctx.lineWidth = 2;
+      ctx.fillRect(exit.x - 12, hatchY - 6, 20, 12);
+      ctx.strokeRect(exit.x - 12, hatchY - 6, 20, 12);
+      ctx.fillRect(exit.x + exit.w - 8, hatchY - 6, 20, 12);
+      ctx.strokeRect(exit.x + exit.w - 8, hatchY - 6, 20, 12);
+
+      // Subtle radiating stone arch above/below the oculus rim
+      ctx.strokeStyle = 'rgba(216, 226, 244, 0.48)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(cx, hatchY, exit.w * 0.28, exit.direction === 'up' ? 0 : Math.PI, exit.direction === 'up' ? Math.PI : Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+
     const pulse = 0.24 + Math.sin(state.time * 2.1 + exit.x) * 0.09;
     let g: CanvasGradient;
     if (exit.direction === 'right') {
@@ -337,62 +405,95 @@ export function drawPlatforms(
       ctx.quadraticCurveTo(p.x + p.w / 2, p.y + 7, p.x + p.w, p.y + 2);
       ctx.stroke();
     } else if (p.kind === 'silverstone') {
-      // LA ATALAYA's own floor: darkened silver-slate ashlar with a silvered edge,
-      // rivets and engraved Seed-of-Life medallions. The bloom creeps along it.
+      // LA ATALAYA's Neo-Gothic × mythic-monolith masonry: dark slate-silver ashlar,
+      // stepped cornice moldings, carved radiating sunburst halos & Seed-of-Life relief.
       ctx.save();
       ctx.fillStyle = '#141926';
       ctx.fillRect(p.x, p.y, p.w, p.h);
 
       if (p.h >= 60) {
-        ctx.strokeStyle = 'rgba(172, 184, 208, 0.09)';
+        ctx.strokeStyle = 'rgba(172, 184, 208, 0.1)';
         ctx.lineWidth = 1;
         let row = 0;
-        for (let y = p.y + 46; y < p.y + p.h; y += 46, row++) {
+        for (let y = p.y + 44; y < p.y + p.h; y += 44, row++) {
           ctx.beginPath();
           ctx.moveTo(p.x, y);
           ctx.lineTo(p.x + p.w, y);
           ctx.stroke();
-          if (p.w >= 120) {
+          if (p.w >= 110) {
             const off = (row % 2) * 46;
             for (let x = p.x + 24 + off; x < p.x + p.w - 12; x += 92) {
               ctx.beginPath();
               ctx.moveTo(x, y);
-              ctx.lineTo(x, Math.min(y + 46, p.y + p.h));
+              ctx.lineTo(x, Math.min(y + 44, p.y + p.h));
               ctx.stroke();
             }
           }
         }
       }
 
+      // Tall narrow structural piers (e.g. counterweight shaft walls): carved Gothic vertical ribs
+      if (p.w <= 80 && p.h >= 120) {
+        ctx.strokeStyle = 'rgba(196, 208, 232, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+        ctx.strokeStyle = 'rgba(142, 158, 188, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x + 9, p.y + 4);
+        ctx.lineTo(p.x + 9, p.y + p.h - 4);
+        ctx.moveTo(p.x + p.w - 9, p.y + 4);
+        ctx.lineTo(p.x + p.w - 9, p.y + p.h - 4);
+        ctx.stroke();
+        // Horizontal carved cornice bands every 96px
+        for (let by = p.y + 72; by < p.y + p.h - 24; by += 96) {
+          ctx.fillStyle = '#283044';
+          ctx.fillRect(p.x - 2, by, p.w + 4, 8);
+          ctx.fillStyle = '#bcc8de';
+          ctx.fillRect(p.x - 2, by, p.w + 4, 1.8);
+        }
+      }
+
       if (p.h >= 24 && p.y > 0) {
-        // Silvered edge band
-        ctx.fillStyle = '#262d3d';
-        ctx.fillRect(p.x, p.y, p.w, 16);
+        // Stepped Neo-Gothic silvered cornice band
+        ctx.fillStyle = '#232a3b';
+        ctx.fillRect(p.x, p.y, p.w, 20);
+        ctx.fillStyle = '#39435c';
+        ctx.fillRect(p.x, p.y + 14, p.w, 3);
         ctx.fillStyle = '#8d9ab4';
         ctx.fillRect(p.x, p.y, p.w, 6);
         ctx.fillStyle = '#eef3fb';
         ctx.fillRect(p.x, p.y, p.w, 2);
-        // Rivets
-        ctx.fillStyle = '#5b6480';
-        for (let x = p.x + 12; x < p.x + p.w - 8; x += 48) {
+        // Rivets along lower molding
+        ctx.fillStyle = '#73809e';
+        for (let x = p.x + 14; x < p.x + p.w - 8; x += 48) {
           ctx.fillRect(x, p.y + 8, 3, 3);
         }
-        // Engraved Seed-of-Life medallions on wide faces
+        // Carved stone relief medallions (Seed-of-Life encircled by muted radiating rays)
         if (p.h >= 80 && p.w >= 120) {
-          for (let x = p.x + 70; x < p.x + p.w - 40; x += 190) {
+          for (let x = p.x + 76; x < p.x + p.w - 40; x += 196) {
             ctx.save();
-            ctx.translate(x, p.y + 38);
+            ctx.translate(x, p.y + 42);
+            ctx.strokeStyle = 'rgba(176, 190, 216, 0.28)';
+            ctx.lineWidth = 1.1;
+            for (let ray = 0; ray < 8; ray++) {
+              const a = (ray * Math.PI) / 4;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 10);
+              ctx.lineTo(Math.cos(a) * 24, Math.sin(a) * 16);
+              ctx.stroke();
+            }
             ctx.scale(1, 0.72);
-            drawSeedOfLife(ctx, 0, 0, 11, 'rgba(214, 224, 242, 0.5)', 1.1, 0, 1);
+            drawSeedOfLife(ctx, 0, 0, 11.5, 'rgba(218, 228, 244, 0.56)', 1.15, 0, 1);
             ctx.restore();
           }
         }
-        // Ivory hyphae creeping along the silvered edge (the bloom is inside the spire)
+        // Ivory hyphae creeping along the silvered edge
         if (state.room.biome === 'tower') {
-          ctx.strokeStyle = 'rgba(240, 236, 228, 0.4)';
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = 'rgba(240, 236, 228, 0.36)';
+          ctx.lineWidth = 1.25;
           ctx.lineCap = 'round';
-          for (let fx = p.x + 90; fx < p.x + p.w - 60; fx += 150) {
+          for (let fx = p.x + 90; fx < p.x + p.w - 60; fx += 165) {
             const lean = Math.sin(state.time * 1.1 + fx * 0.04) * 3;
             ctx.beginPath();
             ctx.moveTo(fx, p.y + 1);
@@ -400,50 +501,99 @@ export function drawPlatforms(
             ctx.stroke();
             ctx.fillStyle = '#f2efe6';
             ctx.beginPath();
-            ctx.arc(fx + lean, p.y - 15, 2.2, 0, Math.PI * 2);
+            ctx.arc(fx + lean, p.y - 15, 2.1, 0, Math.PI * 2);
             ctx.fill();
           }
         }
       }
       ctx.restore();
     } else if (p.kind === 'silverledge') {
-      // Suspended silver shelf hung by two chains, engraved with a flattened Seed of Life
+      // Detect whether this one-way platform acts as a vertical oculus floor grate hatch
+      const isOculusGrate = state.room.exits.some(
+        (ex) =>
+          (ex.direction === 'down' || ex.direction === 'up') &&
+          p.x < ex.x + ex.w &&
+          p.x + p.w > ex.x &&
+          Math.abs(p.y - ex.y) < 160
+      );
       ctx.save();
-      const sway = Math.sin(state.time * 0.8 + p.x * 0.01) * 1.5;
-      ctx.strokeStyle = 'rgba(205, 214, 232, 0.45)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(p.x + 14, p.y);
-      ctx.lineTo(p.x + 14 + sway, p.y - 54);
-      ctx.moveTo(p.x + p.w - 14, p.y);
-      ctx.lineTo(p.x + p.w - 14 + sway, p.y - 54);
-      ctx.stroke();
-      // Hook rings at the ends of the chains
-      ctx.beginPath();
-      ctx.arc(p.x + 14 + sway, p.y - 54, 3, 0, Math.PI * 2);
-      ctx.arc(p.x + p.w - 14 + sway, p.y - 54, 3, 0, Math.PI * 2);
-      ctx.stroke();
+      if (!isOculusGrate) {
+        // Real full-height suspension chains anchored cleanly UP to the vaulted ceiling (y=40)!
+        const topAnchorY = state.room.id === 'atalaya_cupula' ? 35 : 40;
+        const leftChainX = p.x + 14;
+        const rightChainX = p.x + p.w - 14;
+        ctx.strokeStyle = 'rgba(182, 194, 218, 0.34)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(leftChainX, p.y);
+        ctx.lineTo(leftChainX, topAnchorY);
+        ctx.moveTo(rightChainX, p.y);
+        ctx.lineTo(rightChainX, topAnchorY);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
+        // Wrought-silver ceiling pulley brackets at anchor top
+        ctx.fillStyle = '#4a556e';
+        ctx.strokeStyle = '#d4ddee';
+        ctx.lineWidth = 1.1;
+        for (const cx of [leftChainX, rightChainX]) {
+          ctx.fillRect(cx - 7, topAnchorY, 14, 8);
+          ctx.beginPath();
+          ctx.arc(cx, topAnchorY + 11, 4.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Stepped silver-and-slate Neo-Gothic balcony deck / grate
+      ctx.fillStyle = '#1b2130';
+      ctx.fillRect(p.x, p.y + 6, p.w, 6);
       const pg = ctx.createLinearGradient(0, p.y, 0, p.y + 8);
       pg.addColorStop(0, '#f0f4fc');
-      pg.addColorStop(0.4, '#a6b3cb');
+      pg.addColorStop(0.42, '#a6b3cb');
       pg.addColorStop(1, '#3a4256');
       ctx.fillStyle = pg;
       ctx.fillRect(p.x, p.y, p.w, 7);
-      ctx.fillStyle = 'rgba(0,0,0,0.38)';
-      ctx.fillRect(p.x + 2, p.y + 7, p.w - 4, 3);
-      // End caps
+
+      // Underside carved triangular corbel brackets (no paper-thin floating bars!)
+      ctx.fillStyle = '#2b3347';
+      ctx.strokeStyle = 'rgba(188, 200, 224, 0.36)';
+      ctx.lineWidth = 1;
+      for (const side of [-1, 1]) {
+        const bx = side < 0 ? p.x + 8 : p.x + p.w - 8;
+        ctx.beginPath();
+        ctx.moveTo(bx, p.y + 7);
+        ctx.lineTo(bx + side * 14, p.y + 7);
+        ctx.lineTo(bx, p.y + 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (isOculusGrate) {
+        // Ornate floor grate bars hinting drop-down passability
+        ctx.strokeStyle = 'rgba(220, 232, 248, 0.55)';
+        ctx.lineWidth = 1.5;
+        for (let gx = p.x + 20; gx < p.x + p.w - 16; gx += 24) {
+          ctx.beginPath();
+          ctx.moveTo(gx, p.y + 2);
+          ctx.lineTo(gx, p.y + 11);
+          ctx.stroke();
+        }
+      }
+      // End finial caps
       ctx.fillStyle = '#dfe6f3';
-      ctx.fillRect(p.x - 2, p.y - 2, 4, 9);
-      ctx.fillRect(p.x + p.w - 2, p.y - 2, 4, 9);
+      ctx.fillRect(p.x - 3, p.y - 3, 6, 12);
+      ctx.fillRect(p.x + p.w - 3, p.y - 3, 6, 12);
       if (p.w >= 120) {
         ctx.save();
         ctx.translate(p.x + p.w / 2, p.y + 4);
         ctx.scale(1, 0.32);
-        drawSeedOfLife(ctx, 0, 0, 11, 'rgba(36, 42, 58, 0.75)', 1.1, 0, 1);
+        drawSeedOfLife(ctx, 0, 0, 11, 'rgba(30, 36, 52, 0.8)', 1.1, 0, 1);
         ctx.restore();
       }
       ctx.restore();
+    } else if (drawAct2Platform(ctx, p, state)) {
+      // rendered by act2Renderer
     } else {
       ctx.fillStyle = patterns.basalt ?? '#24232d';
       ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -727,7 +877,7 @@ function drawGlowSeedBell(ctx: CanvasRenderingContext2D, x: number, y: number, a
  * LA ATALAYA's Great Seed Door: two silvered leaves locked by the Seed of Life.
  * When the campanilla is rung the leaves slide apart and the emblem splits in half.
  */
-function drawSeedDoor(
+export function drawSeedDoor(
   ctx: CanvasRenderingContext2D,
   gate: ShortcutGate,
   opened: boolean,
@@ -737,18 +887,58 @@ function drawSeedDoor(
   const leafW = opened ? 12 : w / 2;
   const seamX = x + w / 2;
 
-  // Pointed-arch frame above the doorway
   ctx.save();
+  // Subtle carved radiating stone halo pediment (restrained Asura's Wrath sacred geometry)
+  ctx.save();
+  ctx.translate(seamX, y - 10);
+  ctx.strokeStyle = 'rgba(182, 196, 224, 0.28)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 48, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(218, 228, 246, 0.2)';
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i <= 8; i++) {
+    const a = Math.PI + (i / 8) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 32, Math.sin(a) * 32);
+    ctx.lineTo(Math.cos(a) * 58, Math.sin(a) * 58);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Stepped Neo-Gothic buttress jamb pilasters flanking the doorway
+  for (const side of [-1, 1]) {
+    const px = side < 0 ? x - 16 : x + w + 4;
+    ctx.fillStyle = '#1b2232';
+    ctx.strokeStyle = '#9aa8c4';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(px, y + 6, 12, h - 6);
+    ctx.strokeRect(px, y + 6, 12, h - 6);
+    // Stepped base plinth & gothic pinnacle cap
+    ctx.fillStyle = '#2d364d';
+    ctx.fillRect(px - 3, y + h - 18, 18, 18);
+    ctx.strokeRect(px - 3, y + h - 18, 18, 18);
+    ctx.beginPath();
+    ctx.moveTo(px - 2, y + 6);
+    ctx.lineTo(px + 6, y - 18);
+    ctx.lineTo(px + 14, y + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Pointed-arch Neo-Gothic archivolt frame above the doorway
   ctx.strokeStyle = '#c9d2e4';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 6.5;
   ctx.beginPath();
   ctx.moveTo(x - 6, y + h);
   ctx.lineTo(x - 6, y + 10);
-  ctx.quadraticCurveTo(seamX, y - 52, x + w + 6, y + 10);
+  ctx.quadraticCurveTo(seamX, y - 58, x + w + 6, y + 10);
   ctx.lineTo(x + w + 6, y + h);
   ctx.stroke();
   ctx.strokeStyle = '#eef3fb';
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   if (opened) {
@@ -758,7 +948,7 @@ function drawSeedDoor(
     lg.addColorStop(1, 'rgba(214, 228, 248, 0)');
     ctx.fillStyle = lg;
     ctx.fillRect(x - 110, y + 6, 110, h - 12);
-    // Darkness of the vestibule beyond
+    // Darkness of the passage beyond
     ctx.fillStyle = 'rgba(6, 8, 14, 0.9)';
     ctx.fillRect(x, y, w, h);
   }
@@ -1001,26 +1191,28 @@ export function drawPickup(
           ? '#90c2d8'
           : p.kind === 'nailSeal'
             ? '#e04f56'
-            : '#d89a56';
+            : p.kind === 'questCrystal'
+              ? '#ff5a6c'
+              : '#d89a56';
 
-  const r = p.kind.includes('Shrine') ? 62 : 44;
+  const r = p.kind.includes('Shrine') ? 62 : p.kind === 'questCrystal' ? 58 : 44;
   const glowKey =
     p.kind === 'dashShrine' || p.kind === 'doubleJumpShrine' || p.kind === 'vesselShard'
       ? 'silver'
-      : p.kind === 'nailSeal'
+      : p.kind === 'nailSeal' || p.kind === 'questCrystal'
         ? 'crimson'
         : p.kind === 'maskShard'
           ? 'ivory'
           : 'amber';
-  drawGlow(ctx, glowKey, 0, 0, r, 0.76);
+  drawGlow(ctx, glowKey, 0, 0, r, 0.78);
 
   ctx.save();
   ctx.rotate(time * 0.7);
-  ctx.strokeStyle = 'rgba(239,231,214,0.34)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = p.kind === 'questCrystal' ? 'rgba(255,206,138,0.62)' : 'rgba(239,231,214,0.34)';
+  ctx.lineWidth = p.kind === 'questCrystal' ? 1.5 : 1;
   ctx.setLineDash([4, 6]);
   ctx.beginPath();
-  ctx.arc(0, 0, 22, 0, Math.PI * 2);
+  ctx.arc(0, 0, p.kind === 'questCrystal' ? 25 : 22, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
@@ -1028,7 +1220,29 @@ export function drawPickup(
   ctx.strokeStyle = '#08090e';
   ctx.lineWidth = 2;
 
-  if (p.kind === 'maskShard') {
+  if (p.kind === 'questCrystal') {
+    drawGlow(ctx, 'amber', 0, 0, 34, 0.45);
+    ctx.strokeStyle = '#ffd28c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(12, -6);
+    ctx.lineTo(8, 18);
+    ctx.lineTo(0, 24);
+    ctx.lineTo(-8, 18);
+    ctx.lineTo(-12, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 242, 224, 0.58)';
+    ctx.beginPath();
+    ctx.moveTo(-4, -12);
+    ctx.lineTo(0, -22);
+    ctx.lineTo(5, -6);
+    ctx.lineTo(0, 8);
+    ctx.closePath();
+    ctx.fill();
+  } else if (p.kind === 'maskShard') {
     ctx.beginPath();
     ctx.ellipse(0, 0, 12, 16, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1108,3 +1322,52 @@ export function drawInteractPrompt(
   ctx.fillText(text, 0, 1);
   ctx.restore();
 }
+
+export function drawDropHatchPrompt(ctx: CanvasRenderingContext2D, state: RenderState): void {
+  const p = state.player;
+  if (!p.grounded) return;
+  const pCenterX = p.x + p.w * 0.5;
+  const pBottom = p.y + p.h;
+  const hatch = state.room.platforms.find(
+    (plat) =>
+      plat.oneWay &&
+      Math.abs(pBottom - plat.y) <= 4 &&
+      p.x + p.w > plat.x + 2 &&
+      p.x < plat.x + plat.w - 2
+  );
+  if (!hatch) return;
+
+  const downExit = state.room.exits.find(
+    (ex) =>
+      ex.direction === 'down' &&
+      (!ex.gateId || state.openedGates.has(ex.gateId)) &&
+      (!ex.requiresBossDefeated || state.bossDefeated) &&
+      (!ex.requiresTowerBossDefeated || state.towerBossDefeated) &&
+      (!ex.requiresCrimsonGateExploded || state.crimsonGateExploded) &&
+      pCenterX >= ex.x - 8 &&
+      pCenterX <= ex.x + ex.w + 8 &&
+      ex.y >= hatch.y
+  );
+  if (!downExit) return;
+
+  const bob = Math.sin(state.time * 3.8) * 3;
+  ctx.save();
+  ctx.translate(pCenterX, p.y - 36 + bob);
+  ctx.font = '600 12px "Cinzel", Georgia, serif';
+  const text = '[S / ↓] Descender';
+  const m = ctx.measureText(text);
+  const pw = m.width + 24;
+  ctx.fillStyle = 'rgba(7,8,13,0.88)';
+  ctx.strokeStyle = 'rgba(168,199,216,0.72)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(-pw / 2, -14, pw, 28, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#dce8f8';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 1);
+  ctx.restore();
+}
+

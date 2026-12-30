@@ -1,4 +1,4 @@
-import type { Direction, EnemyKind, RoomId } from './world';
+import type { Direction, EnemyKind, RoomId, WeaponId } from './world';
 
 export interface PlayerState {
   x: number;
@@ -67,6 +67,24 @@ export interface PlayerState {
   maxAirFallSpeed: number;
   airPeakY: number;
   lastFacing: 1 | -1;
+  /** Seconds remaining in the dramatic head-tilt greatsword-pointing pose after the boss intro */
+  openingPoseTimer?: number;
+  /** Seated idle transition state triggered when opening/closing the inventory */
+  sitState: 'none' | 'waiting' | 'sittingDown' | 'seated' | 'standingUp';
+  sitTimer: number;
+  hasHarkenbell: boolean;
+  equippedWeapon: WeaponId;
+  /** Brief timer keeping one-way platforms permeable while dropping through */
+  dropThroughTimer?: number;
+  /** Lingering spectral afterimage trail left behind after a Harkenbell censer swing */
+  bellEcho?: {
+    x: number;
+    y: number;
+    dir: Direction;
+    combo: 0 | 1;
+    timer: number;
+    maxTimer: number;
+  };
 }
 
 export interface EnemyState {
@@ -95,6 +113,8 @@ export interface EnemyState {
   burnTimer: number;
   burnTickTimer: number;
   stunTimer?: number;
+  frenzyTimer?: number;
+  frenzyCharges?: number;
 }
 
 export type BossMove =
@@ -160,6 +180,7 @@ export interface BossState {
   tollDir?: 1 | -1;
   /** Seconds the hammer chain has been swinging during pendulumToll */
   pendulumTime?: number;
+  frenzyTimer?: number;
 }
 
 export type CompanionAction =
@@ -225,15 +246,21 @@ export interface ProjectileState {
   vy: number;
   radius: number;
   fromBoss: boolean;
+  fromPlayer?: boolean;
+  damage?: number;
+  pierceCount?: number;
+  hitIds?: string[];
   parryable: boolean;
   life: number;
   maxLife: number;
   color: 'ivory' | 'amber' | 'silver' | 'scarlet' | 'pale';
-  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail';
+  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail' | 'seedWave' | 'fungalTentacle';
   tell?: number;
   size?: number;
   homing?: number;
   floorY?: number;
+  /** Recent world positions used to render flowing motion ribbons / comet trails */
+  trail?: { x: number; y: number }[];
 }
 
 export interface Particle {

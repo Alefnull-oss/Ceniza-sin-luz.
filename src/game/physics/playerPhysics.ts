@@ -2,20 +2,24 @@ import type { Direction, PlayerState, Rect, RoomDef } from '../types';
 import { PHYSICS, getSolidRectsForRoom, rectsOverlap } from './constants';
 
 export function getSlashHitbox(player: PlayerState): Rect {
-  const reachX = 76;
-  const reachY = 66;
+  const isBell = player.equippedWeapon === 'harkenbell';
+  const reachX = isBell ? 148 : 76;
+  const reachY = isBell ? 114 : 66;
   const cx = player.x + player.w / 2;
   const cy = player.y + player.h / 2;
   if (player.slashDir === 'up') {
-    return { x: cx - 38, y: player.y - reachY + 8, w: 76, h: reachY };
+    return { x: cx - (isBell ? 48 : 38), y: player.y - reachY + 8, w: isBell ? 96 : 76, h: reachY };
   }
   if (player.slashDir === 'down') {
-    return { x: cx - 38, y: player.y + player.h - 8, w: 76, h: reachY };
+    // Harkenbell keeps a smaller, less reliable downward pogo arc than the greatsword
+    const downW = isBell ? 44 : 76;
+    const downH = isBell ? 46 : reachY;
+    return { x: cx - downW / 2, y: player.y + player.h - 8, w: downW, h: downH };
   }
   if (player.slashDir === 'left') {
-    return { x: player.x - reachX + 10, y: cy - 30, w: reachX, h: 60 };
+    return { x: player.x - reachX + 10, y: cy - (isBell ? 38 : 30), w: reachX, h: isBell ? 76 : 60 };
   }
-  return { x: player.x + player.w - 10, y: cy - 30, w: reachX, h: 60 };
+  return { x: player.x + player.w - 10, y: cy - (isBell ? 38 : 30), w: reachX, h: isBell ? 76 : 60 };
 }
 
 export function determineSlashDirection(
@@ -97,6 +101,11 @@ export function createInitialPlayer(x = 300, y = 650): PlayerState {
     maxAirFallSpeed: 0,
     airPeakY: y,
     lastFacing: 1,
+    sitState: 'none',
+    sitTimer: 0,
+    hasHarkenbell: false,
+    equippedWeapon: 'greatsword',
+    dropThroughTimer: 0,
   };
 }
 
@@ -254,6 +263,8 @@ export function applyDamageToPlayer(player: PlayerState, amount = 1): boolean {
   player.healing = false;
   player.healTimer = 0;
   player.diveActive = false;
+  player.sitState = 'none';
+  player.sitTimer = 0;
   return true;
 }
 

@@ -11,12 +11,109 @@ import {
   moveAndCollidePlayer,
   rectsOverlap,
 } from '../physics';
+import type { BossState, EnemyState } from '../types';
 import type { ControllerContext } from './types';
+
+export function applyHarkenbellFactionEffect(
+  ctx: ControllerContext,
+  target: EnemyState | BossState,
+  isBoss: boolean
+): void {
+  const cx = target.x + target.w * 0.5;
+  const cy = target.y + target.h * 0.5;
+  if (isBoss) {
+    const boss = target as BossState;
+    if (boss.kind === 'bellKnight') {
+      if ((boss.bellRingCooldown ?? 0) <= 0) {
+        boss.stunTimer = Math.max(boss.stunTimer ?? 0, 0.75);
+        boss.bellRingCooldown = 5.5;
+        boss.move = 'stalk';
+        boss.vx = 0;
+        ctx.spawnParticle(cx, cy, 0, 0, 56, 0.56, '#dcebff', 0, 'seed');
+        ctx.spawnParticle(cx, cy, 0, 0, 68, 0.42, '#a8c7d8', 0, 'ring');
+        ctx.burstParticles(cx, cy, 16, '#e8f2ff', 195, -15, 'spark');
+      }
+    } else {
+      // Crimson spider boss goes frenzied from the discordant chime
+      boss.frenzyTimer = 3.6;
+      ctx.spawnParticle(cx, cy, 0, 0, 64, 0.36, '#ff3b4e', 0, 'ring');
+      ctx.burstParticles(cx, cy, 18, '#ff3b4e', 240, -55, 'spark');
+    }
+    return;
+  }
+
+  const enemy = target as EnemyState;
+  if (enemy.kind === 'crimsonGate') {
+    const nextCharges = (enemy.frenzyCharges ?? 0) + 1;
+    enemy.frenzyCharges = nextCharges;
+    enemy.frenzyTimer = 6.0;
+    enemy.hitFlashTimer = 0.14;
+    ctx.audio.playSacredBell(0.74 + nextCharges * 0.18, 0.95);
+    ctx.spawnParticle(cx, cy, 0, 0, 56 + nextCharges * 16, 0.42, '#ff3b4e', 0, 'ring');
+    ctx.burstParticles(cx, cy, 16 + nextCharges * 6, '#ff4d5a', 235, -35, 'spark');
+
+    if (nextCharges >= 3) {
+      ctx.crimsonGateExploded = true;
+      enemy.hp = 0;
+      enemy.state = 'ko';
+      enemy.koTimer = 0.58;
+      ctx.audio.playBossSlam();
+      ctx.audio.playSporeBurst(1.2);
+      ctx.shakeTrauma = 1.0;
+      ctx.hitstopTimer = 0.12;
+      ctx.spawnParticle(cx, cy, 0, 0, 128, 0.65, '#ff3b4e', 0, 'ring');
+      ctx.burstParticles(cx, cy, 38, '#ff4d5a', 360, 120, 'spark');
+      ctx.burstParticles(cx, cy, 24, '#e6b87a', 300, 260, 'crack');
+      ctx.burstParticles(cx, cy, 18, '#a32436', 240, 200, 'ash');
+      ctx.persistSave();
+      ctx.emitHud();
+    }
+    return;
+  }
+
+  const isCrimson =
+    enemy.kind === 'crawler' ||
+    enemy.kind === 'moth' ||
+    enemy.kind === 'weaver' ||
+    enemy.kind === 'sentinel' ||
+    enemy.kind === 'crimsonBrute' ||
+    enemy.kind === 'antZealot' ||
+    enemy.kind === 'shieldAnt' ||
+    enemy.kind === 'crystalMite';
+
+  if (isCrimson) {
+    enemy.frenzyTimer = 3.8;
+    ctx.spawnParticle(cx, cy, 0, 0, 40, 0.34, '#ff3b4e', 0, 'ring');
+    ctx.burstParticles(cx, cy, 14, '#ff3b4e', 215, -45, 'spark');
+  } else {
+    // Distant Star acolytes / wisps are silenced and stunned
+    enemy.stunTimer = Math.max(enemy.stunTimer ?? 0, 1.9);
+    enemy.state = 'patrol';
+    enemy.vx = 0;
+    ctx.spawnParticle(cx, cy, 0, 0, 38, 0.52, '#dcebff', 0, 'seed');
+    ctx.spawnParticle(cx, cy, 0, 0, 44, 0.38, '#a8c7d8', 0, 'ring');
+    ctx.burstParticles(cx, cy, 12, '#dcebff', 145, -10, 'spark');
+  }
+}
+
+export function getPlayerSitProgress(p: ControllerContext['player']): number {
+  if (p.sitState === 'seated') return 1;
+  if (p.sitState === 'sittingDown') {
+    const t = Math.max(0, Math.min(1, p.sitTimer / 0.38));
+    return 1 - Math.pow(1 - t, 3);
+  }
+  if (p.sitState === 'standingUp') {
+    const t = Math.max(0, Math.min(1, p.sitTimer / 0.24));
+    return Math.pow(1 - t, 2);
+  }
+  return 0;
+}
 
 export function updateCloak(ctx: ControllerContext, dt: number): void {
   const p = ctx.player;
+  const sitDrop = getPlayerSitProgress(p) * 13;
   const anchorX = p.x + p.w / 2;
-  const anchorY = p.y + 18;
+  const anchorY = p.y + 18 + sitDrop;
   p.cloakPhase += dt * 5.2;
   p.cloakPoints[0].x = anchorX;
   p.cloakPoints[0].y = anchorY;
@@ -55,9 +152,94 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
   p.landRollTimer = Math.max(0, p.landRollTimer - dt);
   p.doubleJumpSpinTimer = Math.max(0, p.doubleJumpSpinTimer - dt);
   p.skidTimer = Math.max(0, p.skidTimer - dt);
+  p.dropThroughTimer = Math.max(0, (p.dropThroughTimer ?? 0) - dt);
+  p.openingPoseTimer = Math.max(0, (p.openingPoseTimer ?? 0) - dt);
+  if (p.bellEcho) {
+    p.bellEcho.timer = Math.max(0, p.bellEcho.timer - dt);
+    if (p.bellEcho.timer <= 0) p.bellEcho = undefined;
+  }
+  if (
+    left ||
+    right ||
+    down ||
+    healHeld ||
+    jumpHeld ||
+    Math.abs(ctx.analogX) > 0.12 ||
+    p.jumpBufferTimer > 0 ||
+    p.dashBufferTimer > 0 ||
+    p.slashBufferTimer > 0 ||
+    p.diveBufferTimer > 0 ||
+    p.slashTimer > 0
+  ) {
+    p.openingPoseTimer = 0;
+  }
 
   p.squashX += (1 - p.squashX) * Math.min(1, dt * 14);
   p.squashY += (1 - p.squashY) * Math.min(1, dt * 14);
+
+  if (p.sitState === 'waiting' || p.sitState === 'sittingDown') {
+    const decel = 2200 * dt;
+    if (Math.abs(p.vx) <= decel) p.vx = 0;
+    else p.vx -= Math.sign(p.vx) * decel;
+    p.vy = Math.min(PHYSICS.maxFallSpeed, p.vy + PHYSICS.gravity * dt);
+    const res = moveAndCollidePlayer(p, dt, ctx.room, ctx.brokenWalls, ctx.openedGates, false);
+    if (res.landed && res.impactSpeed > 180) {
+      p.squashX = 1.18;
+      p.squashY = 0.84;
+      ctx.audio.playLand();
+    }
+    if (p.sitState === 'waiting' && p.grounded) {
+      p.sitState = 'sittingDown';
+      p.sitTimer = 0;
+      ctx.audio.playFootstep(0.14);
+      ctx.burstParticles(p.x + p.w / 2, p.y + p.h, 5, '#8f8984', 60, 140, 'dust');
+    } else if (p.sitState === 'sittingDown') {
+      p.sitTimer += dt;
+      if (p.sitTimer >= 0.38) {
+        p.sitState = 'seated';
+        p.sitTimer = 0;
+        p.vx = 0;
+        ctx.burstParticles(p.x + p.w / 2, p.y + p.h - 2, 6, '#9c968e', 55, 130, 'dust');
+        ctx.inventoryOpen = true;
+        ctx.clearInputs();
+        ctx.emitHud();
+      }
+    }
+    updateCloak(ctx, dt);
+    return;
+  }
+
+  if (p.sitState === 'standingUp') {
+    const wantsAction =
+      left ||
+      right ||
+      up ||
+      down ||
+      jumpHeld ||
+      healHeld ||
+      Math.abs(ctx.analogX) > 0.14 ||
+      p.jumpBufferTimer > 0 ||
+      p.dashBufferTimer > 0 ||
+      p.slashBufferTimer > 0 ||
+      p.diveBufferTimer > 0;
+    if (wantsAction) {
+      p.sitState = 'none';
+      p.sitTimer = 0;
+    } else {
+      const decel = 2200 * dt;
+      if (Math.abs(p.vx) <= decel) p.vx = 0;
+      else p.vx -= Math.sign(p.vx) * decel;
+      p.vy = Math.min(PHYSICS.maxFallSpeed, p.vy + PHYSICS.gravity * dt);
+      moveAndCollidePlayer(p, dt, ctx.room, ctx.brokenWalls, ctx.openedGates, false);
+      p.sitTimer += dt;
+      if (p.sitTimer >= 0.24) {
+        p.sitState = 'none';
+        p.sitTimer = 0;
+      }
+      updateCloak(ctx, dt);
+      return;
+    }
+  }
 
   if (!p.grounded) {
     if (p.wallSlide || p.dashTimer > 0) {
@@ -142,8 +324,13 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     p.vy = PHYSICS.diveSpeed;
     p.squashX = 0.72;
     p.squashY = 1.32;
-    ctx.audio.playSlash();
-    ctx.spawnParticle(p.x + p.w / 2, p.y + p.h / 2, 0, 0, 30, 0.25, '#d93746', 0, 'ring');
+    if (p.equippedWeapon === 'harkenbell') {
+      ctx.audio.playHarkenbellSlashSfx(false);
+      ctx.spawnParticle(p.x + p.w / 2, p.y + p.h / 2, 0, 0, 32, 0.28, '#dcebff', 0, 'ring');
+    } else {
+      ctx.audio.playSlash();
+      ctx.spawnParticle(p.x + p.w / 2, p.y + p.h / 2, 0, 0, 30, 0.25, '#d93746', 0, 'ring');
+    }
   }
 
   if (p.dashBufferTimer > 0 && !p.diveActive) {
@@ -265,6 +452,69 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     );
   }
 
+  // Act 2 — Aqueduct river currents & Cenote buoyant swim physics
+  const activeWater = (ctx.room.waterZones ?? []).find((wz) => rectsOverlap(p, wz));
+  if (activeWater) {
+    p.doubleJumpUsed = false;
+    p.airDashesUsed = 0;
+    p.maxAirFallSpeed = 0;
+    p.airPeakY = p.y;
+    if (activeWater.kind === 'river') {
+      const flow = activeWater.flowVx ?? 0;
+      p.vx += flow * dt * 4.2;
+      if (flow > 0) {
+        p.vx = Math.min(460, Math.max(-165, p.vx));
+      } else if (flow < 0) {
+        p.vx = Math.max(-460, Math.min(165, p.vx));
+      }
+      if ((activeWater.flowVy ?? 0) !== 0) {
+        p.vy += (activeWater.flowVy ?? 0) * dt * 2.5;
+      }
+      if (Math.random() < 0.35) {
+        ctx.spawnParticle(
+          p.x + p.w * 0.5 + (Math.random() - 0.5) * 18,
+          p.y + p.h - 4,
+          flow * 0.35 + (Math.random() - 0.5) * 30,
+          -40 - Math.random() * 40,
+          2.6,
+          0.32,
+          '#8be3ea',
+          140,
+          'spark'
+        );
+      }
+    } else if (activeWater.kind === 'cenote') {
+      // Buoyancy offsets most of gravity; hold Jump to swim up, or leap out near surface
+      p.vy -= PHYSICS.gravity * 0.72 * dt;
+      p.vy = Math.min(p.vy, 175);
+      if (jumpHeld) {
+        p.vy = Math.max(-295, p.vy - 1080 * dt);
+      }
+      if (down) {
+        p.vy = Math.min(240, p.vy + 460 * dt);
+      }
+      if (p.jumpBufferTimer > 0 && p.y < activeWater.y + 24) {
+        p.vy = -565;
+        p.jumpBufferTimer = 0;
+        p.grounded = false;
+        ctx.audio.playJump(false);
+        ctx.burstParticles(p.x + p.w * 0.5, activeWater.y + 4, 10, '#62d9e6', 140, 200, 'spark');
+      } else if (Math.random() < 0.24) {
+        ctx.spawnParticle(
+          p.x + p.w * 0.5 + (Math.random() - 0.5) * 16,
+          p.y + 10,
+          (Math.random() - 0.5) * 18,
+          -55 - Math.random() * 35,
+          2.4,
+          0.42,
+          '#9df2f7',
+          -20,
+          'soul'
+        );
+      }
+    }
+  }
+
   if (p.jumpBufferTimer > 0 && p.dashTimer <= 0) {
     const mode = canJump(p);
     if (mode) {
@@ -290,9 +540,49 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
   }
   ctx.jumpWasHeld = jumpHeld;
 
-  const dropThrough = down && p.grounded && !jumpHeld;
+  if (down && p.grounded && !jumpHeld) {
+    const footY = p.y + p.h;
+    const onOneWay = ctx.room.platforms.some(
+      (pl) =>
+        pl.oneWay &&
+        p.x + p.w > pl.x + 2 &&
+        p.x < pl.x + pl.w - 2 &&
+        Math.abs(footY - pl.y) <= 6
+    );
+    const onSolid = ctx.room.platforms.some(
+      (pl) =>
+        !pl.oneWay &&
+        p.x + p.w > pl.x &&
+        p.x < pl.x + pl.w &&
+        pl.y >= footY - 4 &&
+        pl.y <= footY + 8
+    );
+    if (onOneWay && !onSolid) {
+      p.dropThroughTimer = 0.22;
+      p.grounded = false;
+      p.coyoteTimer = 0;
+    }
+  }
+  const dropThrough = (p.dropThroughTimer ?? 0) > 0;
   const prevX = p.x;
   const res = moveAndCollidePlayer(p, dt, ctx.room, ctx.brokenWalls, ctx.openedGates, dropThrough);
+
+  // Act 2 — Living shield-ant door solidly blocks forward traversal until blown apart by Harkenbell
+  for (const e of ctx.enemies) {
+    if (e.kind !== 'crimsonGate' || e.state === 'ko') continue;
+    if (p.x + p.w > e.x && p.x < e.x + e.w && p.y + p.h > e.y + 6) {
+      if (prevX + p.w <= e.x + 12 || p.x + p.w * 0.5 < e.x + e.w * 0.5) {
+        p.x = e.x - p.w;
+        p.vx = Math.min(0, p.vx);
+        p.onWall = 1;
+      } else {
+        p.x = e.x + e.w;
+        p.vx = Math.max(0, p.vx);
+        p.onWall = -1;
+      }
+    }
+  }
+
   if (p.grounded) {
     p.walkDistance += Math.abs(p.x - prevX);
   }
@@ -329,7 +619,61 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     p.slashDir = determineSlashDirection(p.facing, up, down, p.grounded);
     p.attackCombo = p.attackCombo === 0 ? 1 : 0;
     p.slashHitIds.clear();
-    ctx.audio.playSlash();
+    if (p.equippedWeapon === 'harkenbell') {
+      const cx = p.x + p.w * 0.5;
+      const cy = p.y + p.h * 0.48;
+      const isDown = p.slashDir === 'down';
+      const hasWave = p.lucidez >= 22 && !isDown;
+      ctx.audio.playHarkenbellSlashSfx(hasWave);
+
+      // Anchor lingering spectral censer echo trail (estela) after every bell swing
+      p.bellEcho = {
+        x: cx,
+        y: cy,
+        dir: p.slashDir,
+        combo: p.attackCombo,
+        timer: isDown ? 0.16 : 0.32,
+        maxTimer: isDown ? 0.16 : 0.32,
+      };
+
+      // Swing apex resonance ring & silver chime sparks
+      const ox = p.slashDir === 'left' ? -78 : p.slashDir === 'right' ? 78 : 0;
+      const oy = p.slashDir === 'up' ? -66 : p.slashDir === 'down' ? 36 : 0;
+      ctx.spawnParticle(cx + ox * 0.65, cy + oy * 0.65, 0, 0, isDown ? 24 : 38, 0.28, '#dcebff', 0, 'ring');
+      ctx.burstParticles(cx + ox * 0.55, cy + oy * 0.55, isDown ? 4 : 9, '#eef5ff', isDown ? 90 : 165, -20, 'spark');
+
+      if (hasWave) {
+        p.lucidez = Math.max(0, p.lucidez - 8);
+        // Extended curved-decay travel distance for the harmonic Seed-of-Life wave
+        const spd = 700;
+        const vx = p.slashDir === 'left' ? -spd : p.slashDir === 'right' ? spd : 0;
+        const vy = p.slashDir === 'up' ? -spd : 0;
+        ctx.projectiles.push({
+          id: `swave_${++ctx.projCounter}`,
+          x: cx + (p.slashDir === 'left' ? -30 : p.slashDir === 'right' ? 30 : 0),
+          y: cy + (p.slashDir === 'up' ? -28 : 0),
+          vx,
+          vy,
+          radius: 26,
+          fromBoss: false,
+          fromPlayer: true,
+          parryable: false,
+          damage: Math.max(6, Math.round(p.nailDamage * 0.85)),
+          hitIds: [],
+          life: 0.68,
+          maxLife: 0.68,
+          color: 'silver',
+          style: 'seedWave',
+          size: 1.12,
+          trail: [],
+        });
+        ctx.spawnParticle(cx + ox * 0.3, cy + oy * 0.3, 0, 0, 34, 0.36, '#e8f2ff', 0, 'seed');
+        ctx.spawnParticle(cx + ox * 0.3, cy + oy * 0.3, 0, 0, 46, 0.32, '#9ec2e6', 0, 'ring');
+        ctx.emitHud();
+      }
+    } else {
+      ctx.audio.playSlash();
+    }
   }
 
   if (p.slashTimer > 0) {
@@ -381,6 +725,7 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
 
 export function executeDiveImpact(ctx: ControllerContext): void {
   const p = ctx.player;
+  const isBell = p.equippedWeapon === 'harkenbell';
   p.diveActive = false;
   p.diveCooldown = PHYSICS.diveCooldown;
   p.squashX = 1.42;
@@ -390,10 +735,43 @@ export function executeDiveImpact(ctx: ControllerContext): void {
   ctx.audio.playBossSlam();
   ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.58);
   ctx.hitstopTimer = 0.055;
-  ctx.spawnParticle(cx, cy - 6, 0, 0, 62, 0.34, '#efe7d6', 0, 'ring');
-  ctx.spawnParticle(cx, cy - 6, 0, 0, 48, 0.28, '#c9333f', 0, 'ring');
+  ctx.spawnParticle(cx, cy - 6, 0, 0, 62, 0.34, isBell ? '#e8f2ff' : '#efe7d6', 0, 'ring');
+  ctx.spawnParticle(cx, cy - 6, 0, 0, 48, 0.28, isBell ? '#a8c7d8' : '#c9333f', 0, 'ring');
   ctx.burstParticles(cx, cy - 4, 18, '#efe7d6', 250, 320, 'spark');
-  ctx.burstParticles(cx, cy - 4, 12, '#c9333f', 210, 290, 'spark');
+  ctx.burstParticles(cx, cy - 4, 12, isBell ? '#e8f2ff' : '#c9333f', 210, 290, 'spark');
+
+  // Special Harkenbell dive: spends Lucidez to erupt two sharp white fungal tentacles (positions/height preserved!)
+  if (isBell && p.lucidez >= 30) {
+    p.lucidez = Math.max(0, p.lucidez - 26);
+    ctx.audio.playHarkenbellDiveSfx();
+    const tentacleDmg = Math.round(p.nailDamage * 2.15);
+    ctx.spawnParticle(cx, cy - 8, 0, 0, 74, 0.44, '#eef4ff', 0, 'seed');
+    for (const offset of [-58, 58]) {
+      ctx.projectiles.push({
+        id: `ftent_${++ctx.projCounter}`,
+        x: cx + offset,
+        y: cy - 155,
+        vx: 0,
+        vy: 0,
+        radius: 24,
+        fromBoss: false,
+        fromPlayer: true,
+        parryable: false,
+        damage: tentacleDmg,
+        hitIds: [],
+        life: 0.56,
+        maxLife: 0.56,
+        color: 'pale',
+        style: 'fungalTentacle',
+        floorY: cy,
+        size: 1,
+      });
+      ctx.spawnParticle(cx + offset, cy - 4, 0, 0, 42, 0.42, '#e8f2ff', 0, 'ring');
+      ctx.burstParticles(cx + offset, cy - 6, 14, '#f4f2ec', 195, 220, 'silk');
+      ctx.burstParticles(cx + offset, cy - 55, 8, '#dcebff', 120, -110, 'seed');
+    }
+    ctx.emitHud();
+  }
 
   const blast = { x: cx - 78, y: cy - 56, w: 156, h: 72 };
   for (const wall of ctx.room.breakableWalls) {
@@ -408,10 +786,21 @@ export function executeDiveImpact(ctx: ControllerContext): void {
       }
     }
   }
+  const diveMult = isBell ? 1.15 : 1.45;
   for (const e of ctx.enemies) {
     if (e.state === 'ko') continue;
     if (rectsOverlap(blast, e)) {
-      e.hp -= Math.round(p.nailDamage * 1.45);
+      if (e.kind === 'crimsonGate') {
+        if (isBell) {
+          p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10);
+          applyHarkenbellFactionEffect(ctx, e, false);
+        } else {
+          ctx.audio.playHammerClang(0.65);
+          ctx.burstParticles(e.x, e.y + e.h * 0.5, 10, '#ff9c54', 185, 220, 'spark');
+        }
+        continue;
+      }
+      e.hp -= Math.round(p.nailDamage * diveMult);
       e.hitFlashTimer = 0.09;
       e.knockVx = Math.sign(e.x + e.w / 2 - cx || 1) * 320;
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 12);
@@ -420,11 +809,13 @@ export function executeDiveImpact(ctx: ControllerContext): void {
       if (killed) {
         e.state = 'ko';
         e.koTimer = 0.35;
+      } else if (isBell) {
+        applyHarkenbellFactionEffect(ctx, e, false);
       }
     }
   }
   if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && rectsOverlap(blast, ctx.boss)) {
-    const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, Math.round(p.nailDamage * 1.3));
+    const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, Math.round(p.nailDamage * (isBell ? 1.05 : 1.3)));
     p.lucidez = Math.min(p.maxLucidez, p.lucidez + 12);
     if (phaseChanged) {
       ctx.boss.move = 'phaseShift';
@@ -441,12 +832,17 @@ export function executeDiveImpact(ctx: ControllerContext): void {
         ctx.audio.playBossShriek(true);
         ctx.audio.setMood('sanctuary');
       }
+    } else if (isBell) {
+      applyHarkenbellFactionEffect(ctx, ctx.boss, true);
     }
   }
 }
 
 export function resolveSlashHits(ctx: ControllerContext): void {
   const p = ctx.player;
+  const isBell = p.equippedWeapon === 'harkenbell';
+  const slashDmg = isBell ? Math.max(5, Math.round(p.nailDamage * 0.68)) : p.nailDamage;
+  const pogoVel = isBell ? PHYSICS.pogoVelocity * 0.64 : PHYSICS.pogoVelocity;
   const box = getSlashHitbox(p);
 
   for (const wall of ctx.room.breakableWalls) {
@@ -455,7 +851,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
       p.slashHitIds.add(wall.id);
       wall.hp -= 1;
       if (wall.requiresDownSlash && p.slashDir === 'down') {
-        p.vy = PHYSICS.pogoVelocity;
+        p.vy = pogoVel;
       }
       const broken = wall.hp <= 0;
       ctx.audio.playWallCrack(broken);
@@ -473,7 +869,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
     for (const sp of ctx.room.spikes) {
       if (sp.pogoable && rectsOverlap(box, sp) && !p.slashHitIds.has(`sp_${sp.x}_${sp.y}`)) {
         p.slashHitIds.add(`sp_${sp.x}_${sp.y}`);
-        p.vy = PHYSICS.pogoVelocity;
+        p.vy = pogoVel;
         p.doubleJumpUsed = false;
         p.airDashesUsed = 0;
         ctx.audio.playHit(false);
@@ -495,7 +891,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
     if (rectsOverlap(box, bellRect)) {
       p.slashHitIds.add(bellHitId);
       if (p.slashDir === 'down') {
-        p.vy = PHYSICS.pogoVelocity * 1.05;
+        p.vy = pogoVel * 1.05;
         p.doubleJumpUsed = false;
         p.airDashesUsed = 0;
       }
@@ -545,13 +941,42 @@ export function resolveSlashHits(ctx: ControllerContext): void {
     if (e.state === 'ko' || p.slashHitIds.has(e.id)) continue;
     if (rectsOverlap(box, e)) {
       p.slashHitIds.add(e.id);
-      e.hp -= p.nailDamage;
+      if (e.kind === 'crimsonGate') {
+        if (!isBell) {
+          ctx.audio.playHammerClang(0.65);
+          ctx.hitstopTimer = 0.032;
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.24);
+          ctx.burstParticles(e.x + 6, p.y + p.h * 0.45, 11, '#ff9c54', 190, 220, 'spark');
+          p.vx = p.x + p.w * 0.5 <= e.x + e.w * 0.5 ? -205 : 205;
+        } else {
+          p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10);
+          ctx.hitstopTimer = 0.04;
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.35);
+          applyHarkenbellFactionEffect(ctx, e, false);
+        }
+        continue;
+      }
+      if (e.kind === 'shieldAnt' && p.slashDir !== 'down' && !isBell && (e.frenzyTimer ?? 0) <= 0 && (e.stunTimer ?? 0) <= 0) {
+        const hitFromFront =
+          (e.facing === 1 && p.x + p.w * 0.5 > e.x + e.w * 0.5) ||
+          (e.facing === -1 && p.x + p.w * 0.5 < e.x + e.w * 0.5);
+        if (hitFromFront) {
+          ctx.audio.playHammerClang(0.55);
+          ctx.hitstopTimer = 0.028;
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.18);
+          ctx.burstParticles(e.x + (e.facing === 1 ? e.w - 4 : 4), e.y + e.h * 0.45, 9, '#ffd08e', 180, 200, 'spark');
+          p.vx = e.facing * 200;
+          e.knockVx = -e.facing * 75;
+          continue;
+        }
+      }
+      e.hp -= slashDmg;
       e.hitFlashTimer = 0.07;
-      e.knockVx = (p.slashDir === 'left' ? -1 : p.slashDir === 'right' ? 1 : e.x + e.w / 2 >= p.x + p.w / 2 ? 1 : -1) * 260;
+      e.knockVx = (p.slashDir === 'left' ? -1 : p.slashDir === 'right' ? 1 : e.x + e.w / 2 >= p.x + p.w / 2 ? 1 : -1) * (isBell ? 200 : 260);
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 11);
 
       if (p.slashDir === 'down') {
-        p.vy = PHYSICS.pogoVelocity;
+        p.vy = pogoVel;
         p.doubleJumpUsed = false;
         p.airDashesUsed = 0;
       }
@@ -560,25 +985,27 @@ export function resolveSlashHits(ctx: ControllerContext): void {
       ctx.audio.playHit(killed);
       ctx.hitstopTimer = killed ? 0.06 : 0.032;
       ctx.shakeTrauma = Math.max(ctx.shakeTrauma, killed ? 0.45 : 0.24);
-      ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, killed ? 18 : 9, '#efe7d6', killed ? 250 : 180, 220, 'spark');
-      ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, killed ? 10 : 5, '#c9333f', killed ? 210 : 150, 260, 'spark');
+      ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, killed ? 18 : 9, isBell ? '#e8f2ff' : '#efe7d6', killed ? 250 : 180, 220, 'spark');
+      ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, killed ? 10 : 5, isBell ? '#a8c7d8' : '#c9333f', killed ? 210 : 150, 260, 'spark');
 
       if (killed) {
         e.state = 'ko';
         e.koTimer = 0.35;
+      } else if (isBell) {
+        applyHarkenbellFactionEffect(ctx, e, false);
       }
     }
   }
 
   for (let i = ctx.projectiles.length - 1; i >= 0; i--) {
     const pr = ctx.projectiles[i];
-    if (!pr.parryable) continue;
+    if (!pr.parryable || pr.fromPlayer) continue;
     const prRect = { x: pr.x - pr.radius, y: pr.y - pr.radius, w: pr.radius * 2, h: pr.radius * 2 };
     if (rectsOverlap(box, prRect)) {
       ctx.audio.playHit(false);
       ctx.hitstopTimer = 0.03;
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 8);
-      if (p.slashDir === 'down') p.vy = PHYSICS.pogoVelocity;
+      if (p.slashDir === 'down') p.vy = pogoVel;
       ctx.burstParticles(pr.x, pr.y, 10, '#a8c7d8', 200, 120, 'silk');
       ctx.projectiles.splice(i, 1);
     }
@@ -587,10 +1014,10 @@ export function resolveSlashHits(ctx: ControllerContext): void {
   if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && !p.slashHitIds.has('boss')) {
     if (rectsOverlap(box, ctx.boss)) {
       p.slashHitIds.add('boss');
-      const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, p.nailDamage);
+      const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, slashDmg);
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10);
       if (p.slashDir === 'down') {
-        p.vy = PHYSICS.pogoVelocity;
+        p.vy = pogoVel;
         p.doubleJumpUsed = false;
         p.airDashesUsed = 0;
       } else {
@@ -603,7 +1030,13 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         ctx.boss.x + ctx.boss.w / 2,
         ctx.boss.y + ctx.boss.h / 2,
         defeatedNow ? 36 : phaseChanged ? 24 : 11,
-        phaseChanged || defeatedNow ? '#d89a56' : '#efe7d6',
+        phaseChanged || defeatedNow
+          ? ctx.boss.kind === 'bellKnight'
+            ? '#eef4ff'
+            : '#d89a56'
+          : isBell
+            ? '#e8f2ff'
+            : '#efe7d6',
         defeatedNow ? 290 : 210,
         160,
         'silk'
@@ -612,7 +1045,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         ctx.boss.x + ctx.boss.w / 2,
         ctx.boss.y + ctx.boss.h / 2,
         phaseChanged || defeatedNow ? 16 : 6,
-        '#c9333f',
+        isBell ? '#a8c7d8' : '#c9333f',
         220,
         220,
         'spark'
@@ -637,6 +1070,8 @@ export function resolveSlashHits(ctx: ControllerContext): void {
           ctx.audio.playBossShriek(true);
           ctx.audio.setMood('sanctuary');
         }
+      } else if (isBell) {
+        applyHarkenbellFactionEffect(ctx, ctx.boss, true);
       }
       ctx.emitHud();
     }

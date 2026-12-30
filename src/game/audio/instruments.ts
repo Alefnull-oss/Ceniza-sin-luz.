@@ -39,13 +39,16 @@ function buildSmoothImpulse(ctx: BaseAudioContext, duration = 3.2, decay = 2.5):
   const rate = ctx.sampleRate;
   const length = Math.max(1, Math.floor(rate * duration));
   const fadeInSamples = Math.max(1, Math.floor(rate * 0.04));
+  const fadeOutSamples = Math.max(1, Math.min(256, Math.floor(length * 0.02)));
   const buffer = ctx.createBuffer(2, length, rate);
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
     let prev = 0;
     for (let i = 0; i < length; i++) {
       const fadeIn = i < fadeInSamples ? i / fadeInSamples : 1;
-      const env = Math.pow(1 - i / length, decay) * fadeIn;
+      const tailRemaining = length - 1 - i;
+      const fadeOut = tailRemaining < fadeOutSamples ? tailRemaining / fadeOutSamples : 1;
+      const env = Math.pow(1 - i / length, decay) * fadeIn * fadeOut;
       const white = Math.random() * 2 - 1;
       // Gentle one-pole damping so the reverb tail feels like stone walls, not static hiss
       prev = prev * 0.42 + white * 0.58;
@@ -59,6 +62,7 @@ function buildPinkNoiseBuffer(ctx: BaseAudioContext, durationSec = 0.5): AudioBu
   const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
+  const edgeSamples = Math.max(1, Math.min(Math.floor(ctx.sampleRate * 0.01), Math.floor(length * 0.1)));
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
@@ -67,7 +71,9 @@ function buildPinkNoiseBuffer(ctx: BaseAudioContext, durationSec = 0.5): AudioBu
     b0 = 0.99765 * b0 + white * 0.099046;
     b1 = 0.963 * b1 + white * 0.2965164;
     b2 = 0.57 * b2 + white * 1.0526913;
-    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.16));
+    const edgeIn = i < edgeSamples ? i / edgeSamples : 1;
+    const edgeOut = length - 1 - i < edgeSamples ? (length - 1 - i) / edgeSamples : 1;
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.16)) * edgeIn * edgeOut;
   }
   return buffer;
 }
@@ -81,6 +87,34 @@ function createPanNode(ctx: BaseAudioContext, pan: number): AudioNode {
   const fallback = ctx.createGain();
   fallback.gain.value = 1;
   return fallback;
+}
+
+function smoothSetTarget(param: AudioParam, target: number, now: number, tau: number): void {
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    try {
+      param.cancelAndHoldAtTime(now);
+    } catch {
+      // Ignore if parameter has no active automation
+    }
+  }
+  param.setTargetAtTime(target, now, tau);
+}
+
+/**
+ * Anchors a voice GainNode at exact silence before its start time so Web Audio's
+ * default gain=1.0 never leaks into the first sample quantum and causes a click.
+ */
+function anchorZeroGain(param: AudioParam, now: number, t0: number): void {
+  param.value = 0;
+  const anchor = Math.max(0, Math.min(now, t0));
+  param.setValueAtTime(0, anchor);
+  if (t0 > anchor) {
+    param.setValueAtTime(0, t0);
+  }
+}
+
+function safeStartTime(ctx: BaseAudioContext, time: number, minLead = 0.02): number {
+  return Math.max(ctx.currentTime + minLead, time);
 }
 
 export function createMusicInstrumentRack(
@@ -109,7 +143,7 @@ export function createMusicInstrumentRack(
   compressor.threshold.value = -15;
   compressor.knee.value = 16;
   compressor.ratio.value = 2.6;
-  compressor.attack.value = 0.02;
+  compressor.attack.value = 0.008;
   compressor.release.value = 0.24;
 
   musicBus.connect(lowShelf);
@@ -280,58 +314,68 @@ export function createMusicInstrumentRack(
     }, 650);
   }
 
+  let lastDelayBase = 0.42;
+
   return {
     setReverbWet(level: number, rampSec = 1.0) {
       if (disposed) return;
       const now = rawCtx.currentTime;
-      reverbSend.gain.setTargetAtTime(Math.max(0.05, Math.min(0.85, level)), now, Math.max(0.05, rampSec * 0.35));
+      smoothSetTarget(reverbSend.gain, Math.max(0.05, Math.min(0.85, level)), now, Math.max(0.08, rampSec * 0.35));
     },
 
     setDelayWet(level: number, rampSec = 1.0) {
       if (disposed) return;
       const now = rawCtx.currentTime;
-      delaySend.gain.setTargetAtTime(Math.max(0, Math.min(0.55, level)), now, Math.max(0.05, rampSec * 0.35));
+      smoothSetTarget(delaySend.gain, Math.max(0, Math.min(0.55, level)), now, Math.max(0.08, rampSec * 0.35));
     },
 
     setDelayTime(seconds: number, rampSec = 0.8) {
       if (disposed) return;
-      const now = rawCtx.currentTime;
       const base = Math.max(0.18, Math.min(0.95, seconds));
-      const tau = Math.max(0.05, rampSec * 0.35);
-      delayL.delayTime.setTargetAtTime(base, now, tau);
-      delayR.delayTime.setTargetAtTime(Math.min(1.4, base * 1.5), now, tau);
+      if (Math.abs(base - lastDelayBase) < 0.004) return;
+      lastDelayBase = base;
+      const now = rawCtx.currentTime;
+      const tau = Math.max(0.18, rampSec * 0.55);
+      smoothSetTarget(delayL.delayTime, base, now, tau);
+      smoothSetTarget(delayR.delayTime, Math.min(1.4, base * 1.5), now, tau);
     },
 
     setStringsCutoff(hz: number, rampSec = 1.0) {
       if (disposed) return;
       const now = rawCtx.currentTime;
-      stringsCutoff.frequency.setTargetAtTime(Math.max(240, Math.min(4800, hz)), now, Math.max(0.05, rampSec * 0.35));
+      smoothSetTarget(stringsCutoff.frequency, Math.max(240, Math.min(4800, hz)), now, Math.max(0.08, rampSec * 0.35));
     },
 
     playPiano(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.18, duration);
       const freq = resolveNoteFreq(note, 293.66);
       const vel = Math.max(0.08, Math.min(1, velocity));
       const peak = 0.24 * vel;
+      const startCutoff = Math.min(4200, 1450 + vel * 1500);
 
       const bodyOsc = rawCtx.createOscillator();
       bodyOsc.type = 'triangle';
+      bodyOsc.frequency.value = freq;
       bodyOsc.frequency.setValueAtTime(freq, t0);
 
       const overOsc = rawCtx.createOscillator();
       overOsc.type = 'sine';
+      overOsc.frequency.value = freq * 2;
       overOsc.frequency.setValueAtTime(freq * 2, t0);
+      overOsc.detune.value = 2.2;
       overOsc.detune.setValueAtTime(2.2, t0);
 
       const overGain = rawCtx.createGain();
+      overGain.gain.value = 0.26;
       overGain.gain.setValueAtTime(0.26, t0);
 
       const filter = rawCtx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.Q.value = 0.65;
-      filter.frequency.setValueAtTime(Math.min(4200, 1450 + vel * 1500), t0);
+      filter.frequency.value = startCutoff;
+      filter.frequency.setValueAtTime(startCutoff, t0);
       filter.frequency.exponentialRampToValueAtTime(420, t0 + Math.min(dur * 0.85, 2.2));
 
       const env = rawCtx.createGain();
@@ -340,7 +384,7 @@ export function createMusicInstrumentRack(
       const relStart = t0 + Math.max(attack + 0.04, dur);
       const stopTime = relStart + release + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(Math.max(0.0005, peak * 0.28), relStart);
       env.gain.exponentialRampToValueAtTime(0.0001, relStart + release);
@@ -360,8 +404,8 @@ export function createMusicInstrumentRack(
       trackVoice(bodyOsc, [bodyOsc, overOsc, overGain, filter, env, pan]);
       bodyOsc.start(t0);
       overOsc.start(t0);
-      bodyOsc.stop(stopTime + 0.02);
-      overOsc.stop(stopTime + 0.02);
+      bodyOsc.stop(stopTime + 0.05);
+      overOsc.stop(stopTime + 0.05);
 
       if (sampledFlags.piano && sampledPiano) {
         try {
@@ -380,26 +424,31 @@ export function createMusicInstrumentRack(
 
     playHarp(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.25, duration);
       const freq = resolveNoteFreq(note, 392);
       const vel = Math.max(0.08, Math.min(1, velocity));
       const peak = 0.17 * vel;
+      const startCutoff = Math.min(4800, 2600 + vel * 1200);
 
       const osc = rawCtx.createOscillator();
       osc.type = 'triangle';
+      osc.frequency.value = freq;
       osc.frequency.setValueAtTime(freq, t0);
 
       const harmonic = rawCtx.createOscillator();
       harmonic.type = 'sine';
+      harmonic.frequency.value = freq * 3;
       harmonic.frequency.setValueAtTime(freq * 3, t0);
       const harmGain = rawCtx.createGain();
+      harmGain.gain.value = 0.16;
       harmGain.gain.setValueAtTime(0.16, t0);
 
       const filter = rawCtx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.Q.value = 0.85;
-      filter.frequency.setValueAtTime(Math.min(4800, 2600 + vel * 1200), t0);
+      filter.frequency.value = startCutoff;
+      filter.frequency.setValueAtTime(startCutoff, t0);
       filter.frequency.exponentialRampToValueAtTime(520, t0 + Math.min(1.6, dur));
 
       const env = rawCtx.createGain();
@@ -407,7 +456,7 @@ export function createMusicInstrumentRack(
       const totalTail = Math.max(0.55, dur * 1.15);
       const stopTime = t0 + totalTail + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + totalTail);
       env.gain.linearRampToValueAtTime(0, stopTime);
@@ -426,13 +475,13 @@ export function createMusicInstrumentRack(
       trackVoice(osc, [osc, harmonic, harmGain, filter, env, pan]);
       osc.start(t0);
       harmonic.start(t0);
-      osc.stop(stopTime + 0.02);
-      harmonic.stop(stopTime + 0.02);
+      osc.stop(stopTime + 0.05);
+      harmonic.stop(stopTime + 0.05);
     },
 
     playStringsChord(notes: string[], duration: number, time: number, velocity: number) {
       if (disposed || notes.length === 0 || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.01, time);
+      const t0 = safeStartTime(rawCtx, time, 0.024);
       const dur = Math.max(0.45, duration);
       const vel = Math.max(0.08, Math.min(1, velocity));
       const perVoicePeak = (0.145 * vel) / Math.sqrt(Math.max(1, notes.length));
@@ -443,18 +492,25 @@ export function createMusicInstrumentRack(
 
         const oscA = rawCtx.createOscillator();
         oscA.type = 'sawtooth';
+        oscA.frequency.value = freq;
         oscA.frequency.setValueAtTime(freq, t0);
+        oscA.detune.value = -7.5;
         oscA.detune.setValueAtTime(-7.5, t0);
 
         const oscB = rawCtx.createOscillator();
         oscB.type = 'sawtooth';
+        oscB.frequency.value = freq;
         oscB.frequency.setValueAtTime(freq, t0);
+        oscB.detune.value = 7.5;
         oscB.detune.setValueAtTime(7.5, t0);
 
         const oscSub = rawCtx.createOscillator();
         oscSub.type = 'triangle';
-        oscSub.frequency.setValueAtTime(idx === 0 ? freq * 0.5 : freq, t0);
+        const subFreq = idx === 0 ? freq * 0.5 : freq;
+        oscSub.frequency.value = subFreq;
+        oscSub.frequency.setValueAtTime(subFreq, t0);
         const subGain = rawCtx.createGain();
+        subGain.gain.value = 0.32;
         subGain.gain.setValueAtTime(0.32, t0);
 
         const env = rawCtx.createGain();
@@ -463,9 +519,10 @@ export function createMusicInstrumentRack(
         const relStart = t0 + Math.max(attack + 0.08, dur);
         const stopTime = relStart + release + 0.04;
 
-        env.gain.setValueAtTime(0.0001, t0);
+        anchorZeroGain(env.gain, rawCtx.currentTime, t0);
         env.gain.linearRampToValueAtTime(perVoicePeak, t0 + attack);
-        env.gain.setValueAtTime(perVoicePeak * 0.88, relStart);
+        // Smooth linear decay to sustain level instead of abrupt setValueAtTime step-jump
+        env.gain.linearRampToValueAtTime(perVoicePeak * 0.88, relStart);
         env.gain.exponentialRampToValueAtTime(0.0001, relStart + release);
         env.gain.linearRampToValueAtTime(0, stopTime);
 
@@ -482,15 +539,15 @@ export function createMusicInstrumentRack(
         oscA.start(t0);
         oscB.start(t0);
         oscSub.start(t0);
-        oscA.stop(stopTime + 0.02);
-        oscB.stop(stopTime + 0.02);
-        oscSub.stop(stopTime + 0.02);
+        oscA.stop(stopTime + 0.05);
+        oscB.stop(stopTime + 0.05);
+        oscSub.stop(stopTime + 0.05);
       });
     },
 
     playChoirChord(notes: string[], duration: number, time: number, velocity: number) {
       if (disposed || notes.length === 0 || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.01, time);
+      const t0 = safeStartTime(rawCtx, time, 0.024);
       const dur = Math.max(0.8, duration);
       const vel = Math.max(0.08, Math.min(1, velocity));
       const perVoicePeak = (0.125 * vel) / Math.sqrt(Math.max(1, notes.length));
@@ -501,16 +558,21 @@ export function createMusicInstrumentRack(
 
         const osc1 = rawCtx.createOscillator();
         osc1.type = 'sine';
+        osc1.frequency.value = freq;
         osc1.frequency.setValueAtTime(freq, t0);
+        osc1.detune.value = -5;
         osc1.detune.setValueAtTime(-5, t0);
 
         const osc2 = rawCtx.createOscillator();
         osc2.type = 'triangle';
+        osc2.frequency.value = freq;
         osc2.frequency.setValueAtTime(freq, t0);
+        osc2.detune.value = 5;
         osc2.detune.setValueAtTime(5, t0);
 
         const formant = rawCtx.createBiquadFilter();
         formant.type = 'lowpass';
+        formant.frequency.value = 1150;
         formant.frequency.setValueAtTime(1150, t0);
         formant.Q.value = 1.4;
 
@@ -520,9 +582,10 @@ export function createMusicInstrumentRack(
         const relStart = t0 + Math.max(attack + 0.1, dur);
         const stopTime = relStart + release + 0.04;
 
-        env.gain.setValueAtTime(0.0001, t0);
+        anchorZeroGain(env.gain, rawCtx.currentTime, t0);
         env.gain.linearRampToValueAtTime(perVoicePeak, t0 + attack);
-        env.gain.setValueAtTime(perVoicePeak * 0.85, relStart);
+        // Smooth linear decay to sustain level instead of abrupt setValueAtTime step-jump
+        env.gain.linearRampToValueAtTime(perVoicePeak * 0.85, relStart);
         env.gain.exponentialRampToValueAtTime(0.0001, relStart + release);
         env.gain.linearRampToValueAtTime(0, stopTime);
 
@@ -538,29 +601,33 @@ export function createMusicInstrumentRack(
         trackVoice(osc1, [osc1, osc2, formant, env, pan]);
         osc1.start(t0);
         osc2.start(t0);
-        osc1.stop(stopTime + 0.02);
-        osc2.stop(stopTime + 0.02);
+        osc1.stop(stopTime + 0.05);
+        osc2.stop(stopTime + 0.05);
       });
     },
 
     playMusicBox(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.25, duration);
       const freq = resolveNoteFreq(note, 587.33);
       const vel = Math.max(0.08, Math.min(1, velocity));
       const peak = 0.14 * vel;
+      const modPeak = freq * 1.15 * vel;
 
       const carrier = rawCtx.createOscillator();
       carrier.type = 'sine';
+      carrier.frequency.value = freq;
       carrier.frequency.setValueAtTime(freq, t0);
 
       const modulator = rawCtx.createOscillator();
       modulator.type = 'sine';
+      modulator.frequency.value = freq * 3.01;
       modulator.frequency.setValueAtTime(freq * 3.01, t0);
 
       const modGain = rawCtx.createGain();
-      modGain.gain.setValueAtTime(freq * 1.15 * vel, t0);
+      modGain.gain.value = modPeak;
+      modGain.gain.setValueAtTime(modPeak, t0);
       modGain.gain.exponentialRampToValueAtTime(1, t0 + 0.28);
 
       const env = rawCtx.createGain();
@@ -568,7 +635,7 @@ export function createMusicInstrumentRack(
       const tail = Math.max(0.75, dur * 1.1);
       const stopTime = t0 + tail + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
       env.gain.linearRampToValueAtTime(0, stopTime);
@@ -586,13 +653,13 @@ export function createMusicInstrumentRack(
       trackVoice(carrier, [carrier, modulator, modGain, env, pan]);
       carrier.start(t0);
       modulator.start(t0);
-      carrier.stop(stopTime + 0.02);
-      modulator.stop(stopTime + 0.02);
+      carrier.stop(stopTime + 0.05);
+      modulator.stop(stopTime + 0.05);
     },
 
     playSubBass(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.3, duration);
       const freq = resolveNoteFreq(note, 73.42);
       const vel = Math.max(0.08, Math.min(1, velocity));
@@ -600,16 +667,20 @@ export function createMusicInstrumentRack(
 
       const subOsc = rawCtx.createOscillator();
       subOsc.type = 'sine';
+      subOsc.frequency.value = freq;
       subOsc.frequency.setValueAtTime(freq, t0);
 
       const warmOsc = rawCtx.createOscillator();
       warmOsc.type = 'triangle';
+      warmOsc.frequency.value = freq * 2;
       warmOsc.frequency.setValueAtTime(freq * 2, t0);
       const warmGain = rawCtx.createGain();
+      warmGain.gain.value = 0.28;
       warmGain.gain.setValueAtTime(0.28, t0);
 
       const filter = rawCtx.createBiquadFilter();
       filter.type = 'lowpass';
+      filter.frequency.value = 290;
       filter.frequency.setValueAtTime(290, t0);
       filter.Q.value = 1.0;
 
@@ -619,9 +690,10 @@ export function createMusicInstrumentRack(
       const relStart = t0 + Math.max(attack + 0.06, dur);
       const stopTime = relStart + release + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
-      env.gain.setValueAtTime(peak * 0.82, relStart);
+      // Smooth linear decay to sustain level instead of abrupt setValueAtTime step-jump
+      env.gain.linearRampToValueAtTime(peak * 0.82, relStart);
       env.gain.exponentialRampToValueAtTime(0.0001, relStart + release);
       env.gain.linearRampToValueAtTime(0, stopTime);
 
@@ -634,13 +706,13 @@ export function createMusicInstrumentRack(
       trackVoice(subOsc, [subOsc, warmOsc, warmGain, filter, env]);
       subOsc.start(t0);
       warmOsc.start(t0);
-      subOsc.stop(stopTime + 0.02);
-      warmOsc.stop(stopTime + 0.02);
+      subOsc.stop(stopTime + 0.05);
+      warmOsc.stop(stopTime + 0.05);
     },
 
     playBossOstinato(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.14, duration);
       const freq = resolveNoteFreq(note, 146.83);
       const vel = Math.max(0.08, Math.min(1, velocity));
@@ -648,11 +720,13 @@ export function createMusicInstrumentRack(
 
       const osc = rawCtx.createOscillator();
       osc.type = 'sawtooth';
+      osc.frequency.value = freq;
       osc.frequency.setValueAtTime(freq, t0);
 
       const filter = rawCtx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.Q.value = 1.4;
+      filter.frequency.value = 1050;
       filter.frequency.setValueAtTime(1050, t0);
       filter.frequency.exponentialRampToValueAtTime(310, t0 + dur);
 
@@ -661,7 +735,7 @@ export function createMusicInstrumentRack(
       const release = Math.max(0.18, dur * 0.7);
       const stopTime = t0 + dur + release + 0.03;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(Math.max(0.0008, peak * 0.25), t0 + dur);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + release);
@@ -674,12 +748,12 @@ export function createMusicInstrumentRack(
 
       trackVoice(osc, [osc, filter, env]);
       osc.start(t0);
-      osc.stop(stopTime + 0.02);
+      osc.stop(stopTime + 0.05);
     },
 
     playTombDrum(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.22, duration);
       const baseFreq = Math.max(36, Math.min(95, resolveNoteFreq(note, 45)));
       const vel = Math.max(0.08, Math.min(1, velocity));
@@ -687,6 +761,7 @@ export function createMusicInstrumentRack(
 
       const osc = rawCtx.createOscillator();
       osc.type = 'sine';
+      osc.frequency.value = baseFreq * 2.8;
       osc.frequency.setValueAtTime(baseFreq * 2.8, t0);
       osc.frequency.exponentialRampToValueAtTime(baseFreq, t0 + 0.075);
 
@@ -695,7 +770,7 @@ export function createMusicInstrumentRack(
       const tail = Math.min(0.85, dur);
       const stopTime = t0 + tail + 0.03;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
       env.gain.linearRampToValueAtTime(0, stopTime);
@@ -706,12 +781,12 @@ export function createMusicInstrumentRack(
 
       trackVoice(osc, [osc, env]);
       osc.start(t0);
-      osc.stop(stopTime + 0.02);
+      osc.stop(stopTime + 0.05);
     },
 
     playShimmerBell(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.35, duration);
       const freq = resolveNoteFreq(note, 523.25);
       const vel = Math.max(0.06, Math.min(1, velocity));
@@ -721,6 +796,8 @@ export function createMusicInstrumentRack(
       const p2 = rawCtx.createOscillator();
       p1.type = 'sine';
       p2.type = 'sine';
+      p1.frequency.value = freq * 2.76;
+      p2.frequency.value = freq * 4.07;
       p1.frequency.setValueAtTime(freq * 2.76, t0);
       p2.frequency.setValueAtTime(freq * 4.07, t0);
 
@@ -729,7 +806,7 @@ export function createMusicInstrumentRack(
       const tail = Math.min(1.3, dur * 1.4);
       const stopTime = t0 + tail + 0.03;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + tail);
       env.gain.linearRampToValueAtTime(0, stopTime);
@@ -745,13 +822,13 @@ export function createMusicInstrumentRack(
       trackVoice(p1, [p1, p2, env, pan]);
       p1.start(t0);
       p2.start(t0);
-      p1.stop(stopTime + 0.02);
-      p2.stop(stopTime + 0.02);
+      p1.stop(stopTime + 0.05);
+      p2.stop(stopTime + 0.05);
     },
 
     playSandBrush(duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.08, Math.min(0.35, duration));
       const vel = Math.max(0.06, Math.min(1, velocity));
       const peak = 0.14 * vel;
@@ -761,6 +838,7 @@ export function createMusicInstrumentRack(
 
       const bp = rawCtx.createBiquadFilter();
       bp.type = 'bandpass';
+      bp.frequency.value = 1350;
       bp.frequency.setValueAtTime(1350, t0);
       bp.Q.value = 1.6;
 
@@ -768,7 +846,7 @@ export function createMusicInstrumentRack(
       const attack = 0.02;
       const stopTime = t0 + dur + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       env.gain.linearRampToValueAtTime(0, stopTime);
@@ -780,12 +858,12 @@ export function createMusicInstrumentRack(
 
       trackVoice(src, [src, bp, env]);
       src.start(t0);
-      src.stop(stopTime + 0.01);
+      src.stop(stopTime + 0.04);
     },
 
     playReedPulse(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.008, time);
+      const t0 = safeStartTime(rawCtx, time);
       const dur = Math.max(0.16, duration);
       const freq = resolveNoteFreq(note, 138.59); // C#3 default
       const vel = Math.max(0.08, Math.min(1, velocity));
@@ -794,20 +872,26 @@ export function createMusicInstrumentRack(
       // Dual detuned sawtooth + sub-octave simulating circular-breathing baritone/bass sax multiphonics
       const oscA = rawCtx.createOscillator();
       oscA.type = 'sawtooth';
+      oscA.frequency.value = freq;
       oscA.frequency.setValueAtTime(freq, t0);
+      oscA.detune.value = -6;
       oscA.detune.setValueAtTime(-6, t0);
 
       const oscB = rawCtx.createOscillator();
       oscB.type = 'sawtooth';
+      oscB.frequency.value = freq * 0.5;
       oscB.frequency.setValueAtTime(freq * 0.5, t0);
+      oscB.detune.value = 5;
       oscB.detune.setValueAtTime(5, t0);
 
       const subGain = rawCtx.createGain();
+      subGain.gain.value = 0.48;
       subGain.gain.setValueAtTime(0.48, t0);
 
       const formant = rawCtx.createBiquadFilter();
       formant.type = 'lowpass';
       formant.Q.value = 2.2;
+      formant.frequency.value = 340;
       formant.frequency.setValueAtTime(340, t0);
       formant.frequency.linearRampToValueAtTime(940, t0 + Math.min(0.12, dur * 0.35));
       formant.frequency.exponentialRampToValueAtTime(280, t0 + dur);
@@ -818,9 +902,10 @@ export function createMusicInstrumentRack(
       const relStart = t0 + Math.max(attack + 0.04, dur);
       const stopTime = relStart + release + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
-      env.gain.setValueAtTime(peak * 0.85, relStart);
+      // Smooth linear decay to sustain level instead of abrupt setValueAtTime step-jump
+      env.gain.linearRampToValueAtTime(peak * 0.85, relStart);
       env.gain.exponentialRampToValueAtTime(0.0001, relStart + release);
       env.gain.linearRampToValueAtTime(0, stopTime);
 
@@ -837,13 +922,13 @@ export function createMusicInstrumentRack(
       trackVoice(oscA, [oscA, oscB, subGain, formant, env, pan]);
       oscA.start(t0);
       oscB.start(t0);
-      oscA.stop(stopTime + 0.02);
-      oscB.stop(stopTime + 0.02);
+      oscA.stop(stopTime + 0.05);
+      oscB.stop(stopTime + 0.05);
     },
 
     playTranscendentLead(note: string, duration: number, time: number, velocity: number) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
-      const t0 = Math.max(rawCtx.currentTime + 0.01, time);
+      const t0 = safeStartTime(rawCtx, time, 0.024);
       const dur = Math.max(0.5, duration);
       const freq = resolveNoteFreq(note, 1108.73); // C#6
       const vel = Math.max(0.06, Math.min(1, velocity));
@@ -851,15 +936,19 @@ export function createMusicInstrumentRack(
 
       const osc1 = rawCtx.createOscillator();
       osc1.type = 'sine';
+      osc1.frequency.value = freq;
       osc1.frequency.setValueAtTime(freq, t0);
 
       const osc2 = rawCtx.createOscillator();
       osc2.type = 'triangle';
+      osc2.frequency.value = freq;
       osc2.frequency.setValueAtTime(freq, t0);
+      osc2.detune.value = 4.5;
       osc2.detune.setValueAtTime(4.5, t0);
 
       const lp = rawCtx.createBiquadFilter();
       lp.type = 'lowpass';
+      lp.frequency.value = 2800;
       lp.frequency.setValueAtTime(2800, t0);
       lp.Q.value = 1.2;
 
@@ -869,9 +958,10 @@ export function createMusicInstrumentRack(
       const relStart = t0 + Math.max(attack + 0.08, dur);
       const stopTime = relStart + release + 0.04;
 
-      env.gain.setValueAtTime(0.0001, t0);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + attack);
-      env.gain.setValueAtTime(peak * 0.9, relStart);
+      // Smooth linear decay to sustain level instead of abrupt setValueAtTime step-jump
+      env.gain.linearRampToValueAtTime(peak * 0.9, relStart);
       env.gain.exponentialRampToValueAtTime(0.0001, relStart + release);
       env.gain.linearRampToValueAtTime(0, stopTime);
 
@@ -888,8 +978,8 @@ export function createMusicInstrumentRack(
       trackVoice(osc1, [osc1, osc2, lp, env, pan]);
       osc1.start(t0);
       osc2.start(t0);
-      osc1.stop(stopTime + 0.02);
-      osc2.stop(stopTime + 0.02);
+      osc1.stop(stopTime + 0.05);
+      osc2.stop(stopTime + 0.05);
     },
 
     dispose() {

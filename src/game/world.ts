@@ -1,4 +1,5 @@
 import type { RoomDef, RoomId } from './types';
+import { ACT2_ROOMS } from './world/act2Rooms';
 import { DESERT_ROOMS } from './world/desertRooms';
 import { FUNGAL_ROOMS } from './world/fungalRooms';
 import { NEST_ROOMS } from './world/nestRooms';
@@ -13,6 +14,7 @@ export const WORLD_ROOMS: Record<RoomId, RoomDef> = {
   ...UPPER_ROOMS,
   ...FUNGAL_ROOMS,
   ...TOWER_ROOMS,
+  ...ACT2_ROOMS,
 };
 
 export const TOTAL_ROOMS = Object.keys(WORLD_ROOMS).length;

@@ -1,7 +1,14 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { animateProtagonistWalk, createProtagonistRig, type ProtagonistRig } from './protagonist3d';
 import { createRootMaterial } from './rootMaterial';
+import {
+  createCrackedSilverTexture,
+  createSeedEmblemTexture,
+  createSoftCircleTexture,
+  detectSoftwareGl,
+} from './shared3d';
 
 export interface TowerBossCaption {
   title: string;
@@ -13,137 +20,31 @@ export interface TowerBossIntroCallbacks {
   onFadeChange: (alpha: number) => void;
   onBellToll: (pitch: number) => void;
   onHammerSlam: () => void;
+  onSlashImpact?: () => void;
+  onFootstep?: () => void;
   onComplete: () => void;
-  /** Optional: the faint echo of a crying child behind the helm (Act 1.5 foreshadowing) */
   onInfantCry?: () => void;
-}
-
-function detectSoftwareGl(): boolean {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
-
-function drawSeedPattern(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  color: string,
-  lineWidth: number
-): void {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lineWidth;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI) / 3;
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 2.02, 0, Math.PI * 2);
-  ctx.stroke();
-}
-
-function createCrackedSilverTexture(): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
-  const size = 512;
-  const albedo = document.createElement('canvas');
-  albedo.width = size;
-  albedo.height = size;
-  const actx = albedo.getContext('2d')!;
-
-  const grad = actx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, '#eef3fb');
-  grad.addColorStop(0.5, '#a8b4ca');
-  grad.addColorStop(1, '#586278');
-  actx.fillStyle = grad;
-  actx.fillRect(0, 0, size, size);
-
-  // Fine hammered silver patina
-  for (let i = 0; i < 360; i++) {
-    const x = (i * 137) % size;
-    const y = (i * 293) % size;
-    actx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(20,26,38,0.1)';
-    actx.beginPath();
-    actx.arc(x, y, 4 + (i % 9), 0, Math.PI * 2);
-    actx.fill();
-  }
-
-  // Deep armor fissure cracks
-  const emissive = document.createElement('canvas');
-  emissive.width = size;
-  emissive.height = size;
-  const ectx = emissive.getContext('2d')!;
-  ectx.fillStyle = '#000000';
-  ectx.fillRect(0, 0, size, size);
-
-  const cracks = [
-    [[80, 90], [160, 175], [140, 260], [220, 345]],
-    [[390, 70], [315, 165], [335, 250], [250, 320]],
-    [[180, 40], [240, 145], [225, 225]],
-    [[420, 340], [320, 380], [260, 450]],
-  ];
-  for (const path of cracks) {
-    actx.strokeStyle = '#181c26';
-    actx.lineWidth = 6;
-    actx.beginPath();
-    path.forEach(([x, y], idx) => (idx === 0 ? actx.moveTo(x, y) : actx.lineTo(x, y)));
-    actx.stroke();
-
-    ectx.strokeStyle = '#dcebff';
-    ectx.lineWidth = 3.5;
-    ectx.beginPath();
-    path.forEach(([x, y], idx) => (idx === 0 ? ectx.moveTo(x, y) : ectx.lineTo(x, y)));
-    ectx.stroke();
-  }
-
-  const map = new THREE.CanvasTexture(albedo);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const emissiveMap = new THREE.CanvasTexture(emissive);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  return { map, emissiveMap };
-}
-
-function createSeedEmblemTexture(bg = '#1b2030', stroke = '#f2f7ff'): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, size, size);
-  drawSeedPattern(ctx, size / 2, size / 2, 108, stroke, 9);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 const _camPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 
 /**
- * Act 1.5 — presentation of the Campanario de la Estrella Lejana.
+ * Act 1.5 — Santuario del Campanario 3D cinematic scene.
  *
- * The Santuario del Campanario: the great cracked bell that once answered hangs
- * behind the Seed rose window while white roots press against the glass from
- * outside; vigil candles gutter on the pillars; chains dangle from the vault.
- * The knight rises from its kneel, turns, lifts the bell-hammer… and for a
- * heartbeat something behind the visor cries like a child.
+ * Supports two modes:
+ *  - 'intro': The protagonist walks into the sanctuary hall. The Campanario de la
+ *    Estrella Lejana rises, turns, and slams its Bell-Hammer onto the stone floor.
+ *    The protagonist tilts their head sideways and raises their serrated greatsword,
+ *    pointing straight at the knight's neck as battle begins.
+ *  - 'outro': After defeating the boss, the protagonist strides up to the broken,
+ *    kneeling knight and drives the greatsword through its cracked neck/visor in 3D,
+ *    shattering it into pale white spores before it collapses.
  */
 export class TowerBossIntroScene {
   private container: HTMLElement;
   private callbacks: TowerBossIntroCallbacks;
+  private mode: 'intro' | 'outro';
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -152,10 +53,14 @@ export class TowerBossIntroScene {
   private envRT: THREE.WebGLRenderTarget;
   private resizeObserver: ResizeObserver;
   private timeline: gsap.core.Timeline;
+
   private knightGroup = new THREE.Group();
   private hammerPivot = new THREE.Group();
   private offArmPivot = new THREE.Group();
+  private headGroup = new THREE.Group();
   private cape: THREE.Mesh | null = null;
+  private protagonist: ProtagonistRig;
+
   private bells: THREE.Group[] = [];
   private chains: THREE.Group[] = [];
   private roots: THREE.Mesh[] = [];
@@ -167,20 +72,33 @@ export class TowerBossIntroScene {
   private slamLight: THREE.PointLight;
   private visorMat: THREE.MeshStandardMaterial;
   private candleLights: THREE.PointLight[] = [];
+
   private anim = {
-    camX: -3.2,
-    camY: 1.1,
-    camZ: 9.5,
+    camX: -3.6,
+    camY: 1.8,
+    camZ: 10.6,
     lookX: 0,
-    lookY: 1.6,
+    lookY: 2.0,
     lookZ: 0,
     knightRise: 0,
     knightTurn: 1,
+    knightCollapse: 0,
     hammerAngle: -0.35,
     slamGlow: 0,
     visorFlicker: 0,
     fadeAlpha: 1,
+    // Protagonist choreography
+    heroZ: 7.4,
+    heroX: -0.8,
+    heroWalk: 0,
+    heroPoint: 0,
+    heroHeadTilt: 0,
+    heroSlash: 0,
+    heroBodyY: 0,
   };
+
+  private heroWalkPhase = 0;
+  private lastStepSign = 1;
   private disposed = false;
   private finishing = false;
   private elapsed = 0;
@@ -189,9 +107,14 @@ export class TowerBossIntroScene {
   private pendingTimer: number | null = null;
   private disposables: Array<{ dispose: () => void }> = [];
 
-  constructor(container: HTMLElement, callbacks: TowerBossIntroCallbacks) {
+  constructor(
+    container: HTMLElement,
+    callbacks: TowerBossIntroCallbacks,
+    mode: 'intro' | 'outro' = 'intro'
+  ) {
     this.container = container;
     this.callbacks = callbacks;
+    this.mode = mode;
     this.isSoftwareGl = detectSoftwareGl();
 
     const w = Math.max(320, container.clientWidth || window.innerWidth);
@@ -203,7 +126,7 @@ export class TowerBossIntroScene {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.setSize(w, h);
@@ -219,40 +142,44 @@ export class TowerBossIntroScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#090b12');
-    this.scene.fog = new THREE.FogExp2('#0d101b', 0.03);
+    this.scene.fog = new THREE.FogExp2('#0d101b', 0.028);
 
     this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 100);
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.68;
+    this.scene.environmentIntensity = 0.7;
 
-    // Dramatic cool liturgical key light + silver rim backlight + slam burst light
-    this.scene.add(new THREE.HemisphereLight('#bfd2f2', '#171a26', 0.5));
-    const keyLight = new THREE.DirectionalLight('#eef4ff', 2.0);
+    this.scene.add(new THREE.HemisphereLight('#c4d6f5', '#171a26', 0.52));
+    const keyLight = new THREE.DirectionalLight('#f2f7ff', 2.05);
     keyLight.position.set(5.5, 11, 8.5);
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#9ab8eb', 1.65);
+    const rimLight = new THREE.DirectionalLight('#a8c4f0', 1.75);
     rimLight.position.set(-4, 7.5, -8.5);
     this.scene.add(rimLight);
 
-    this.slamLight = new THREE.PointLight('#dceaff', 0, 18, 2);
-    this.slamLight.position.set(1.2, 0.8, 1.8);
+    this.slamLight = new THREE.PointLight('#ffffff', 0, 22, 2);
+    this.slamLight.position.set(0.6, 1.4, 2.0);
     this.scene.add(this.slamLight);
 
     const { map: silverMap, emissiveMap: crackEmissive } = createCrackedSilverTexture();
     const seedSealTex = createSeedEmblemTexture('#242b3f', '#f4f8ff');
     const roseTex = createSeedEmblemTexture('#121826', '#dceaff');
-    this.disposables.push(silverMap, crackEmissive, seedSealTex, roseTex);
+    const softGlowTex = createSoftCircleTexture(
+      'rgba(255, 255, 255, 1)',
+      'rgba(220, 234, 255, 0.5)',
+      'rgba(200, 220, 255, 0)'
+    );
+    this.disposables.push(silverMap, crackEmissive, seedSealTex, roseTex, softGlowTex);
 
     const silverMat = new THREE.MeshStandardMaterial({
       color: '#dfe6f5',
       map: silverMap,
-      emissive: '#9dc4ff',
+      emissive: '#e8f1ff',
       emissiveMap: crackEmissive,
-      emissiveIntensity: 0.72,
+      emissiveIntensity: mode === 'outro' ? 1.85 : 0.72,
       metalness: 0.88,
       roughness: 0.28,
     });
@@ -265,16 +192,16 @@ export class TowerBossIntroScene {
     });
     const sealMat = new THREE.MeshStandardMaterial({
       map: seedSealTex,
-      emissive: '#d8eaff',
+      emissive: '#eef5ff',
       emissiveMap: seedSealTex,
-      emissiveIntensity: 0.5,
+      emissiveIntensity: mode === 'outro' ? 0.9 : 0.5,
       metalness: 0.65,
       roughness: 0.35,
     });
     this.visorMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      emissive: '#e6f2ff',
-      emissiveIntensity: 3.1,
+      emissive: '#ffffff',
+      emissiveIntensity: mode === 'outro' ? 4.2 : 3.0,
     });
     const rootMat = createRootMaterial(this.disposables);
     this.disposables.push(silverMat, darkMetalMat, cloakMat, sealMat, this.visorMat, rootMat);
@@ -287,12 +214,11 @@ export class TowerBossIntroScene {
     this.scene.add(floor);
     this.disposables.push(floorGeo, floorMat);
 
-    // Embossed Seed of Life ring inlaid on the arena floor
     const floorSealGeo = new THREE.CircleGeometry(3.8, 48);
     const floorSealMat = new THREE.MeshStandardMaterial({
       map: roseTex,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.48,
       roughness: 0.55,
       metalness: 0.45,
     });
@@ -306,7 +232,7 @@ export class TowerBossIntroScene {
     const roseGeo = new THREE.CircleGeometry(5.2, 48);
     const roseMat = new THREE.MeshStandardMaterial({
       map: roseTex,
-      emissive: '#bcd6ff',
+      emissive: '#cfe3ff',
       emissiveMap: roseTex,
       emissiveIntensity: 0.9,
       roughness: 0.25,
@@ -324,7 +250,7 @@ export class TowerBossIntroScene {
     this.scene.add(rimTorus);
     this.disposables.push(rimTorusGeo);
 
-    // The GREAT CRACKED BELL that once answered, hanging behind the rose window
+    // The great cracked bell behind the rose window
     const greatBellPts = [
       new THREE.Vector2(0.3, 1.6),
       new THREE.Vector2(0.6, 1.3),
@@ -338,23 +264,23 @@ export class TowerBossIntroScene {
       color: '#9aa6be',
       metalness: 0.85,
       roughness: 0.4,
-      emissive: '#dcebff',
-      emissiveIntensity: 0.12,
+      emissive: '#eef5ff',
+      emissiveIntensity: 0.14,
     });
     const greatBell = new THREE.Mesh(greatBellGeo, greatBellMat);
     greatBell.position.set(0, 6.4, -10.6);
     this.scene.add(greatBell);
     this.disposables.push(greatBellGeo, greatBellMat);
-    // Pale glow in the crack of the bell
+
     const crackGeo = new THREE.BoxGeometry(0.12, 2.4, 0.12);
-    const crackMat = new THREE.MeshStandardMaterial({ color: '#f6f9ff', emissive: '#eef4ff', emissiveIntensity: 2.2 });
+    const crackMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 2.4 });
     const crack = new THREE.Mesh(crackGeo, crackMat);
     crack.position.set(0.6, 6.0, -9.5);
     crack.rotation.z = 0.35;
     this.scene.add(crack);
     this.disposables.push(crackGeo, crackMat);
 
-    // White roots pressing against the OUTSIDE of the rose window
+    // White roots pressing against the outside of the rose window
     const rootCurves = [
       [[-6.5, -2, -10.2], [-4.5, 2, -10.4], [-5.5, 6, -10.6], [-3.5, 10, -10.8]],
       [[6.4, -2, -10.1], [4.8, 3, -10.5], [5.6, 7, -10.7], [3.2, 11, -10.9]],
@@ -369,20 +295,19 @@ export class TowerBossIntroScene {
       this.disposables.push(tGeo);
     }
 
-    // Gothic silver nave pillars, vigil candles & dangling chains
+    // Nave pillars, vigil candles & dangling chains
     const pillarGeo = new THREE.CylinderGeometry(0.42, 0.55, 13, 12);
     this.disposables.push(pillarGeo);
     const candleGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.5, 8);
-    const candleMat = new THREE.MeshStandardMaterial({ color: '#f0e6d2', emissive: '#ff9a4a', emissiveIntensity: 0.4 });
+    const candleMat = new THREE.MeshStandardMaterial({ color: '#f0e6d2', emissive: '#b9cce8', emissiveIntensity: 0.35 });
     const flameGeo = new THREE.SphereGeometry(0.08, 8, 8);
-    const flameMat = new THREE.MeshBasicMaterial({ color: '#ffcf8a' });
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#e6f0ff' });
     this.disposables.push(candleGeo, candleMat, flameGeo, flameMat);
     for (const px of [-5.8, 5.8]) {
       for (const pz of [-5.5, 0.5]) {
         const p = new THREE.Mesh(pillarGeo, darkMetalMat);
         p.position.set(px, 6.4, pz);
         this.scene.add(p);
-        // Candle cluster at the pillar's base
         for (let k = 0; k < 3; k++) {
           const cx = px + (px > 0 ? -0.9 : 0.9) + (k - 1) * 0.26;
           const candle = new THREE.Mesh(candleGeo, candleMat);
@@ -392,11 +317,10 @@ export class TowerBossIntroScene {
           flame.position.set(cx, 0.58 + (k % 2) * 0.1, pz + 0.3);
           this.scene.add(flame);
         }
-        const light = new THREE.PointLight('#ff9d52', 1.4, 7, 2);
+        const light = new THREE.PointLight('#dceaff', 1.25, 7, 2);
         light.position.set(px + (px > 0 ? -0.9 : 0.9), 0.9, pz + 0.5);
         this.scene.add(light);
         this.candleLights.push(light);
-        // Chain dangling beside each pillar
         const g = new THREE.Group();
         g.position.set(px + (px > 0 ? -0.4 : 0.4), 11.5, pz);
         const linkGeo = new THREE.TorusGeometry(0.12, 0.03, 6, 10);
@@ -412,7 +336,7 @@ export class TowerBossIntroScene {
       }
     }
 
-    // Hanging sanctuary bells with clappers
+    // Hanging sanctuary bells
     const bellLathePts = [
       new THREE.Vector2(0.18, 0.7),
       new THREE.Vector2(0.32, 0.58),
@@ -421,9 +345,8 @@ export class TowerBossIntroScene {
       new THREE.Vector2(0.92, -0.62),
     ];
     const bellGeo = new THREE.LatheGeometry(bellLathePts, 24);
-    this.disposables.push(bellGeo);
     const clapperGeo = new THREE.SphereGeometry(0.1, 8, 8);
-    this.disposables.push(clapperGeo);
+    this.disposables.push(bellGeo, clapperGeo);
     for (const bx of [-3.9, 3.9]) {
       const bg = new THREE.Group();
       bg.position.set(bx, 7.6, -3.5);
@@ -442,11 +365,17 @@ export class TowerBossIntroScene {
       this.scene.add(bg);
     }
 
-    // Build Composite Procedural Knight: Campanario de la Estrella Lejana
+    // Composite 3D Bell Knight
     this.buildBellKnight(silverMat, darkMetalMat, cloakMat, sealMat);
     this.scene.add(this.knightGroup);
 
-    // Floating silver dust motes
+    // 3D Red-Cloaked Protagonist
+    this.protagonist = createProtagonistRig(this.disposables);
+    this.protagonist.root.rotation.y = Math.PI; // Facing -Z toward the boss
+    this.protagonist.root.scale.setScalar(1.06);
+    this.scene.add(this.protagonist.root);
+
+    // Soft circular drifting silver dust motes (NO square pixels)
     const dustCount = 200;
     this.dustPositions = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
@@ -457,8 +386,9 @@ export class TowerBossIntroScene {
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(this.dustPositions, 3));
     const dustMat = new THREE.PointsMaterial({
-      color: '#e6f0ff',
-      size: 0.075,
+      map: softGlowTex,
+      color: '#e8f1ff',
+      size: 0.22,
       transparent: true,
       opacity: 0.65,
       depthWrite: false,
@@ -467,22 +397,23 @@ export class TowerBossIntroScene {
     this.scene.add(this.dust);
     this.disposables.push(dustGeo, dustMat);
 
-    // Slam dust burst (hidden until the hammer lands)
-    const burstCount = 120;
+    // Soft circular impact/execution burst
+    const burstCount = 150;
     this.burstPositions = new Float32Array(burstCount * 3);
     this.burstVel = new Float32Array(burstCount * 3);
     for (let i = 0; i < burstCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = 2 + Math.random() * 3.5;
+      const spd = 2.2 + Math.random() * 4.2;
       this.burstVel[i * 3] = Math.cos(a) * spd;
-      this.burstVel[i * 3 + 1] = 1 + Math.random() * 3;
-      this.burstVel[i * 3 + 2] = Math.sin(a) * spd * 0.6;
+      this.burstVel[i * 3 + 1] = 1.2 + Math.random() * 3.8;
+      this.burstVel[i * 3 + 2] = Math.sin(a) * spd * 0.7;
     }
     const burstGeo = new THREE.BufferGeometry();
     burstGeo.setAttribute('position', new THREE.BufferAttribute(this.burstPositions, 3));
     const burstMat = new THREE.PointsMaterial({
-      color: '#dfe8f6',
-      size: 0.12,
+      map: softGlowTex,
+      color: '#ffffff',
+      size: 0.34,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -491,48 +422,13 @@ export class TowerBossIntroScene {
     this.scene.add(this.slamBurst);
     this.disposables.push(burstGeo, burstMat);
 
-    // Cinematic timeline (~9s): kneel → rise → turn → tolls → slam → child's echo
+    // Mode-specific choreography
     this.timeline = gsap.timeline({ onComplete: () => this.finish() });
-    this.timeline
-      .to(this.anim, { fadeAlpha: 0, duration: 0.9, ease: 'power2.out' }, 0)
-      .call(() => this.callbacks.onBellToll(0.85), [], 0.35)
-      .call(
-        () =>
-          this.callbacks.onCaptionChange({
-            title: 'Bajo la bóveda de plata agrietada…',
-            subtitle: 'Santuario del Campanario',
-          }),
-        [],
-        0.7
-      )
-      .to(this.anim, { knightRise: 1, duration: 2.6, ease: 'power2.out' }, 1.3)
-      .to(
-        this.anim,
-        { camX: 0, camY: 3.2, camZ: 8.6, lookX: 0, lookY: 2.5, lookZ: 0, duration: 3.4, ease: 'power2.inOut' },
-        1.0
-      )
-      .call(() => this.callbacks.onBellToll(1.0), [], 3.1)
-      .to(this.anim, { knightTurn: 0, duration: 0.9, ease: 'power2.inOut' }, 3.3)
-      .call(
-        () =>
-          this.callbacks.onCaptionChange({
-            title: 'Campanario de la Estrella Lejana',
-            subtitle: 'El Caballero de la Campana Agrietada',
-          }),
-        [],
-        3.6
-      )
-      .to(this.anim, { hammerAngle: -1.45, duration: 1.0, ease: 'power2.out' }, 4.2)
-      .to(this.anim, { camX: 2.4, camY: 2.6, camZ: 6.4, lookX: 0.4, lookY: 2.4, duration: 1.7, ease: 'power2.inOut' }, 4.2)
-      .to(this.anim, { hammerAngle: 1.15, duration: 0.22, ease: 'power4.in' }, 5.5)
-      .call(() => this.triggerSlam(), [], 5.74)
-      .to(this.anim, { slamGlow: 0, duration: 1.1, ease: 'power2.out' }, 5.78)
-      .to(this.anim, { visorFlicker: 1, duration: 0.5, ease: 'power2.in' }, 6.3)
-      .call(() => this.callbacks.onInfantCry?.(), [], 6.45)
-      .to(this.anim, { visorFlicker: 0, duration: 1.4, ease: 'power2.out' }, 7.0)
-      .to(this.anim, { camZ: 5.6, duration: 1.6, ease: 'power1.out' }, 5.9)
-      .call(() => this.callbacks.onCaptionChange(null), [], 7.6)
-      .to(this.anim, { fadeAlpha: 1, duration: 0.9, ease: 'power2.in' }, 7.7);
+    if (mode === 'intro') {
+      this.buildIntroTimeline();
+    } else {
+      this.buildOutroTimeline();
+    }
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -545,19 +441,142 @@ export class TowerBossIntroScene {
     this.scheduleNext();
   }
 
-  private triggerSlam(): void {
-    this.anim.slamGlow = 7.5;
-    this.callbacks.onHammerSlam();
-    // Kick the dust burst outward from the hammer head's landing point
+  private buildIntroTimeline(): void {
+    this.anim.knightRise = 0;
+    this.anim.knightTurn = 1;
+    this.anim.heroZ = 8.4;
+    this.anim.heroX = -0.3;
+    this.anim.camX = 2.2;
+    this.anim.camY = 2.4;
+    this.anim.camZ = 12.2;
+    this.anim.lookX = 0;
+    this.anim.lookY = 2.0;
+    this.anim.lookZ = -1.0;
+
+    this.timeline
+      .to(this.anim, { fadeAlpha: 0, duration: 0.85, ease: 'power2.out' }, 0)
+      .call(() => this.callbacks.onBellToll(0.85), [], 0.25)
+      // Protagonist walks into the sanctuary hall
+      .to(this.anim, { heroWalk: 1, duration: 0.15 }, 0.15)
+      .to(this.anim, { heroZ: 4.1, duration: 2.35, ease: 'power1.inOut' }, 0.2)
+      .to(this.anim, { heroWalk: 0, duration: 0.2 }, 2.5)
+      .call(
+        () =>
+          this.callbacks.onCaptionChange({
+            title: 'Bajo la bóveda de plata agrietada…',
+            subtitle: 'Santuario del Campanario',
+          }),
+        [],
+        0.55
+      )
+      // Knight rises & turns toward the intruder
+      .to(this.anim, { knightRise: 1, duration: 2.1, ease: 'power2.out' }, 1.2)
+      .to(this.anim, { knightTurn: 0, duration: 0.85, ease: 'power2.inOut' }, 2.7)
+      .to(
+        this.anim,
+        { camX: -2.4, camY: 2.6, camZ: 8.8, lookX: 0, lookY: 2.5, lookZ: 0.2, duration: 2.4, ease: 'power2.inOut' },
+        1.1
+      )
+      .call(() => this.callbacks.onBellToll(1.0), [], 2.75)
+      .call(
+        () =>
+          this.callbacks.onCaptionChange({
+            title: 'Campanario de la Estrella Lejana',
+            subtitle: 'El Caballero de la Campana Agrietada',
+          }),
+        [],
+        3.2
+      )
+      // Raises Bell-Hammer & slams the stone floor!
+      .to(this.anim, { hammerAngle: -1.48, duration: 0.85, ease: 'power2.out' }, 3.35)
+      .to(this.anim, { hammerAngle: 1.18, duration: 0.2, ease: 'power4.in' }, 4.32)
+      .call(() => this.triggerBurst(1.2, 0.2, 0.8, 8.2), [], 4.54)
+      .to(this.anim, { slamGlow: 0, duration: 1.0, ease: 'power2.out' }, 4.58)
+      // Cut to dramatic angle: protagonist tilts head sideways & points greatsword straight at the boss's neck!
+      .call(() => this.callbacks.onCaptionChange(null), [], 5.25)
+      .to(
+        this.anim,
+        { camX: 2.4, camY: 2.25, camZ: 5.5, lookX: -0.15, lookY: 2.05, lookZ: 2.8, duration: 0.95, ease: 'power3.inOut' },
+        5.0
+      )
+      .to(this.anim, { heroPoint: 1, heroHeadTilt: 1, duration: 0.65, ease: 'power3.out' }, 5.55)
+      .to(this.anim, { visorFlicker: 1, duration: 0.45, ease: 'power2.in' }, 5.95)
+      .call(() => this.callbacks.onInfantCry?.(), [], 6.05)
+      .to(this.anim, { visorFlicker: 0, duration: 1.1, ease: 'power2.out' }, 6.45)
+      .to(this.anim, { camZ: 5.0, duration: 1.1, ease: 'power1.out' }, 6.2)
+      .to(this.anim, { fadeAlpha: 1, duration: 0.68, ease: 'power2.in' }, 7.05);
+  }
+
+  private buildOutroTimeline(): void {
+    // Broken knight kneeling facing the camera, white light bleeding from armor cracks
+    this.anim.knightRise = 0.22;
+    this.anim.knightTurn = 0;
+    this.anim.knightCollapse = 0;
+    this.anim.hammerAngle = 1.28;
+    this.anim.visorFlicker = 0.7;
+    this.anim.heroX = 0.1;
+    this.anim.heroZ = 4.6;
+    this.anim.heroPoint = 0.3;
+    this.anim.camX = 3.2;
+    this.anim.camY = 2.4;
+    this.anim.camZ = 6.2;
+    this.anim.lookX = 0;
+    this.anim.lookY = 2.0;
+    this.anim.lookZ = 0.6;
+
+    this.timeline
+      .to(this.anim, { fadeAlpha: 0, duration: 0.55, ease: 'power2.out' }, 0)
+      .call(() => this.callbacks.onBellToll(0.62), [], 0.2)
+      .call(
+        () =>
+          this.callbacks.onCaptionChange({
+            title: 'El último tañido.',
+          }),
+        [],
+        0.4
+      )
+      // Protagonist strides steadily straight toward the kneeling boss
+      .to(this.anim, { heroWalk: 1, duration: 0.15 }, 0.35)
+      .to(this.anim, { heroZ: 2.05, duration: 1.5, ease: 'power1.inOut' }, 0.4)
+      .to(this.anim, { heroWalk: 0, heroPoint: 0, duration: 0.15 }, 1.9)
+      // Swing up & leap-drive the greatsword straight through the knight's cracked neck/visor!
+      .to(this.anim, { heroSlash: 0.32, heroBodyY: 0.55, duration: 0.42, ease: 'power2.out' }, 1.95)
+      .to(
+        this.anim,
+        { camX: -2.4, camY: 2.2, camZ: 4.8, lookX: 0, lookY: 2.2, lookZ: 0.3, duration: 0.85, ease: 'power2.inOut' },
+        1.6
+      )
+      .to(this.anim, { heroSlash: 1.0, heroBodyY: 0.0, heroZ: 1.45, duration: 0.16, ease: 'power4.in' }, 2.42)
+      .call(() => {
+        this.callbacks.onSlashImpact?.();
+        this.callbacks.onHammerSlam();
+        this.triggerBurst(0, 2.55, 0.35, 11.5);
+      }, [], 2.58)
+      .call(() => this.callbacks.onInfantCry?.(), [], 2.75)
+      .to(this.anim, { slamGlow: 0, visorFlicker: 0, duration: 1.45, ease: 'power2.out' }, 2.68)
+      // The knight collapses forward in defeat as white spores scatter upward
+      .to(this.anim, { knightCollapse: 1, knightRise: 0, duration: 1.55, ease: 'power3.inOut' }, 2.95)
+      .to(this.anim, { heroSlash: 0.15, heroZ: 2.15, duration: 0.8, ease: 'power2.out' }, 3.45)
+      .call(() => this.callbacks.onCaptionChange(null), [], 4.35)
+      .to(this.anim, { camZ: 6.4, camY: 2.8, duration: 1.4, ease: 'power1.out' }, 3.8)
+      .to(this.anim, { fadeAlpha: 1, duration: 0.85, ease: 'power2.in' }, 4.6);
+  }
+
+  private triggerBurst(x: number, y: number, z: number, glow: number): void {
+    this.anim.slamGlow = glow;
+    this.slamLight.position.set(x, y + 0.5, z + 0.6);
+    if (this.mode === 'intro') {
+      this.callbacks.onHammerSlam();
+    }
     const bp = this.burstPositions;
     for (let i = 0; i < bp.length; i += 3) {
-      bp[i] = 1.4;
-      bp[i + 1] = 0.15;
-      bp[i + 2] = 0.6;
+      bp[i] = x;
+      bp[i + 1] = y;
+      bp[i + 2] = z;
     }
-    (this.slamBurst.material as THREE.PointsMaterial).opacity = 0.85;
+    (this.slamBurst.material as THREE.PointsMaterial).opacity = 0.92;
     this.slamBurst.geometry.attributes.position.needsUpdate = true;
-    this.slamBurst.userData.life = 1;
+    this.slamBurst.userData.life = 1.25;
   }
 
   private buildBellKnight(
@@ -566,7 +585,6 @@ export class TowerBossIntroScene {
     cloakMat: THREE.Material,
     sealMat: THREE.Material
   ): void {
-    // Greaves with knee cops
     const legGeo = new THREE.CylinderGeometry(0.3, 0.36, 1.2, 12);
     const kneeGeo = new THREE.SphereGeometry(0.3, 10, 8);
     const sabatonGeo = new THREE.BoxGeometry(0.5, 0.22, 0.7);
@@ -583,14 +601,12 @@ export class TowerBossIntroScene {
     }
     this.disposables.push(legGeo, kneeGeo, sabatonGeo);
 
-    // Faulds: flared skirt of plates
     const fauldGeo = new THREE.CylinderGeometry(0.95, 0.62, 0.6, 12, 1, true);
     const fauld = new THREE.Mesh(fauldGeo, darkMetalMat);
     fauld.position.set(0, 1.6, 0);
     this.knightGroup.add(fauld);
     this.disposables.push(fauldGeo);
 
-    // Broad sculpted cuirass with a gorget
     const torsoGeo = new THREE.BoxGeometry(1.55, 1.65, 0.96);
     const torso = new THREE.Mesh(torsoGeo, silverMat);
     torso.position.set(0, 2.35, 0);
@@ -602,7 +618,6 @@ export class TowerBossIntroScene {
     this.knightGroup.add(gorget);
     this.disposables.push(torsoGeo, gorgetGeo);
 
-    // Seed of Life breastplate seal disc
     const sealGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.12, 24);
     const seal = new THREE.Mesh(sealGeo, sealMat);
     seal.rotation.x = Math.PI / 2;
@@ -610,7 +625,6 @@ export class TowerBossIntroScene {
     this.knightGroup.add(seal);
     this.disposables.push(sealGeo);
 
-    // Flared gothic pauldrons, stacked in two tiers
     const pGeo = new THREE.SphereGeometry(0.62, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65);
     const pRimGeo = new THREE.TorusGeometry(0.58, 0.05, 6, 20, Math.PI);
     for (const side of [-1, 1]) {
@@ -622,7 +636,6 @@ export class TowerBossIntroScene {
       rim.position.set(side * 1.05, 2.95, 0);
       rim.rotation.set(Math.PI / 2, -side * 0.35, 0);
       this.knightGroup.add(rim);
-      // Pale stalk: the bloom has already found the armour
       const stalkCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 1.15, 3.1, -0.1),
         new THREE.Vector3(side * 1.3, 3.45, 0.02),
@@ -635,7 +648,6 @@ export class TowerBossIntroScene {
     }
     this.disposables.push(pGeo, pRimGeo);
 
-    // Off-hand arm gripping the haft lower down
     const offArmGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.85, 10);
     const offArm = new THREE.Mesh(offArmGeo, silverMat);
     offArm.position.set(0, -0.3, 0);
@@ -645,27 +657,28 @@ export class TowerBossIntroScene {
     this.knightGroup.add(this.offArmPivot);
     this.disposables.push(offArmGeo);
 
-    // Cathedral crown helm with glowing vertical visor
+    // Cathedral crown helm
+    this.headGroup.position.set(0, 3.25, 0.05);
     const helmGeo = new THREE.CylinderGeometry(0.34, 0.48, 0.92, 12);
     const helm = new THREE.Mesh(helmGeo, silverMat);
-    helm.position.set(0, 3.68, 0.05);
-    this.knightGroup.add(helm);
+    helm.position.set(0, 0.43, 0);
+    this.headGroup.add(helm);
     const crownGeo = new THREE.TorusGeometry(0.36, 0.05, 8, 18);
     const crown = new THREE.Mesh(crownGeo, silverMat);
     crown.rotation.x = Math.PI / 2;
-    crown.position.set(0, 4.1, 0.05);
-    this.knightGroup.add(crown);
+    crown.position.set(0, 0.85, 0);
+    this.headGroup.add(crown);
     const spireGeo = new THREE.ConeGeometry(0.28, 0.72, 8);
     const spire = new THREE.Mesh(spireGeo, silverMat);
-    spire.position.set(0, 4.46, 0.05);
-    this.knightGroup.add(spire);
+    spire.position.set(0, 1.21, 0);
+    this.headGroup.add(spire);
     const visorGeo = new THREE.BoxGeometry(0.11, 0.44, 0.12);
     const visor = new THREE.Mesh(visorGeo, this.visorMat);
-    visor.position.set(0, 3.7, 0.46);
-    this.knightGroup.add(visor);
+    visor.position.set(0, 0.45, 0.41);
+    this.headGroup.add(visor);
+    this.knightGroup.add(this.headGroup);
     this.disposables.push(helmGeo, crownGeo, spireGeo, visorGeo);
 
-    // Tattered cape
     const capeGeo = new THREE.PlaneGeometry(1.75, 2.9, 6, 8);
     this.cape = new THREE.Mesh(capeGeo, cloakMat);
     this.cape.position.set(0, 1.95, -0.58);
@@ -673,14 +686,12 @@ export class TowerBossIntroScene {
     this.knightGroup.add(this.cape);
     this.disposables.push(capeGeo);
 
-    // Halo behind helm
     const haloGeo = new THREE.TorusGeometry(0.82, 0.035, 8, 36);
     const halo = new THREE.Mesh(haloGeo, sealMat);
     halo.position.set(0, 3.9, -0.35);
     this.knightGroup.add(halo);
     this.disposables.push(haloGeo);
 
-    // Articulated hammer arm & colossal Bell-Hammer with Seed of Life emblem
     const armGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.9, 10);
     const arm = new THREE.Mesh(armGeo, silverMat);
     arm.position.set(0, -0.3, 0);
@@ -716,7 +727,6 @@ export class TowerBossIntroScene {
     this.hammerPivot.add(stampB);
     this.disposables.push(stampGeo);
 
-    // Chain dangling from the hammer head back up to the vault
     const linkGeo = new THREE.TorusGeometry(0.1, 0.026, 6, 10);
     this.disposables.push(linkGeo);
     for (let k = 0; k < 9; k++) {
@@ -755,17 +765,54 @@ export class TowerBossIntroScene {
     this.lastTs = ts;
     this.elapsed += dt;
 
-    // Kneeling → towering posture, then turn to face the player
-    const riseY = -0.78 * (1 - this.anim.knightRise);
+    // Knight posture
+    const riseY = -0.82 * (1 - this.anim.knightRise) - this.anim.knightCollapse * 0.65;
     this.knightGroup.position.y = riseY;
-    this.knightGroup.rotation.x = 0.22 * (1 - this.anim.knightRise);
+    this.knightGroup.rotation.x = 0.22 * (1 - this.anim.knightRise) + this.anim.knightCollapse * 1.15;
     this.knightGroup.rotation.y = Math.PI * this.anim.knightTurn;
     this.hammerPivot.rotation.x = this.anim.hammerAngle;
     this.offArmPivot.rotation.x = this.anim.hammerAngle * 0.5 - 0.3;
+    this.headGroup.rotation.z = this.mode === 'outro' ? Math.sin(this.elapsed * 18) * 0.04 * (1 - this.anim.knightCollapse) : 0;
     if (this.cape) {
-      this.cape.rotation.x = 0.16 + Math.sin(this.elapsed * 1.6) * 0.04 + this.anim.knightRise * 0.1;
+      this.cape.rotation.x = 0.16 + Math.sin(this.elapsed * 1.8) * 0.045 + this.anim.knightRise * 0.1;
     }
 
+    // Protagonist choreography: walking, pointing at boss's neck with sideways head tilt, or execution lunge!
+    this.protagonist.root.position.set(this.anim.heroX, this.anim.heroBodyY, this.anim.heroZ);
+    if (this.anim.heroWalk > 0.1) {
+      this.heroWalkPhase += dt * 7.2;
+      const stepSign = Math.sin(this.heroWalkPhase) >= 0 ? 1 : -1;
+      if (stepSign !== this.lastStepSign) {
+        this.lastStepSign = stepSign;
+        this.callbacks.onFootstep?.();
+      }
+      animateProtagonistWalk(this.protagonist, this.heroWalkPhase, this.anim.heroWalk, this.elapsed);
+    } else {
+      animateProtagonistWalk(this.protagonist, this.heroWalkPhase, 0.05, this.elapsed);
+    }
+
+    // Head cocked sideways menacingly pointing toward the boss's neck
+    const tilt = this.anim.heroHeadTilt;
+    this.protagonist.headPivot.rotation.set(-0.22 * tilt, 0.28 * tilt, -0.34 * tilt);
+
+    // Sword arm: pointing straight toward boss's neck OR driving execution strike
+    if (this.anim.heroSlash > 0.02) {
+      const s = this.anim.heroSlash;
+      // Raise high overhead (0..0.35), then slam forward straight through the knight's throat/visor (0.35..1.0)!
+      if (s < 0.35) {
+        const k = s / 0.35;
+        this.protagonist.swordArmPivot.rotation.set(-1.35 * k, 0.15, -0.1);
+      } else {
+        const k = Math.min(1, (s - 0.35) / 0.65);
+        this.protagonist.swordArmPivot.rotation.set(-1.35 + k * 1.48, 0.06, -0.05);
+      }
+    } else {
+      const pt = this.anim.heroPoint;
+      // Point forward & angled upward toward the giant knight's neck
+      this.protagonist.swordArmPivot.rotation.set(0.45 - pt * 1.15, 0.12 - pt * 0.18, -0.18 + pt * 0.18);
+    }
+
+    // Ambient sanctuary motion
     for (let i = 0; i < this.bells.length; i++) {
       this.bells[i].rotation.z = Math.sin(this.elapsed * 0.9 + i * 1.9) * 0.08;
     }
@@ -776,15 +823,16 @@ export class TowerBossIntroScene {
       this.roots[i].rotation.z = Math.sin(this.elapsed * 0.3 + i * 1.1) * 0.02;
     }
     for (let i = 0; i < this.candleLights.length; i++) {
-      this.candleLights[i].intensity = 1.2 + Math.sin(this.elapsed * 11 + i * 2.3) * 0.25 + Math.sin(this.elapsed * 23 + i) * 0.12;
+      this.candleLights[i].intensity = 1.15 + Math.sin(this.elapsed * 11 + i * 2.3) * 0.22;
     }
 
-    // The child's echo: the visor flickers pale behind the slit
+    // Pale white visor flicker (NO orange!)
     const flick = this.anim.visorFlicker;
-    this.visorMat.emissive.setRGB(0.9 + flick * 0.1, 0.95, 1);
-    this.visorMat.emissiveIntensity = 3.1 + flick * 3.2 * (0.6 + Math.sin(this.elapsed * 9) * 0.4);
+    this.visorMat.emissive.setRGB(0.95 + flick * 0.05, 0.97 + flick * 0.03, 1.0);
+    this.visorMat.emissiveIntensity =
+      (this.mode === 'outro' ? 1.2 + flick * 4.5 : 2.8 + flick * 3.8) * (0.72 + Math.sin(this.elapsed * 10) * 0.28);
 
-    // Drift silver dust gently
+    // Drift dust gently
     const pos = this.dustPositions;
     for (let i = 0; i < pos.length; i += 3) {
       pos[i + 1] -= dt * 0.22;
@@ -792,24 +840,24 @@ export class TowerBossIntroScene {
     }
     this.dust.geometry.attributes.position.needsUpdate = true;
 
-    // Slam dust burst
+    // Slam / execution spore burst
     const burstLife = (this.slamBurst.userData.life as number | undefined) ?? 0;
     if (burstLife > 0) {
-      const nl = Math.max(0, burstLife - dt * 0.9);
+      const nl = Math.max(0, burstLife - dt * 0.85);
       this.slamBurst.userData.life = nl;
       const bp = this.burstPositions;
       for (let i = 0; i < bp.length; i += 3) {
         bp[i] += this.burstVel[i] * dt;
         bp[i + 1] += this.burstVel[i + 1] * dt;
         bp[i + 2] += this.burstVel[i + 2] * dt;
-        this.burstVel[i + 1] -= dt * 6;
+        this.burstVel[i + 1] -= dt * 5.2;
       }
       this.slamBurst.geometry.attributes.position.needsUpdate = true;
-      (this.slamBurst.material as THREE.PointsMaterial).opacity = nl * 0.85;
+      (this.slamBurst.material as THREE.PointsMaterial).opacity = Math.min(1, nl * 0.82);
     }
 
     this.slamLight.intensity = this.anim.slamGlow;
-    const shake = this.anim.slamGlow > 0.4 ? (Math.random() - 0.5) * 0.14 : 0;
+    const shake = this.anim.slamGlow > 0.4 ? (Math.random() - 0.5) * 0.16 : 0;
     _camPos.set(this.anim.camX + shake, this.anim.camY + shake, this.anim.camZ);
     _lookTarget.set(this.anim.lookX, this.anim.lookY, this.anim.lookZ);
     this.camera.position.copy(_camPos);

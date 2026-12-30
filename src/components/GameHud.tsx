@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Flame, Gamepad2, Gem, Map, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Backpack, Gamepad2, Map, Pause, Volume2, VolumeX } from 'lucide-react';
 import { TouchControls, type TouchAction } from './TouchControls';
 import type { HudSnapshot } from '../game/types';
 
@@ -119,36 +119,10 @@ export function GameHud({
             </span>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1" aria-label={`Vida ${hud.hp} de ${hud.maxHp}`}>
-              {Array.from({ length: hud.maxHp }, (_, idx) => (
-                <MaskSocket key={idx} state={idx < hud.hp ? 'full' : 'empty'} />
-              ))}
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-display tracking-[0.12em] text-[#efe7d6]/78 hud-text-shadow">
-              <span className="font-mono-tabular">{hud.availableRelics} Rel. ({hud.relicsFound}/{hud.totalRelics})</span>
-              {hud.hasDash && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#a8c7d8]">Impulso</span>
-                </>
-              )}
-              {hud.hasDoubleJump && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#d89a56]">Doble Salto</span>
-                </>
-              )}
-              {hud.explorerRecruited && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 text-[#f2b368]">
-                    <Flame className="h-3 w-3" />
-                    Explorador
-                  </span>
-                </>
-              )}
-            </div>
+          <div className="flex items-center gap-1" aria-label={`Vida ${hud.hp} de ${hud.maxHp}`}>
+            {Array.from({ length: hud.maxHp }, (_, idx) => (
+              <MaskSocket key={idx} state={idx < hud.hp ? 'full' : 'empty'} />
+            ))}
           </div>
         </div>
 
@@ -178,11 +152,15 @@ export function GameHud({
               e.currentTarget.blur();
               onToggleInventory();
             }}
-            aria-label="Abrir reliquias (I)"
-            className="flex h-10 items-center gap-1.5 px-3 border border-[#efe7d6]/25 bg-[#08090e]/75 text-[#efe7d6]/85 text-xs font-display tracking-[0.12em] hover:border-[#b9935a]/80 hover:text-[#efe7d6] transition-colors duration-150 whitespace-nowrap shrink-0"
+            aria-label="Abrir inventario (I)"
+            className={`flex h-10 w-10 sm:w-auto sm:px-3 items-center justify-center gap-1.5 border text-xs font-display tracking-[0.12em] transition-colors duration-150 whitespace-nowrap shrink-0 ${
+              hud.inventoryOpen || hud.sittingToInventory
+                ? 'border-[#e0a960]/85 bg-[#2a1f14]/85 text-[#efe7d6]'
+                : 'border-[#efe7d6]/25 bg-[#08090e]/75 text-[#efe7d6]/85 hover:border-[#b9935a]/80 hover:text-[#efe7d6]'
+            }`}
           >
-            <Gem className="h-4 w-4 text-[#e0a960]" />
-            <span className="hidden sm:inline">Reliquias</span>
+            <Backpack className="h-4 w-4 text-[#e0a960]" />
+            <span className="hidden sm:inline">Inventario</span>
           </button>
 
           <button
@@ -280,7 +258,15 @@ export function GameHud({
         {/* Tactile Mobile Controls (hidden during dialogue/overlays so only dialogue actions show) */}
         <TouchControls
           hud={hud}
-          visible={showTouch && !hud.activeDialogue && !hud.activeLore && !hud.activeDiscovery && !hud.mapOpen && !hud.inventoryOpen}
+          visible={
+            showTouch &&
+            !hud.activeDialogue &&
+            !hud.activeLore &&
+            !hud.activeDiscovery &&
+            !hud.mapOpen &&
+            !hud.inventoryOpen &&
+            !hud.sittingToInventory
+          }
           onTouch={onTouch}
           onAnalogMove={onAnalogMove}
         />

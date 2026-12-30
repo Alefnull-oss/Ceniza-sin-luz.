@@ -5,15 +5,21 @@ import {
 } from '../game/tower/TowerBossIntroScene';
 
 interface TowerBossIntroProps {
+  mode?: 'intro' | 'outro';
   onBellToll: (pitch: number) => void;
   onHammerSlam: () => void;
+  onSlashImpact?: () => void;
+  onFootstep?: () => void;
   onComplete: () => void;
   onInfantCry?: () => void;
 }
 
 export function TowerBossIntro({
+  mode = 'intro',
   onBellToll,
   onHammerSlam,
+  onSlashImpact,
+  onFootstep,
   onComplete,
   onInfantCry,
 }: TowerBossIntroProps) {
@@ -22,8 +28,22 @@ export function TowerBossIntro({
   const [caption, setCaption] = useState<TowerBossCaption | null>(null);
   const [fadeAlpha, setFadeAlpha] = useState(1);
 
-  const cbRef = useRef({ onBellToll, onHammerSlam, onComplete, onInfantCry });
-  cbRef.current = { onBellToll, onHammerSlam, onComplete, onInfantCry };
+  const cbRef = useRef({
+    onBellToll,
+    onHammerSlam,
+    onSlashImpact,
+    onFootstep,
+    onComplete,
+    onInfantCry,
+  });
+  cbRef.current = {
+    onBellToll,
+    onHammerSlam,
+    onSlashImpact,
+    onFootstep,
+    onComplete,
+    onInfantCry,
+  };
 
   useEffect(() => {
     const el = mountRef.current;
@@ -31,17 +51,22 @@ export function TowerBossIntro({
 
     let scene: TowerBossIntroScene | null = null;
     try {
-      scene = new TowerBossIntroScene(el, {
-        onCaptionChange: (c) => setCaption(c),
-        onFadeChange: (a) => setFadeAlpha(a),
-        onBellToll: (pitch) => cbRef.current.onBellToll(pitch),
-        onHammerSlam: () => cbRef.current.onHammerSlam(),
-        onComplete: () => cbRef.current.onComplete(),
-        onInfantCry: () => cbRef.current.onInfantCry?.(),
-      });
+      scene = new TowerBossIntroScene(
+        el,
+        {
+          onCaptionChange: (c) => setCaption(c),
+          onFadeChange: (a) => setFadeAlpha(a),
+          onBellToll: (pitch) => cbRef.current.onBellToll(pitch),
+          onHammerSlam: () => cbRef.current.onHammerSlam(),
+          onSlashImpact: () => cbRef.current.onSlashImpact?.(),
+          onFootstep: () => cbRef.current.onFootstep?.(),
+          onComplete: () => cbRef.current.onComplete(),
+          onInfantCry: () => cbRef.current.onInfantCry?.(),
+        },
+        mode
+      );
     } catch (err) {
-      // WebGL unavailable: never trap the player before the boss
-      console.warn('[TowerBossIntro] WebGL unavailable, starting the fight directly:', err);
+      console.warn('[TowerBossIntro] WebGL unavailable, continuing directly:', err);
       cbRef.current.onComplete();
       return;
     }
@@ -50,23 +75,23 @@ export function TowerBossIntro({
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
-        scene.skip();
+        scene?.skip();
       }
     };
     window.addEventListener('keydown', onKey);
 
     return () => {
       window.removeEventListener('keydown', onKey);
-      scene.dispose();
+      scene?.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [mode]);
 
   return (
     <div
       className="fixed inset-0 z-40 overflow-hidden bg-[#05060a]"
       role="dialog"
-      aria-label="Presentación del Campanario de la Estrella Lejana"
+      aria-label={mode === 'outro' ? 'Ejecución del Campanario' : 'Presentación del Campanario de la Estrella Lejana'}
     >
       {/* Isolated empty WebGL container — zero backdrop-blur over WebGL */}
       <div ref={mountRef} className="h-full w-full" />
@@ -83,7 +108,6 @@ export function TowerBossIntro({
         />
       )}
 
-      {/* Boss Title Caption */}
       {caption && (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 flex flex-col items-center px-6 text-center">
           {caption.subtitle && (

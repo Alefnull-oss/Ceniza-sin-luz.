@@ -14,6 +14,14 @@ export const COMPANION_ROOMS = new Set<RoomId>([
   'nido_estelar',
   'osario_cordyceps',
   'invernadero_micelio',
+  'umbral_escarlata',
+  'cuevas_carmesies',
+  'galerias_vetas',
+  'cenote_escarlata',
+  'acueducto_sangre',
+  'ciudad_hormigas',
+  'barrio_canales',
+  'santuario_hormiguero',
 ]);
 
 const COMPANION_GRAVITY = 1520;
@@ -296,7 +304,7 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
     bestDist = Math.hypot(bx - comp.x, by - (comp.y - 36));
   } else {
     for (const e of ctx.enemies) {
-      if (e.state === 'ko' || e.hp <= 0) continue;
+      if (e.state === 'ko' || e.hp <= 0 || e.kind === 'crimsonGate') continue;
       const ex = e.x + e.w / 2;
       const ey = e.y + e.h / 2;
       const d = Math.hypot(ex - comp.x, ey - (comp.y - 32));
@@ -519,7 +527,7 @@ export function updateCompanion(ctx: ControllerContext, dt: number): void {
       }
 
       for (const e of ctx.enemies) {
-        if (e.state === 'ko' || e.hp <= 0 || comp.attackHitIds.has(e.id)) continue;
+        if (e.state === 'ko' || e.hp <= 0 || e.kind === 'crimsonGate' || comp.attackHitIds.has(e.id)) continue;
         const ex = e.x + e.w / 2;
         const ey = e.y + e.h / 2;
         if (Math.hypot(ex - reachX, ey - reachY) < hitRadius + Math.max(e.w, e.h) * 0.35) {

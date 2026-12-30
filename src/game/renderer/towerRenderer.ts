@@ -154,22 +154,26 @@ export function drawTowerBackdrop(
   const topY = floorY - bayH;
   const botY = floorY - 6;
 
-  // 1. Interior liturgical slate-stone wash (walls: near-opaque so the open sky is gone)
-  const grad = ctx.createLinearGradient(0, 0, 0, height);
+  // 1. Interior liturgical slate-stone wash (open sky dome in the apex!)
   if (isApex) {
-    grad.addColorStop(0, '#141a28');
-    grad.addColorStop(0.45, '#111624');
-    grad.addColorStop(0.78, '#0b0e18');
-    grad.addColorStop(1, '#06070c');
+    // Open observatory dome night wash — translucent so skyRenderer's false-star eyes shine clearly
+    const domeWash = ctx.createLinearGradient(0, 0, 0, height);
+    domeWash.addColorStop(0, state.domeWatcherKilled ? 'rgba(3,5,10,0.42)' : 'rgba(6,9,17,0.28)');
+    domeWash.addColorStop(0.55, state.domeWatcherKilled ? 'rgba(5,7,14,0.46)' : 'rgba(8,12,22,0.34)');
+    domeWash.addColorStop(1, 'rgba(4,5,9,0.72)');
+    ctx.fillStyle = domeWash;
+    ctx.fillRect(0, 0, width, height);
   } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
     grad.addColorStop(0, '#0e1119');
     grad.addColorStop(0.45, '#121724');
     grad.addColorStop(0.8, '#090b12');
     grad.addColorStop(1, '#05060a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
   }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
 
+  if (!isApex) {
   // 2. Ashlar masonry courses with staggered joints (anchored to the floor line)
   ctx.save();
   ctx.strokeStyle = 'rgba(160, 174, 200, 0.075)';
@@ -343,7 +347,44 @@ export function drawTowerBackdrop(
   }
   ctx.restore();
 
-  // 4. Mid plane: massive buttress ribs with pointed arches, banners and hyphae curtains
+  // 3.5 Colossal carved stone celestial mandala halo (restrained Asura's Wrath relief behind nave vaults)
+  const mandalaCx = width * 0.5 + (pxFar * 0.45);
+  const mandalaCy = Math.max(150, floorY - 360);
+  ctx.save();
+  ctx.translate(mandalaCx, mandalaCy);
+  ctx.strokeStyle = 'rgba(176, 192, 220, 0.1)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(0, 0, 290, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(218, 228, 246, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 260, 0, Math.PI * 2);
+  ctx.arc(0, 0, 212, 0, Math.PI * 2);
+  ctx.stroke();
+  // Carved radial stone spokes & triangular lotus cusps
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 190, Math.sin(a) * 190);
+    ctx.lineTo(Math.cos(a) * 290, Math.sin(a) * 290);
+    ctx.stroke();
+    if (i % 2 === 0) {
+      const aL = a - 0.09;
+      const aR = a + 0.09;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(aL) * 260, Math.sin(aL) * 260);
+      ctx.lineTo(Math.cos(a) * 318, Math.sin(a) * 318);
+      ctx.lineTo(Math.cos(aR) * 260, Math.sin(aR) * 260);
+      ctx.stroke();
+    }
+  }
+  drawSeedOfLife(ctx, 0, 0, 86, 'rgba(204, 218, 242, 0.12)', 1.8, 0, 1);
+  ctx.restore();
+
+  // 4. Mid plane: massive stepped Neo-Gothic buttress ribs with pointed arches, banners and hyphae curtains
   const ribSpacing = 380;
   const startMid = Math.floor(-pxMid / ribSpacing) * ribSpacing - ribSpacing;
   const springY = floorY - 450;
@@ -352,6 +393,13 @@ export function drawTowerBackdrop(
   for (let wx = startMid; wx < -pxMid + width + ribSpacing; wx += ribSpacing) {
     const sx = wx + pxMid;
     const seed = Math.abs(Math.round(wx / ribSpacing));
+    // Stepped Neo-Gothic buttress plinth at base of rib
+    ctx.fillStyle = 'rgba(12, 15, 24, 0.9)';
+    ctx.fillRect(sx - 30, floorY - 38, 60, 38);
+    ctx.strokeStyle = 'rgba(186, 198, 222, 0.24)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(sx - 30, floorY - 38, 60, 38);
+
     // Vault rib: vertical band curving into a pointed arch toward the next rib
     ctx.fillStyle = 'rgba(8, 10, 16, 0.86)';
     ctx.beginPath();
@@ -363,15 +411,15 @@ export function drawTowerBackdrop(
     ctx.lineTo(sx + 20, floorY);
     ctx.closePath();
     ctx.fill();
-    // Silvered edges of the rib
-    ctx.strokeStyle = 'rgba(206, 216, 236, 0.3)';
-    ctx.lineWidth = 1.6;
+    // Silvered double Gothic molding edges of the rib
+    ctx.strokeStyle = 'rgba(206, 216, 236, 0.34)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(sx - 20, floorY);
     ctx.lineTo(sx - 20, springY);
     ctx.quadraticCurveTo(sx + ribSpacing * 0.5, apexY - 60, sx + ribSpacing + 20, springY);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(150, 160, 184, 0.22)';
+    ctx.strokeStyle = 'rgba(150, 160, 184, 0.24)';
     ctx.beginPath();
     ctx.moveTo(sx + 20, floorY);
     ctx.lineTo(sx + 20, springY + 14);
@@ -433,11 +481,85 @@ export function drawTowerBackdrop(
   }
   ctx.restore();
 
-  // 5. Slow drifting pale spores (the false stars shed white dust indoors)
+  // 4.5 World-locked Cámara del Contrapeso machinery inside Nave del Carrillón shaft
+  if (roomId === 'atalaya_ascenso') {
+    const sx = 1920 - state.cameraX;
+    const syTop = 40 - state.cameraY;
+    const syBot = 860 - state.cameraY;
+    ctx.save();
+    // Recessed dark stone flue interior
+    ctx.fillStyle = 'rgba(6, 8, 14, 0.85)';
+    ctx.fillRect(sx, syTop, 140, syBot - syTop);
+    // Vertical counterweight iron guide tracks running floor-to-ceiling
+    ctx.strokeStyle = 'rgba(148, 164, 194, 0.38)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx + 28, syTop);
+    ctx.lineTo(sx + 28, syBot);
+    ctx.moveTo(sx + 112, syTop);
+    ctx.lineTo(sx + 112, syBot);
+    ctx.stroke();
+    // Horizontal cross-ties / ladder rungs etched along the stone backwall
+    ctx.strokeStyle = 'rgba(128, 142, 170, 0.2)';
+    ctx.lineWidth = 2;
+    for (let ry = syTop + 60; ry < syBot - 20; ry += 56) {
+      ctx.beginPath();
+      ctx.moveTo(sx + 28, ry);
+      ctx.lineTo(sx + 112, ry);
+      ctx.stroke();
+    }
+    // Giant spoked stone-and-silver belfry pulley wheel near the ceiling vault
+    const wx = sx + 70;
+    const wy = 132 - state.cameraY;
+    ctx.strokeStyle = 'rgba(196, 210, 232, 0.44)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(wx, wy, 48, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 + Math.sin(t * 0.35) * 0.04;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + Math.cos(a) * 48, wy + Math.sin(a) * 48);
+      ctx.stroke();
+    }
+    drawSeedOfLife(ctx, wx, wy, 14, 'rgba(220, 232, 248, 0.5)', 1.2, 0, 1);
+
+    // Massive carved stone counterweight slab suspended slowly in the shaft
+    const cwY = 620 + Math.sin(t * 0.42) * 18 - state.cameraY;
+    ctx.strokeStyle = 'rgba(182, 196, 224, 0.42)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(wx - 44, wy);
+    ctx.lineTo(wx - 44, cwY);
+    ctx.moveTo(wx + 44, wy);
+    ctx.lineTo(wx + 44, cwY);
+    ctx.stroke();
+    ctx.fillStyle = '#1f2536';
+    ctx.strokeStyle = '#9aa8c4';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(wx - 36, cwY, 72, 92);
+    ctx.strokeRect(wx - 36, cwY, 72, 92);
+    drawSeedOfLife(ctx, wx, cwY + 46, 13, 'rgba(210, 224, 244, 0.45)', 1.1, 0, 1);
+
+    // Gothic pointed stone framing around west entry arch (y=520..700) & east exit arch (y=440..600)
+    const westY = 520 - state.cameraY;
+    const eastY = 440 - state.cameraY;
+    ctx.strokeStyle = 'rgba(210, 222, 242, 0.5)';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(sx - 40, westY - 8, 40, 8);
+    ctx.strokeRect(sx + 140, eastY - 8, 40, 8);
+    ctx.restore();
+  }
+  } // end !isApex standard tower wall masonry
+
+  // 5. Slow drifting pale spores (heavy near-frozen air in post-execution dome)
   ctx.save();
+  const sporeSpeed = isApex && state.domeWatcherKilled ? 0.16 : 1;
   for (let i = 0; i < 18; i++) {
-    const sx = (((i * 113 - state.cameraX * 0.36 + Math.sin(t * 0.55 + i * 1.4) * 24) % width) + width) % width;
-    const sy = (((height - ((t * (8 + (i % 5) * 2.4) + i * 67) % (height * 0.96))) % height) + height) % height;
+    const sx = (((i * 113 - state.cameraX * 0.36 + Math.sin(t * 0.55 * sporeSpeed + i * 1.4) * 24) % width) + width) % width;
+    const sy = (((height - ((t * sporeSpeed * (8 + (i % 5) * 2.4) + i * 67) % (height * 0.96))) % height) + height) % height;
     const a = 0.1 + Math.sin(t * 1.7 + i * 1.3) * 0.08;
     ctx.fillStyle = `rgba(246, 244, 238, ${Math.max(0.04, a)})`;
     ctx.beginPath();
@@ -446,67 +568,256 @@ export function drawTowerBackdrop(
   }
   ctx.restore();
 
-  // 6. Apex: the 2.5D dome with its blazing Seed oculus and tentacles breaching the vault
+  // 6. Apex: 2.5D open observatory dome matching TowerDomeScene 3D animation!
   if (isApex) {
     const ox = 820 + pxDome;
-    const oy = 40;
-    // Vault ribs converging on the oculus
+    const oy = 38;
+    const railY = floorY - 72;
+    const dead = Boolean(state.domeWatcherKilled);
+    const pScreenX = state.player.x + state.player.w * 0.5 - state.cameraX;
+    const pScreenY = state.player.y + 18 - state.cameraY;
+
+    // 6a. Looming colossal white fungal roots rising OUTSIDE the dome in cool blue-black mist
+    ctx.save();
+    for (let r = 0; r < 6; r++) {
+      const rx = ox - 560 + r * 224 + Math.sin(r * 2.1) * 32;
+      const sway = dead ? Math.sin(t * 0.12 + r) * 1.2 : Math.sin(t * 0.42 + r * 1.3) * 7;
+      const rootW = 24 + (r % 3) * 7;
+      const topR = floorY - 370 - (r % 2) * 85;
+      ctx.strokeStyle = dead ? 'rgba(182, 190, 208, 0.24)' : 'rgba(232, 230, 224, 0.34)';
+      ctx.lineWidth = rootW;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(rx, railY + 20);
+      ctx.bezierCurveTo(
+        rx - 28 + sway * 0.4,
+        railY - 120,
+        rx + 36 + sway,
+        topR + 90,
+        rx + sway * 1.2,
+        topR
+      );
+      ctx.stroke();
+      // Faint rootlet branches
+      ctx.lineWidth = rootW * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(rx + 6, railY - 160);
+      ctx.quadraticCurveTo(rx + 56, railY - 220, rx + 78 + sway, railY - 260);
+      ctx.stroke();
+    }
+
+    // Horizon mist sitting just outside the balustrade
+    const rimMist = ctx.createLinearGradient(0, railY - 90, 0, railY + 24);
+    rimMist.addColorStop(0, 'rgba(6, 9, 17, 0)');
+    rimMist.addColorStop(0.65, 'rgba(8, 12, 22, 0.65)');
+    rimMist.addColorStop(1, 'rgba(5, 7, 13, 0.92)');
+    ctx.fillStyle = rimMist;
+    ctx.fillRect(0, railY - 90, width, 114);
+    ctx.restore();
+
+    // 6b. 3 motionless peripheral dark watcher silhouettes flanking the outer edges
+    ctx.save();
+    for (const wx of [ox - 540, ox - 365, ox + 455]) {
+      ctx.fillStyle = 'rgba(12, 15, 24, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(wx - 15, floorY);
+      ctx.quadraticCurveTo(wx - 18, floorY - 58, wx - 4, floorY - 94);
+      ctx.quadraticCurveTo(wx + 12, floorY - 88, wx + 15, floorY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(wx, floorY - 102, 10, 0, Math.PI * 2);
+      ctx.fill();
+      // Faint watchful pinpoint eye dot if domeWatcherKilled, or pale rim
+      ctx.fillStyle = dead ? 'rgba(220, 232, 250, 0.72)' : 'rgba(160, 174, 200, 0.25)';
+      ctx.beginPath();
+      ctx.arc(wx + (pScreenX >= wx ? 3 : -3), floorY - 103, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 6c. Open silver balustrade railing with stepped Neo-Gothic buttress pilasters
+    ctx.save();
+    ctx.fillStyle = '#090b13';
+    ctx.fillRect(0, railY + 46, width, floorY - railY + 30);
+    ctx.strokeStyle = 'rgba(182, 194, 218, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, railY);
+    ctx.quadraticCurveTo(ox, railY + 12, width, railY);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(130, 142, 168, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, railY + 48);
+    ctx.lineTo(width, railY + 48);
+    ctx.stroke();
+    const balStart = Math.floor(-pxMid / 38) * 38;
+    for (let bx = balStart; bx < -pxMid + width + 40; bx += 38) {
+      const sx = bx + pxMid;
+      ctx.strokeStyle = 'rgba(148, 160, 186, 0.32)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(sx, railY + 2);
+      ctx.lineTo(sx, railY + 48);
+      ctx.stroke();
+    }
+    // Stepped Neo-Gothic stone pilasters anchoring the circular dome ribs to the balustrade
+    for (let k = 0; k < 9; k++) {
+      const u = k / 8;
+      const ex = ox - 740 + u * 1480;
+      ctx.fillStyle = '#181e2d';
+      ctx.strokeStyle = 'rgba(192, 206, 232, 0.44)';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(ex - 11, railY - 10, 22, floorY - railY + 12);
+      ctx.strokeRect(ex - 11, railY - 10, 22, floorY - railY + 12);
+    }
+    ctx.restore();
+
+    // 6c.5 Colossal carved stone celestial mandala ring framing the dome horizon (matches 3D TowerDomeScene!)
+    ctx.save();
+    ctx.translate(ox, floorY - 290);
+    ctx.strokeStyle = dead ? 'rgba(154, 168, 196, 0.14)' : 'rgba(196, 212, 238, 0.2)';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(0, 0, 285, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.stroke();
+    ctx.strokeStyle = dead ? 'rgba(154, 168, 196, 0.18)' : 'rgba(224, 234, 250, 0.26)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 254, Math.PI * 1.0, Math.PI * 2.0);
+    ctx.stroke();
+    for (let i = 0; i <= 12; i++) {
+      const a = Math.PI + (i / 12) * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 230, Math.sin(a) * 230);
+      ctx.lineTo(Math.cos(a) * 316, Math.sin(a) * 316);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 6d. Curved 2.5D dome vault ribs converging smoothly on the Seed oculus apex
     ctx.save();
     ctx.lineCap = 'round';
     for (let k = 0; k < 9; k++) {
       const u = k / 8;
-      const ex = ox - 620 + u * 1240;
-      ctx.strokeStyle = 'rgba(214, 224, 244, 0.26)';
-      ctx.lineWidth = 7;
+      const ex = ox - 740 + u * 1480;
+      ctx.strokeStyle = dead ? 'rgba(154, 168, 196, 0.22)' : 'rgba(214, 224, 244, 0.34)';
+      ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(ox, oy);
-      ctx.quadraticCurveTo(ox + (ex - ox) * 0.35, oy + 30, ex, floorY - 160);
+      ctx.quadraticCurveTo(ox + (ex - ox) * 0.42, oy + 46, ex, railY);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(10, 12, 20, 0.5)';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(10, 12, 20, 0.58)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(ox, oy);
-      ctx.quadraticCurveTo(ox + (ex - ox) * 0.35, oy + 36, ex, floorY - 160);
+      ctx.quadraticCurveTo(ox + (ex - ox) * 0.42, oy + 50, ex, railY);
       ctx.stroke();
     }
-    // Concentric dome rings
     for (let r = 1; r <= 3; r++) {
-      ctx.strokeStyle = `rgba(180, 192, 216, ${0.2 - r * 0.04})`;
-      ctx.lineWidth = 2.5 - r * 0.5;
+      ctx.strokeStyle = `rgba(180, 192, 216, ${0.22 - r * 0.04})`;
+      ctx.lineWidth = 2.6 - r * 0.5;
       ctx.beginPath();
-      ctx.ellipse(ox, oy, 170 * r, 60 * r, 0, 0, Math.PI);
+      ctx.ellipse(ox, oy, 200 * r, 68 * r, 0, 0, Math.PI);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Tentacles pouring through the oculus, descending toward the altar
+    // 6e. Hanging silver liturgical chain-bells flanking the dome vault
     ctx.save();
-    ctx.translate(ox, oy + 10);
+    for (const [bxOff, bLen] of [
+      [-280, 155],
+      [280, 170],
+    ]) {
+      const bx = ox + bxOff;
+      const swing = dead ? 0 : Math.sin(t * 0.7 + bxOff) * 4;
+      ctx.strokeStyle = 'rgba(176, 188, 214, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(bx, oy + 20);
+      ctx.lineTo(bx + swing, oy + bLen);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = dead ? 'rgba(98, 108, 130, 0.65)' : 'rgba(166, 178, 204, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(bx + swing - 11, oy + bLen);
+      ctx.quadraticCurveTo(bx + swing, oy + bLen - 12, bx + swing + 11, oy + bLen);
+      ctx.lineTo(bx + swing + 18, oy + bLen + 26);
+      ctx.quadraticCurveTo(bx + swing, oy + bLen + 33, bx + swing - 18, oy + bLen + 26);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 6f. Thick white ringed tentacles breaching down from the oculus apex
+    ctx.save();
+    ctx.translate(ox, oy + 8);
     for (let k = 0; k < 5; k++) {
       ctx.save();
-      ctx.translate((k - 2) * 26, 0);
-      ctx.rotate((k - 2) * 0.2 + Math.sin(t * 0.3 + k) * 0.03);
-      drawTendril(ctx, floorY * (0.42 + (k % 2) * 0.1), 40 - Math.abs(k - 2) * 5, t, k * 1.3, 0.42);
+      ctx.translate((k - 2) * 30, 0);
+      ctx.rotate((k - 2) * 0.19 + (dead ? 0 : Math.sin(t * 0.3 + k) * 0.03));
+      drawTendril(
+        ctx,
+        floorY * (0.43 + (k % 2) * 0.09),
+        42 - Math.abs(k - 2) * 5,
+        dead ? 0 : t,
+        k * 1.3,
+        dead ? 0.28 : 0.46
+      );
       ctx.restore();
     }
     ctx.restore();
 
-    // The blazing Seed-of-Life oculus — the Distant Star's "eye"
-    const oGlow = ctx.createRadialGradient(ox, oy, 6, ox, oy, 150);
-    oGlow.addColorStop(0, `rgba(246, 249, 255, ${0.5 + Math.sin(t * 0.9) * 0.08})`);
-    oGlow.addColorStop(0.4, 'rgba(214, 226, 248, 0.16)');
+    // 6g. The Seed-of-Life Oculus aperture overhead
+    const oGlow = ctx.createRadialGradient(ox, oy, 6, ox, oy, dead ? 115 : 165);
+    oGlow.addColorStop(
+      0,
+      dead ? 'rgba(176, 194, 224, 0.22)' : `rgba(246, 249, 255, ${0.52 + Math.sin(t * 0.9) * 0.08})`
+    );
+    oGlow.addColorStop(0.45, dead ? 'rgba(130, 148, 180, 0.08)' : 'rgba(214, 226, 248, 0.18)');
     oGlow.addColorStop(1, 'rgba(214, 226, 248, 0)');
     ctx.fillStyle = oGlow;
     ctx.beginPath();
-    ctx.arc(ox, oy, 150, 0, Math.PI * 2);
+    ctx.arc(ox, oy, dead ? 115 : 165, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(240, 246, 255, 0.9)';
+    ctx.fillStyle = dead ? 'rgba(180, 196, 224, 0.48)' : 'rgba(240, 246, 255, 0.92)';
     ctx.beginPath();
-    ctx.arc(ox, oy, 34, 0, Math.PI * 2);
+    ctx.arc(ox, oy, 32, 0, Math.PI * 2);
     ctx.fill();
-    drawSeedOfLife(ctx, ox, oy, 46, 'rgba(250, 252, 255, 0.9)', 2, t * 0.05, 1);
-    drawSeedOfLife(ctx, ox, oy, 46, 'rgba(168, 199, 216, 0.7)', 1.2, -t * 0.03 + Math.PI / 6, 0.8);
-    drawSeedOfLife(ctx, ox, oy, 70, 'rgba(226, 234, 246, 0.4)', 1.4, 0, 1);
+    drawSeedOfLife(ctx, ox, oy, 46, dead ? 'rgba(186, 200, 224, 0.45)' : 'rgba(250, 252, 255, 0.9)', 2, dead ? 0 : t * 0.05, 1);
+    drawSeedOfLife(ctx, ox, oy, 46, 'rgba(168, 199, 216, 0.6)', 1.2, dead ? Math.PI / 6 : -t * 0.03 + Math.PI / 6, dead ? 0.38 : 0.8);
+
+    // 6h. Post-execution: unblinking gossamer false-star EYES locked fixedly onto the Pilgrim!
+    if (dead) {
+      ctx.save();
+      for (let i = 0; i < 16; i++) {
+        const u = (i + 0.5) / 16;
+        const ex = ox - 580 + u * 1160 + Math.sin(i * 3.1) * 28;
+        const ey = 68 + ((i * 53) % 190);
+        const er = 7 + (i % 3) * 2.2;
+        const ang = Math.atan2(pScreenY - ey, pScreenX - ex);
+
+        ctx.strokeStyle = 'rgba(220, 228, 244, 0.16)';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(ex, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(235, 242, 255, 0.9)';
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, er, er * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#06080f';
+        ctx.beginPath();
+        ctx.arc(ex + Math.cos(ang) * er * 0.34, ey + Math.sin(ang) * er * 0.24, er * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // 7. Arena: the great cracked bell that once answered, hanging behind the rose window
@@ -619,6 +930,18 @@ export function drawTowerProp(
         ctx.stroke();
       }
 
+      // Subtle carved outer radiating stone relief spokes around the rose window
+      ctx.strokeStyle = 'rgba(182, 196, 224, 0.28)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8;
+        const outer = i % 2 === 0 ? r + 26 : r + 15;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r + 3), Math.sin(a) * (r + 3));
+        ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+        ctx.stroke();
+      }
+
       // Central Seed of Life sacred geometry motif
       drawSeedOfLife(ctx, 0, 0, r * 0.31, '#e8eef8', 1.65, time * 0.06, 0.92);
       drawSeedOfLife(ctx, 0, 0, r * 0.31, '#b8cae8', 0.95, -time * 0.03 + Math.PI / 6, 0.45);
@@ -626,7 +949,7 @@ export function drawTowerProp(
     }
 
     case 'silverPillar': {
-      // Fluted cracked silver marble column with Seed of Life capital
+      // Fluted Neo-Gothic silver marble column with stepped lotus-stone pedestal & capital
       const pg = ctx.createLinearGradient(-22, 0, 22, 0);
       pg.addColorStop(0, '#444b5e');
       pg.addColorStop(0.32, '#cfd6e4');
@@ -635,16 +958,29 @@ export function drawTowerProp(
       ctx.fillStyle = pg;
       ctx.fillRect(-20, -320, 40, 320);
 
-      // Ornate pedestal base & capital
-      ctx.fillStyle = '#aeb6c8';
-      ctx.fillRect(-30, -24, 60, 24);
-      ctx.fillRect(-32, -338, 64, 18);
-      ctx.strokeStyle = '#e7edf7';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(-28, -22, 56, 20);
-      ctx.strokeRect(-30, -336, 60, 14);
+      // Vertical carved fluting grooves
+      ctx.strokeStyle = 'rgba(20, 24, 38, 0.45)';
+      ctx.lineWidth = 1.6;
+      for (const fx of [-10, 0, 10]) {
+        ctx.beginPath();
+        ctx.moveTo(fx, -312);
+        ctx.lineTo(fx, -28);
+        ctx.stroke();
+      }
 
-      // Cracks & Seed of Life medallion on shaft
+      // Stepped lotus-style plinth base & capital
+      ctx.fillStyle = '#aeb6c8';
+      ctx.fillRect(-34, -14, 68, 14);
+      ctx.fillRect(-28, -28, 56, 14);
+      ctx.fillRect(-34, -342, 68, 12);
+      ctx.fillRect(-28, -330, 56, 12);
+      ctx.strokeStyle = '#e7edf7';
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(-32, -13, 64, 12);
+      ctx.strokeRect(-26, -27, 52, 12);
+      ctx.strokeRect(-32, -340, 64, 10);
+
+      // Cracks & Seed of Life relief medallions on shaft
       ctx.strokeStyle = 'rgba(20, 22, 32, 0.7)';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -661,7 +997,20 @@ export function drawTowerProp(
     }
 
     case 'silverBellArch': {
-      // Tall pointed silver cathedral arch framing a carved crest bell
+      // Tall pointed double-archivolt Neo-Gothic cathedral arch with subtle radiating crest
+      ctx.strokeStyle = 'rgba(182, 196, 224, 0.24)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -305, 42, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i <= 6; i++) {
+        const a = Math.PI + (i / 6) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 28, -305 + Math.sin(a) * 28);
+        ctx.lineTo(Math.cos(a) * 52, -305 + Math.sin(a) * 52);
+        ctx.stroke();
+      }
+
       ctx.strokeStyle = '#bfc8dc';
       ctx.lineWidth = 12;
       ctx.beginPath();
@@ -671,6 +1020,15 @@ export function drawTowerProp(
       ctx.quadraticCurveTo(78, -320, 78, -205);
       ctx.lineTo(78, 0);
       ctx.stroke();
+
+      // Stepped pier plinth bases
+      ctx.fillStyle = '#252c3f';
+      ctx.strokeStyle = '#cfd8eb';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(-89, -18, 22, 18);
+      ctx.strokeRect(-89, -18, 22, 18);
+      ctx.fillRect(67, -18, 22, 18);
+      ctx.strokeRect(67, -18, 22, 18);
 
       ctx.strokeStyle = '#edf2fa';
       ctx.lineWidth = 2;
@@ -1369,223 +1727,502 @@ export function drawBellKnightBoss(
   const p2 = boss.phase === 2;
   const stunned = (boss.stunTimer ?? 0) > 0;
   const windup = boss.moveStage === 'windup' && boss.move !== 'idle' && boss.move !== 'stalk';
+  const activeAtk = boss.moveStage === 'active' && boss.move !== 'idle' && boss.move !== 'stalk';
   const move = boss.move;
+  const isMoving = Math.abs(boss.vx) > 20;
+
+  // Expressive living motion (breathing, sway, anticipation, recoil, tremor)
+  const breathFreq = p2 ? 4.4 : 2.5;
+  const breath = Math.sin(time * breathFreq + boss.animTime * 0.6);
+  const bob = stunned
+    ? Math.sin(time * 24) * 1.8
+    : breath * (p2 ? 3.8 : 2.6) + (windup ? 5.5 : 0) - (activeAtk ? 4.5 : 0);
+  const torsoTilt = stunned
+    ? 0.14 + Math.sin(time * 20) * 0.04
+    : windup
+      ? -0.14
+      : activeAtk
+        ? 0.16
+        : (boss.vx / 480) * 0.12 + Math.sin(time * 1.7) * 0.032;
+  const headTilt = stunned
+    ? 0.22 + Math.sin(time * 16) * 0.05
+    : windup
+      ? -0.09
+      : p2
+        ? Math.sin(time * 3.1) * 0.075
+        : Math.sin(time * 1.5 + 0.9) * 0.04;
+  const hitRecoil = flash ? -5.5 : 0;
+  const p2Tremor = p2 && !flash ? Math.sin(time * 29) * 0.9 : 0;
+  const strideAmt = isMoving ? 1 : 0.08;
+  const stride = Math.sin(boss.legPhase) * 16 * strideAmt;
+  const kneeLift = Math.max(0, Math.cos(boss.legPhase)) * 7 * strideAmt;
+  const kneeLiftBack = Math.max(0, -Math.cos(boss.legPhase)) * 7 * strideAmt;
+  const shoulderCounterBob = Math.cos(time * breathFreq) * 2.0;
 
   ctx.save();
-  // Grounded arena shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.62)';
+  // Grounded arena shadow with subtle breathing scale
+  ctx.fillStyle = 'rgba(0,0,0,0.68)';
   const groundDist = Math.max(0, boss.floorY - (boss.y + boss.h));
-  const shScale = Math.max(0.45, 1 - groundDist / 380);
+  const shScale = Math.max(0.42, 1 - groundDist / 380);
   ctx.beginPath();
-  ctx.ellipse(cx, boss.floorY + 2, 68 * shScale, 12 * shScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(
+    cx,
+    boss.floorY + 3,
+    (74 + breath * 2.5) * shScale,
+    13 * shScale,
+    0,
+    0,
+    Math.PI * 2
+  );
   ctx.fill();
 
-  ctx.translate(cx, cy);
+  ctx.translate(cx + hitRecoil * boss.facing + p2Tremor, cy);
   if (move === 'ko') {
-    const t = Math.max(0, boss.koTimer / 2.2);
-    ctx.globalAlpha = t;
-    ctx.translate((Math.random() - 0.5) * 6, (1 - t) * 18);
+    const t = Math.max(0, Math.min(1, boss.koTimer / 3.0));
+    const kneel = Math.min(1, (1 - t) * 3.8);
+    ctx.translate(Math.sin(time * 26) * 2.2 * kneel, kneel * 22);
+    ctx.rotate(boss.facing * kneel * 0.14);
   }
   ctx.scale(boss.facing, 1);
 
-  const bob = stunned ? Math.sin(time * 22) * 1.5 : Math.sin(boss.animTime * (p2 ? 5.2 : 3.2)) * 3.5;
+  // Pure eerie white / pale silver starlight aura (no orange/amber in Phase 2)
+  drawGlow(ctx, p2 ? 'ivory' : 'silver', 0, -18 + bob, p2 ? 172 : 122, p2 ? 0.62 : 0.34);
+  if (p2) {
+    drawGlow(ctx, 'ivory', 0, -48 + bob, 134, 0.34 + Math.sin(time * 2.9) * 0.09);
+  }
 
-  // Dramatic starlight aura radiating behind cracked silver armor in Phase 2
-  drawGlow(ctx, p2 ? 'amber' : 'silver', 0, -18 + bob, p2 ? 148 : 118, p2 ? 0.56 : 0.34);
-  if (p2) drawGlow(ctx, 'ivory', 0, -40 + bob, 120, 0.28 + Math.sin(time * 2.4) * 0.08);
-
-  // Tattered liturgical silver-ivory cape billowing behind knight
-  const capeSway = Math.sin(time * 4.5 + boss.legPhase) * 12;
-  ctx.fillStyle = flash ? '#fff' : '#262c3d';
+  // Far-side billowing liturgical cape (2.5D depth behind legs)
+  const capeSway = Math.sin(time * (p2 ? 5.4 : 3.6) + boss.legPhase) * (10 + (isMoving ? 10 : 3));
+  const capeWhip = Math.cos(time * 2.7) * 5;
+  ctx.fillStyle = flash ? '#fff' : '#181c28';
   ctx.beginPath();
-  ctx.moveTo(-22, -46 + bob);
-  ctx.quadraticCurveTo(-68 - capeSway * 0.4, 8 + bob, -62 - capeSway, 70);
-  ctx.lineTo(-24 - capeSway * 0.4, 58);
-  ctx.lineTo(-8, 72);
-  ctx.lineTo(14, 18);
+  ctx.moveTo(-24, -44 + bob);
+  ctx.bezierCurveTo(-56 - capeSway * 0.35, -8 + bob, -76 - capeSway * 0.75, 28 + bob * 0.4, -70 - capeSway, 74);
+  ctx.lineTo(-48 - capeSway * 0.6, 62 + capeWhip * 0.4);
+  ctx.lineTo(-34 - capeSway * 0.4, 77);
+  ctx.lineTo(-14 - capeSway * 0.25, 63);
+  ctx.lineTo(12, 20 + bob);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = p2 ? '#ffd28c' : '#9aa9c4';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = p2 ? 'rgba(244, 248, 255, 0.78)' : '#697691';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Giant articulated silver greaves
-  const stride = Math.sin(boss.legPhase) * 14 * (Math.abs(boss.vx) > 20 ? 1 : 0.15);
-  for (const side of [-1, 1]) {
-    const lx = side * 16 + side * stride;
-    ctx.fillStyle = flash ? '#fff' : '#77839d';
-    ctx.strokeStyle = '#e8eef8';
-    ctx.lineWidth = 1.8;
+  // Inner pale tattered lining strip for depth
+  if (!flash) {
+    ctx.strokeStyle = p2 ? 'rgba(255, 255, 255, 0.62)' : 'rgba(182, 198, 224, 0.42)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(lx - 11, 22 + bob);
-    ctx.lineTo(lx + 11, 22 + bob);
-    ctx.lineTo(lx + 14, 76);
-    ctx.lineTo(lx - 13, 76);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-28, -36 + bob);
+    ctx.quadraticCurveTo(-56 - capeSway * 0.4, 18 + bob * 0.4, -52 - capeSway * 0.8, 66);
     ctx.stroke();
   }
 
-  // Broad sculpted cracked silver cuirass torso
-  const cg = ctx.createLinearGradient(-38, -50, 40, 28);
-  cg.addColorStop(0, flash ? '#ffffff' : '#f2f6ff');
-  cg.addColorStop(0.42, flash ? '#ffffff' : '#97a4bf');
-  cg.addColorStop(0.85, flash ? '#ffffff' : '#3d4558');
-  cg.addColorStop(1, flash ? '#ffffff' : '#1b202e');
-  ctx.fillStyle = cg;
+  // Far-side articulated leg (recessed darker silver for 2.5D depth)
+  const drawGreave = (xOff: number, lift: number, isNear: boolean): void => {
+    const hipY = 18 + bob * 0.7;
+    const kneeY = 46 - lift * 0.55 + bob * 0.35;
+    const footY = 76 - lift;
+
+    // Thigh cuisse
+    ctx.fillStyle = flash ? '#fff' : isNear ? '#7f8da9' : '#434b5f';
+    ctx.strokeStyle = flash ? '#fff' : isNear ? '#eef4ff' : '#8d9cb8';
+    ctx.lineWidth = isNear ? 1.8 : 1.4;
+    ctx.beginPath();
+    ctx.moveTo(xOff - 10, hipY);
+    ctx.lineTo(xOff + 10, hipY);
+    ctx.lineTo(xOff + 11, kneeY);
+    ctx.lineTo(xOff - 9, kneeY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Sculpted greave shin with central ridge
+    ctx.fillStyle = flash ? '#fff' : isNear ? '#96a5c2' : '#4d566c';
+    ctx.beginPath();
+    ctx.moveTo(xOff - 9, kneeY);
+    ctx.lineTo(xOff + 11, kneeY);
+    ctx.lineTo(xOff + 13, footY - 8);
+    ctx.lineTo(xOff - 10, footY - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (!flash && isNear) {
+      ctx.strokeStyle = p2 ? '#ffffff' : 'rgba(240, 246, 255, 0.78)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(xOff + 3, kneeY + 3);
+      ctx.lineTo(xOff + 4, footY - 10);
+      ctx.stroke();
+    }
+
+    // Flared gothic knee-cop (poleyn)
+    ctx.fillStyle = flash ? '#fff' : isNear ? '#cfd8ea' : '#657087';
+    ctx.beginPath();
+    ctx.moveTo(xOff - 11, kneeY - 6);
+    ctx.lineTo(xOff + 12, kneeY - 5);
+    ctx.lineTo(xOff + 15, kneeY + 4);
+    ctx.lineTo(xOff + 2, kneeY + 9);
+    ctx.lineTo(xOff - 12, kneeY + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Armored sabaton foot pointing forward
+    ctx.fillStyle = flash ? '#fff' : isNear ? '#b6c3db' : '#535d73';
+    ctx.beginPath();
+    ctx.moveTo(xOff - 11, footY - 8);
+    ctx.lineTo(xOff + 12, footY - 8);
+    ctx.lineTo(xOff + 22, footY);
+    ctx.lineTo(xOff - 12, footY + 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  drawGreave(-14 - stride * 0.88, kneeLiftBack, false);
+  drawGreave(14 + stride * 0.88, kneeLift, true);
+
+  // Upper body pivot for breathing, anticipation crouch, and attack lean
+  ctx.save();
+  ctx.translate(0, 20 + bob);
+  ctx.rotate(torsoTilt);
+  ctx.translate(0, -20);
+
+  // Far-side flared gothic pauldron (behind torso for 2.5D layering)
+  ctx.save();
+  ctx.translate(-26, -34 + shoulderCounterBob);
+  ctx.rotate(-0.08 + (windup ? -0.18 : 0));
+  ctx.fillStyle = flash ? '#fff' : '#697690';
+  ctx.strokeStyle = flash ? '#fff' : p2 ? '#f4f8ff' : '#c4d0e6';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(-34, -46 + bob);
-  ctx.lineTo(34, -46 + bob);
-  ctx.lineTo(26, 26 + bob);
-  ctx.lineTo(0, 36 + bob);
-  ctx.lineTo(-26, 26 + bob);
+  ctx.moveTo(6, -12);
+  ctx.quadraticCurveTo(-24, -22, -28, 12);
+  ctx.lineTo(-10, 18);
+  ctx.lineTo(8, 10);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = flash ? '#fff' : p2 ? '#ffdfa8' : '#eef3fc';
+  ctx.stroke();
+  ctx.restore();
+
+  // Layered armored faulds / tassets skirt plates hanging from waist
+  const fauldSway = Math.sin(time * 3.1 + boss.legPhase) * (isMoving ? 4.5 : 1.5);
+  for (let i = -2; i <= 2; i++) {
+    const fx = i * 10;
+    const isEdge = Math.abs(i) === 2;
+    ctx.fillStyle = flash ? '#fff' : i < 0 ? '#525d75' : isEdge ? '#7f8ca7' : '#a8b5cf';
+    ctx.strokeStyle = flash ? '#fff' : p2 ? '#f4f8ff' : '#dce6f7';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(fx - 6, 16);
+    ctx.lineTo(fx + 6, 16);
+    ctx.lineTo(fx + 7 + fauldSway * 0.4, 38 - Math.abs(i) * 2.5);
+    ctx.lineTo(fx - 5 + fauldSway * 0.4, 38 - Math.abs(i) * 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!flash) {
+      ctx.fillStyle = p2 ? '#ffffff' : '#e8f0ff';
+      ctx.beginPath();
+      ctx.arc(fx + fauldSway * 0.25, 32 - Math.abs(i) * 2, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Sculpted 2.5D cracked silver cuirass torso (with dark far flank for cylindrical volume)
+  const cg = ctx.createLinearGradient(-34, -50, 38, 28);
+  cg.addColorStop(0, flash ? '#ffffff' : '#262d3f');
+  cg.addColorStop(0.28, flash ? '#ffffff' : '#6e7c97');
+  cg.addColorStop(0.62, flash ? '#ffffff' : '#eef4ff');
+  cg.addColorStop(0.86, flash ? '#ffffff' : '#9aa8c4');
+  cg.addColorStop(1, flash ? '#ffffff' : '#40485d');
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.moveTo(-31, -46);
+  ctx.lineTo(31, -48);
+  ctx.lineTo(34, -20);
+  ctx.lineTo(24, 22);
+  ctx.lineTo(0, 30);
+  ctx.lineTo(-24, 22);
+  ctx.lineTo(-32, -18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = flash ? '#fff' : p2 ? '#ffffff' : '#eef3fc';
   ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // Embossed Seed of Life breastplate seal
-  drawSeedOfLife(ctx, 0, -12 + bob, 14, p2 ? '#ffe3b2' : '#eef4ff', 1.45, 0, 0.92);
-
-  // Armor fissure cracks glowing pale-white / warm gold as damage mounts
-  if (boss.crackLevel >= 1 || p2) {
-    ctx.strokeStyle = p2 ? '#fff4d6' : '#d8e8ff';
-    ctx.lineWidth = p2 ? 2.4 : 1.5;
+  // Beveled chest ridge & sternal shading for 2.5D relief
+  if (!flash) {
+    ctx.fillStyle = 'rgba(22, 27, 40, 0.34)';
     ctx.beginPath();
-    ctx.moveTo(-22, -32 + bob);
-    ctx.lineTo(-6, -10 + bob);
-    ctx.lineTo(14, 14 + bob);
-    ctx.moveTo(22, -30 + bob);
-    ctx.lineTo(6, -16 + bob);
-    ctx.lineTo(-16, 18 + bob);
-    ctx.stroke();
+    ctx.moveTo(-31, -46);
+    ctx.lineTo(-10, -47);
+    ctx.lineTo(-12, 24);
+    ctx.lineTo(-24, 22);
+    ctx.lineTo(-32, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ribbed armored belt / waist cinch
+    ctx.fillStyle = '#333b4f';
+    ctx.strokeStyle = p2 ? '#f4f8ff' : '#cfd9ec';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(-25, 13, 50, 7);
+    ctx.strokeRect(-25, 13, 50, 7);
   }
 
-  // The bloom: ivory stalks pushing out of the fissures in Phase 2
-  if (p2) {
-    drawGlow(ctx, 'ivory', 0, -30 + bob, 60, 0.3 + Math.sin(time * 3) * 0.08);
+  // Gorget collar ring framing neck
+  ctx.fillStyle = flash ? '#fff' : '#8594b0';
+  ctx.strokeStyle = flash ? '#fff' : '#f4f8ff';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(2, -46, 20, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Embossed Seed of Life breastplate seal (offset slightly forward for 2.5D turn)
+  drawSeedOfLife(ctx, 5, -15, 14.5, p2 ? '#ffffff' : '#eef4ff', 1.5, p2 ? time * 0.16 : 0, 0.94);
+
+  // Armor fissure cracks glowing pale-white in Phase 2
+  if (boss.crackLevel >= 1 || p2) {
     ctx.save();
-    ctx.translate(0, 0);
-    drawCordycepsStalks(ctx, -14, -30 + bob, 3, 30, time, 7, 1, 7);
-    drawCordycepsStalks(ctx, 16, -18 + bob, 2, 24, time, 3, 0.9, 6);
+    if (p2) {
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 12;
+    }
+    ctx.strokeStyle = p2 ? '#ffffff' : '#d8e8ff';
+    ctx.lineWidth = p2 ? 2.6 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-20, -34);
+    ctx.lineTo(-5, -12);
+    ctx.lineTo(14, 10);
+    ctx.moveTo(22, -32);
+    ctx.lineTo(8, -15);
+    ctx.lineTo(-14, 15);
+    ctx.moveTo(6, -15);
+    ctx.lineTo(18, -2);
+    ctx.stroke();
     ctx.restore();
   }
 
-  // Towering flared gothic silver pauldrons
-  for (const side of [-1, 1]) {
-    ctx.fillStyle = flash ? '#fff' : '#cfd8e8';
-    ctx.strokeStyle = '#eef4ff';
-    ctx.lineWidth = 2;
+  // Pale cordyceps bloom stalks erupting out of fissures in Phase 2
+  if (p2) {
+    drawGlow(ctx, 'ivory', 4, -30, 68, 0.36 + Math.sin(time * 3.4) * 0.1);
+    drawCordycepsStalks(ctx, -14, -32, 3, 34, time, 7, 1, 7);
+    drawCordycepsStalks(ctx, 18, -20, 2, 26, time, 3, 0.9, 6);
+  }
+
+  // Cathedral Crown-Helm with sacred rotating halo & animated head tilt
+  ctx.save();
+  ctx.translate(2, -46);
+  ctx.rotate(headTilt);
+
+  drawSeedOfLife(
+    ctx,
+    -1,
+    -24,
+    p2 ? 24 : 19,
+    p2 ? '#ffffff' : '#dce8ff',
+    p2 ? 1.55 : 1.3,
+    time * (p2 ? 0.92 : 0.25),
+    p2 ? 0.92 : 0.74
+  );
+
+  // Spire finials flanking the crown
+  ctx.fillStyle = flash ? '#fff' : '#c8d3e8';
+  ctx.strokeStyle = flash ? '#fff' : '#f8fbff';
+  ctx.lineWidth = 1.5;
+  for (const fx of [-18, 17]) {
     ctx.beginPath();
-    ctx.moveTo(side * 24, -46 + bob);
-    ctx.quadraticCurveTo(side * 56, -54 + bob, side * 52, -16 + bob);
-    ctx.lineTo(side * 24, -18 + bob);
+    ctx.moveTo(fx - 3, -30);
+    ctx.lineTo(fx + Math.sign(fx) * 3, -52);
+    ctx.lineTo(fx + 4, -26);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   }
 
-  // Cathedral Crown-Helm with sacred silver halo behind it
-  drawSeedOfLife(ctx, 0, -68 + bob, 18, p2 ? '#ffe2ab' : '#dce8ff', 1.3, time * (p2 ? 0.8 : 0.25), 0.72);
-  ctx.fillStyle = flash ? '#fff' : '#dfe7f5';
-  ctx.strokeStyle = '#f8fbff';
+  // Main spire-cone crown helm matching 3D TowerBossIntroScene
+  const hg = ctx.createLinearGradient(-18, -42, 18, 0);
+  hg.addColorStop(0, flash ? '#fff' : '#4a556e');
+  hg.addColorStop(0.5, flash ? '#fff' : '#eef4ff');
+  hg.addColorStop(1, flash ? '#fff' : '#96a5c2');
+  ctx.fillStyle = hg;
+  ctx.strokeStyle = flash ? '#fff' : '#f8fbff';
   ctx.lineWidth = 2.0;
   ctx.beginPath();
-  ctx.moveTo(-18, -44 + bob);
-  ctx.lineTo(-19, -76 + bob);
-  ctx.lineTo(-7, -96 + bob);
-  ctx.lineTo(0, -106 + bob);
-  ctx.lineTo(7, -96 + bob);
-  ctx.lineTo(19, -76 + bob);
-  ctx.lineTo(18, -44 + bob);
+  ctx.moveTo(-17, 2);
+  ctx.lineTo(-19, -30);
+  ctx.lineTo(-9, -48);
+  ctx.lineTo(0, -66);
+  ctx.lineTo(9, -48);
+  ctx.lineTo(19, -30);
+  ctx.lineTo(17, 2);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Glowing vertical visor eye slit + fracture crack
-  drawGlow(ctx, p2 ? 'amber' : 'silver', 6, -68 + bob, p2 ? 28 : 20, 0.9);
-  ctx.fillStyle = p2 ? '#fff4d4' : '#e6f2ff';
-  ctx.fillRect(3, -80 + bob, 5, 22);
-  ctx.fillRect(-1, -71 + bob, 13, 4);
-
-  // Phase 2: the helm splits — only the echo of a crying child remains inside
-  if (p2 || move === 'childWail') {
-    const wail = move === 'childWail' ? 1 : 0;
-    ctx.strokeStyle = 'rgba(20, 22, 30, 0.85)';
-    ctx.lineWidth = 1.6;
+  // Horizontal gothic crown band
+  if (!flash) {
+    ctx.strokeStyle = p2 ? '#ffffff' : '#9fb0ce';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-10, -98 + bob);
-    ctx.lineTo(-2, -86 + bob);
-    ctx.lineTo(-8, -76 + bob);
-    ctx.lineTo(0, -64 + bob);
+    ctx.moveTo(-19, -28);
+    ctx.lineTo(19, -28);
     ctx.stroke();
-    drawGlow(ctx, 'ivory', -4, -80 + bob, 22 + wail * 14, 0.55 + wail * 0.4 + Math.sin(time * 5) * 0.1);
-    ctx.fillStyle = `rgba(250, 248, 244, ${0.55 + wail * 0.4})`;
-    ctx.beginPath();
-    ctx.ellipse(-4, -80 + bob, 5.5, 8, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(40, 40, 48, 0.75)';
-    ctx.beginPath();
-    ctx.arc(-6, -83 + bob, 1.2, 0, Math.PI * 2);
-    ctx.arc(-2, -83 + bob, 1.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(40, 40, 48, 0.7)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(-4, -76 + bob, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    drawCordycepsStalks(ctx, 4, -100 + bob, 3, 26, time, 5, 1, 6);
   }
 
-  // Colossal Bell-Hammer with Seed of Life emblem!
-  let targetHammer = boss.hammerAngle ?? (windup ? -1.4 : -0.4);
-  if (move === 'sporeCall') targetHammer = boss.moveStage === 'windup' ? -2.4 : -2.6;
-  if (move === 'grandCarillon') targetHammer = boss.moveStage === 'windup' ? -1.8 : 1.25;
+  // Glowing cross-slit visor (pure blazing white in Phase 2)
+  drawGlow(ctx, 'ivory', 6, -22, p2 ? 36 : 22, p2 ? 0.96 : 0.85);
+  ctx.fillStyle = p2 ? '#ffffff' : '#e6f2ff';
+  ctx.fillRect(3, -34, 5.5, 22);
+  ctx.fillRect(-1, -25, 13.5, 4);
+
+  // Phase 2: fractured helm revealing the echo of a crying child inside
+  if (p2 || move === 'childWail') {
+    const wail = move === 'childWail' ? 1 : 0;
+    ctx.strokeStyle = 'rgba(20, 24, 34, 0.88)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-11, -50);
+    ctx.lineTo(-2, -39);
+    ctx.lineTo(-8, -28);
+    ctx.lineTo(0, -16);
+    ctx.stroke();
+    drawGlow(ctx, 'ivory', -4, -33, 24 + wail * 16, 0.62 + wail * 0.36 + Math.sin(time * 5.2) * 0.1);
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.65 + wail * 0.35})`;
+    ctx.beginPath();
+    ctx.ellipse(-4, -33, 5.6, 8.2, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(30, 34, 46, 0.82)';
+    ctx.beginPath();
+    ctx.arc(-6, -36, 1.25, 0, Math.PI * 2);
+    ctx.arc(-2, -36, 1.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(30, 34, 46, 0.78)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(-4, -29, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    drawCordycepsStalks(ctx, 4, -56, 3, 28, time, 5, 1, 6);
+  }
+  ctx.restore(); // end helm
+
+  // Near-side tiered gothic pauldron with rivets & pale stalks
   ctx.save();
-  ctx.translate(18, -14 + bob);
-  ctx.rotate(targetHammer);
-
-  // Chain links trailing from the haft back to the knight's gauntlet
-  ctx.strokeStyle = '#4e5669';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 4]);
+  ctx.translate(25, -36 - shoulderCounterBob * 0.7);
+  ctx.rotate(0.06 + (windup ? -0.22 : activeAtk ? 0.16 : 0));
+  ctx.fillStyle = flash ? '#fff' : '#dce6f5';
+  ctx.strokeStyle = flash ? '#fff' : '#ffffff';
+  ctx.lineWidth = 2.0;
   ctx.beginPath();
-  ctx.moveTo(-4, 20);
-  ctx.lineTo(-4, 44);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Long engraved silver haft
-  ctx.fillStyle = '#4e5669';
-  ctx.strokeStyle = '#dce4f2';
-  ctx.lineWidth = 1.8;
-  ctx.fillRect(-6, -124, 12, 166);
-  ctx.strokeRect(-6, -124, 12, 166);
-
-  // Massive Cathedral Bell Hammerhead
-  ctx.translate(0, -118);
-  const hGrad = ctx.createLinearGradient(-34, -22, 34, 22);
-  hGrad.addColorStop(0, flash ? '#fff' : '#535e78');
-  hGrad.addColorStop(0.35, flash ? '#fff' : '#f2f6ff');
-  hGrad.addColorStop(0.7, flash ? '#fff' : '#8d9cb8');
-  hGrad.addColorStop(1, flash ? '#fff' : '#2d3447');
-  ctx.fillStyle = hGrad;
-  ctx.beginPath();
-  ctx.moveTo(-22, -26);
-  ctx.quadraticCurveTo(0, -34, 22, -26);
-  ctx.lineTo(38, 18);
-  ctx.quadraticCurveTo(0, 32, -38, 18);
+  ctx.moveTo(-6, -13);
+  ctx.quadraticCurveTo(30, -24, 30, 14);
+  ctx.lineTo(12, 22);
+  ctx.lineTo(-4, 14);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = p2 ? '#ffdfa8' : '#ffffff';
-  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  // Second overlapping lower pauldron lame
+  ctx.fillStyle = flash ? '#fff' : '#9fb0cc';
+  ctx.beginPath();
+  ctx.moveTo(-2, 6);
+  ctx.quadraticCurveTo(28, 2, 28, 20);
+  ctx.lineTo(8, 26);
+  ctx.lineTo(-4, 17);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  if (!flash) {
+    ctx.fillStyle = p2 ? '#ffffff' : '#f4f8ff';
+    ctx.beginPath();
+    ctx.arc(8, -2, 1.8, 0, Math.PI * 2);
+    ctx.arc(19, 4, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (p2) {
+    drawCordycepsStalks(ctx, 14, -14, 2, 24, time, 11, 0.85, 5);
+  }
+  ctx.restore();
+
+  // Colossal Bell-Hammer with Seed of Life emblem & articulated gauntlet grip
+  let targetHammer = boss.hammerAngle ?? (windup ? -1.45 : -0.4);
+  if (move === 'sporeCall') targetHammer = boss.moveStage === 'windup' ? -2.42 : -2.62;
+  if (move === 'grandCarillon') targetHammer = boss.moveStage === 'windup' ? -1.85 : 1.28;
+  ctx.save();
+  ctx.translate(18, -14);
+  ctx.rotate(targetHammer);
+
+  // Linked 2.5D chain hanging from lower haft
+  ctx.strokeStyle = '#6f7c96';
+  ctx.lineWidth = 2.1;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.ellipse(-4, 26 + i * 8, 2.5, 4.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Long engraved silver haft
+  ctx.fillStyle = flash ? '#fff' : '#434b5f';
+  ctx.strokeStyle = flash ? '#fff' : '#e6eefc';
+  ctx.lineWidth = 1.8;
+  ctx.fillRect(-6, -128, 12, 174);
+  ctx.strokeRect(-6, -128, 12, 174);
+
+  // Gauntleted hand clasping the haft
+  ctx.fillStyle = flash ? '#fff' : '#bcc8df';
+  ctx.strokeStyle = flash ? '#fff' : '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-9, -12, 18, 14, 4);
+  ctx.fill();
   ctx.stroke();
 
-  // Seed of Life relief stamped right onto the Bell Hammerhead!
-  drawSeedOfLife(ctx, 0, -2, 13.5, p2 ? '#fff4d4' : '#ffffff', 1.5, 0, 0.96);
+  // Secondary gauntlet supporting further up the haft
+  ctx.fillStyle = flash ? '#fff' : '#8594b0';
+  ctx.beginPath();
+  ctx.roundRect(-8, -42, 16, 12, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  // Massive Cathedral Bell Hammerhead with flared lip
+  ctx.translate(0, -122);
+  if (p2) {
+    drawGlow(ctx, 'ivory', 0, -2, 68, 0.36 + Math.sin(time * 4.2) * 0.1);
+  }
+  const hGrad = ctx.createLinearGradient(-38, -26, 38, 26);
+  hGrad.addColorStop(0, flash ? '#fff' : '#3d465b');
+  hGrad.addColorStop(0.32, flash ? '#fff' : '#f4f8ff');
+  hGrad.addColorStop(0.68, flash ? '#fff' : '#96a5c2');
+  hGrad.addColorStop(1, flash ? '#fff' : '#252b3b');
+  ctx.fillStyle = hGrad;
+  ctx.beginPath();
+  ctx.moveTo(-22, -28);
+  ctx.quadraticCurveTo(0, -37, 22, -28);
+  ctx.lineTo(39, 17);
+  ctx.quadraticCurveTo(0, 34, -39, 17);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = p2 ? '#ffffff' : '#f4f8ff';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Bell clapper rim lip under the bell
+  ctx.strokeStyle = p2 ? '#ffffff' : '#c8d6ef';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.quadraticCurveTo(0, 34, 34, 21);
+  ctx.moveTo(-34, 21);
+  ctx.quadraticCurveTo(0, 37, 34, 21);
+  ctx.stroke();
+
+  // Seed of Life relief stamped right onto the Bell Hammerhead
+  drawSeedOfLife(ctx, 0, -2, 14.5, '#ffffff', 1.6, p2 ? time * 0.25 : 0, 0.98);
 
   ctx.restore(); // end hammer
+  ctx.restore(); // end upper body pivot
   ctx.restore(); // end boss
 
   if (stunned) {
@@ -1605,8 +2242,78 @@ export function drawTowerMadmanNpc(
   y: number,
   facing: 1 | -1,
   time: number,
-  drawGlow: DrawGlowFn
+  drawGlow: DrawGlowFn,
+  killed = false
 ): void {
+  if (killed) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Torn silver wings splayed flat & motionless on the stone floor
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 12, -8);
+      ctx.rotate(side * 0.14);
+      ctx.fillStyle = 'rgba(84, 92, 114, 0.72)';
+      ctx.strokeStyle = 'rgba(176, 186, 208, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(side * 24, -14, side * 42, -4);
+      ctx.lineTo(side * 34, 6);
+      ctx.lineTo(side * 6, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Folded crumpled silver-slate mantle resting motionless
+    ctx.fillStyle = '#2b3144';
+    ctx.strokeStyle = '#9aa6c0';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-6, -10, 34, 12, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8b96ae';
+    ctx.beginPath();
+    ctx.moveTo(-36, -6);
+    ctx.quadraticCurveTo(-10, -24, 24, -10);
+    ctx.lineTo(28, -2);
+    ctx.lineTo(-34, -2);
+    ctx.closePath();
+    ctx.fill();
+    // Slashed cracked empty bell-hood resting beside robe (no face glow)
+    ctx.fillStyle = '#b4bfd6';
+    ctx.strokeStyle = '#232838';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(28, -11, 12, Math.PI * 0.9, Math.PI * 2.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Deep diagonal sword cleave scar & wilted fungal stalks
+    ctx.strokeStyle = '#18141c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, -18);
+    ctx.lineTo(36, -6);
+    ctx.stroke();
+    // Dropped silent small silver hand-bell beside him
+    ctx.fillStyle = '#c8d0e0';
+    ctx.strokeStyle = '#626c84';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-48, -4);
+    ctx.quadraticCurveTo(-42, -13, -36, -4);
+    ctx.lineTo(-34, 0);
+    ctx.lineTo(-50, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
   const pulse = 0.65 + Math.sin(time * 5.2) * 0.35;
   const shiver = Math.sin(time * 18) * 0.9;
   ctx.save();

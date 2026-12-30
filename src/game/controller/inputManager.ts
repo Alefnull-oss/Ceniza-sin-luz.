@@ -96,7 +96,9 @@ export class InputManager {
       this.ctx.activeDialogue ||
       this.ctx.activeDiscovery ||
       this.ctx.mapOpen ||
-      this.ctx.inventoryOpen
+      this.ctx.inventoryOpen ||
+      this.ctx.player.sitState === 'waiting' ||
+      this.ctx.player.sitState === 'sittingDown'
     ) return;
     if (e.button === 0) {
       this.ctx.player.slashBufferTimer = PHYSICS.slashBufferDuration;
@@ -156,7 +158,11 @@ export class InputManager {
     }
 
     if (code === 'Escape' || code === 'KeyP') {
-      if (this.ctx.inventoryOpen) {
+      if (
+        this.ctx.inventoryOpen ||
+        this.ctx.player.sitState === 'waiting' ||
+        this.ctx.player.sitState === 'sittingDown'
+      ) {
         this.actions.closeInventory();
         return;
       }

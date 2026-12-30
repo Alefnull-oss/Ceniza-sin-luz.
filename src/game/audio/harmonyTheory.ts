@@ -394,6 +394,29 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         metalPulse: getPattern(6, 12),
       };
 
+    case 'dome':
+      return {
+        bpm: 84,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C# locrian',
+        // Grinding C#1 + D1 minor-second + G1 tritone sub-bass drone
+        droneMidis: [37, 38, 43],
+        windLevel: 0.036,
+        droneLevel: 0.148,
+        reverbWet: 0.78,
+        delayWet: 0.36,
+        // Unsettling Reborn-inspired ritual stasis with minor-second & tritone friction
+        progressionA: ['C#m', 'Dmaj7#11/C#', 'Gm/C#', 'C#dim7'],
+        progressionB: ['C#dim7', 'G#7b9/C#', 'Dmaj7/C#', 'C#m'],
+        melodyA: [0, null, null, 1, null, null, 4, null, null, 3, null, 1, null, null, 0, null],
+        melodyB: [0, null, 4, null, 5, null, 4, 1, null, null, 6, null, 4, null, 1, null],
+        chimePattern: [null, null, 7, null, null, null, null, 8, null, null, null, null, 10, null, null, 7],
+        harpPulse: getPattern(3, 16),
+        drumPulse: getPattern(3, 16),
+        metalPulse: getPattern(7, 16),
+      };
+
     case 'victory':
       return {
         bpm: 76,
@@ -413,6 +436,90 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         harpPulse: getPattern(6, 16),
         drumPulse: getPattern(2, 16),
         metalPulse: getPattern(4, 16),
+      };
+
+    case 'crimsonCaves':
+      return {
+        bpm: 86,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'D hungarian minor',
+        droneMidis: [38, 38, 45],
+        windLevel: 0.032,
+        droneLevel: 0.125,
+        reverbWet: 0.72,
+        delayWet: 0.36,
+        progressionA: ['Dm', 'A7/C#', 'Bb', 'Em7b5'],
+        progressionB: ['Dm9', 'Gm', 'F#dim7', 'A7b9'],
+        melodyA: [0, null, 2, 3, null, 4, 6, null, 5, null, 3, 2, 1, null, 0, null],
+        melodyB: [4, 6, null, 5, 4, null, 2, 3, 2, null, 0, null, -1, null, 0, null],
+        chimePattern: [null, null, 7, null, null, null, 11, null, null, 10, null, null, 7, null, null, null],
+        harpPulse: getPattern(6, 16),
+        drumPulse: getPattern(5, 16),
+        metalPulse: getPattern(4, 16),
+      };
+
+    case 'cenote':
+      return {
+        bpm: 58,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C lydian',
+        droneMidis: [36, 43, 48],
+        windLevel: 0.018,
+        droneLevel: 0.048,
+        reverbWet: 0.82,
+        delayWet: 0.44,
+        progressionA: ['Cmaj9', 'D/C', 'Am11', 'Gmaj7'],
+        progressionB: ['Fmaj7#11', 'Em9', 'Cmaj7', 'Bm7'],
+        melodyA: [0, null, null, 4, 6, null, null, 7, null, 6, null, 4, null, 2, null, null],
+        melodyB: [7, null, null, 6, 4, null, 3, null, 4, null, 6, null, 7, null, null, null],
+        chimePattern: [7, null, null, 9, null, 11, null, 12, null, null, 11, null, 9, null, 7, null],
+        harpPulse: getPattern(7, 16),
+        drumPulse: getPattern(1, 16),
+        metalPulse: getPattern(3, 16),
+      };
+
+    case 'antCity':
+      return {
+        bpm: 102,
+        stepsPerBar: 12,
+        subdivision: '8n',
+        scaleName: 'A dorian',
+        droneMidis: [33, 40, 45],
+        windLevel: 0.025,
+        droneLevel: 0.088,
+        reverbWet: 0.56,
+        delayWet: 0.24,
+        progressionA: ['Am9', 'D9', 'Gmaj7', 'Em7'],
+        progressionB: ['Am9', 'C6', 'D7sus4', 'E7sus4'],
+        melodyA: [0, 2, 4, null, 6, 4, 2, 0, 4, 5, 4, null],
+        melodyB: [7, null, 6, 4, 5, 4, 2, 4, 6, 4, 2, null],
+        chimePattern: [7, null, 9, null, 11, null, 9, null, 12, null, 11, null],
+        harpPulse: getPattern(7, 12),
+        drumPulse: getPattern(5, 12),
+        metalPulse: getPattern(5, 12),
+      };
+
+    case 'silence':
+      return {
+        bpm: 44,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C# locrian',
+        droneMidis: [25, 25, 25],
+        windLevel: 0.003,
+        droneLevel: 0.006,
+        reverbWet: 0.85,
+        delayWet: 0.1,
+        progressionA: ['C#m', 'C#m', 'C#m', 'C#m'],
+        progressionB: ['C#m', 'C#m', 'C#m', 'C#m'],
+        melodyA: Array(16).fill(null) as Array<number | null>,
+        melodyB: Array(16).fill(null) as Array<number | null>,
+        chimePattern: Array(16).fill(null) as Array<number | null>,
+        harpPulse: Array(16).fill(0) as number[],
+        drumPulse: Array(16).fill(0) as number[],
+        metalPulse: Array(16).fill(0) as number[],
       };
   }
 }

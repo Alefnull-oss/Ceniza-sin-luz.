@@ -57,8 +57,8 @@ export const UPPER_ROOMS: Pick<
         y: 490,
         w: 36,
         h: 210,
-        hp: 3,
-        maxHp: 3,
+        hp: 2,
+        maxHp: 2,
         orientation: 'vertical',
       },
     ],
@@ -109,6 +109,7 @@ export const UPPER_ROOMS: Pick<
         lines: [
           'Desde esta bóveda medimos la altura exacta de cada hilo colgado sobre la sal.',
           'Al este sellamos el antiguo invernadero: las esporas blancas comenzaron a abrir ojos propios.',
+          'Mucho más abajo, tras las fosas de sal y la galería hundida, dicen que la piedra aún guarda un calor extraño.',
         ],
       },
     ],

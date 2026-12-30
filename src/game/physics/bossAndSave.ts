@@ -156,7 +156,15 @@ export function parseSaveData(raw: string | null): SaveData | null {
       towerBossDefeated: Boolean(parsed.towerBossDefeated),
       towerBossIntroSeen: Boolean(parsed.towerBossIntroSeen),
       towerGateIntroSeen: Boolean(parsed.towerGateIntroSeen),
+      towerExitIntroSeen: Boolean(parsed.towerExitIntroSeen),
+      crimsonGateExploded: Boolean(parsed.crimsonGateExploded),
       domeNpcMet: Boolean(parsed.domeNpcMet),
+      domeWatcherKilled: Boolean(parsed.domeWatcherKilled),
+      hasHarkenbell: Boolean(parsed.hasHarkenbell),
+      equippedWeapon:
+        parsed.equippedWeapon === 'harkenbell' && Boolean(parsed.hasHarkenbell)
+          ? 'harkenbell'
+          : 'greatsword',
     };
   } catch {
     return null;
@@ -182,6 +190,8 @@ export function computeStarTruthLevel(
     visitedRooms.has('nido_estelar') ||
     visitedRooms.has('atalaya_vestibulo') ||
     visitedRooms.has('atalaya_cupula') ||
+    visitedRooms.has('umbral_escarlata') ||
+    visitedRooms.has('ciudad_hormigas') ||
     readTablets.has('lore_nido_final') ||
     readTablets.has('lore_invernadero_1') ||
     readTablets.has('lore_atalaya_himno')

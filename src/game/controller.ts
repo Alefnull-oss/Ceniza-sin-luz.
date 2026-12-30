@@ -49,6 +49,7 @@ import type {
   RoomDef,
   RoomId,
   StarmakerChoice,
+  WeaponId,
 } from './types';
 import { WORLD_ROOMS, getRoom } from './world';
 
@@ -90,8 +91,16 @@ export class GameController implements ControllerContext {
   public towerBossDefeated = false;
   public towerBossIntroSeen = false;
   public towerGateIntroSeen = false;
+  public towerExitIntroSeen = false;
+  public crimsonGateExploded = false;
+  public gateSceneMode: 'enter' | 'exit' = 'enter';
   public domeNpcMet = false;
+  public domeWatcherKilled = false;
+  public domeSceneMode: 'dialogue' | 'execution' = 'dialogue';
+  public hasHarkenbell = false;
+  public equippedWeapon: WeaponId = 'greatsword';
   public activeBossIntro = false;
+  public activeBossOutro = false;
   public activeDomeScene = false;
   public activeGateIntro = false;
   public bellStates: Record<string, BellRuntimeState> = {};
@@ -157,8 +166,7 @@ export class GameController implements ControllerContext {
         this.emitHud();
       },
       closeInventory: () => {
-        this.inventoryOpen = false;
-        this.emitHud();
+        this.closeInventory();
       },
       pauseGame: () => this.pauseGame(),
       resumeGame: () => this.resumeGame(),
@@ -266,8 +274,16 @@ export class GameController implements ControllerContext {
     this.towerBossDefeated = false;
     this.towerBossIntroSeen = false;
     this.towerGateIntroSeen = false;
+    this.towerExitIntroSeen = false;
+    this.crimsonGateExploded = false;
+    this.gateSceneMode = 'enter';
     this.domeNpcMet = false;
+    this.domeWatcherKilled = false;
+    this.domeSceneMode = 'dialogue';
+    this.hasHarkenbell = false;
+    this.equippedWeapon = 'greatsword';
     this.activeBossIntro = false;
+    this.activeBossOutro = false;
     this.activeDomeScene = false;
     this.activeGateIntro = false;
     this.endingReached = false;
@@ -359,8 +375,16 @@ export class GameController implements ControllerContext {
     this.towerBossDefeated = Boolean(save.towerBossDefeated);
     this.towerBossIntroSeen = Boolean(save.towerBossIntroSeen);
     this.towerGateIntroSeen = Boolean(save.towerGateIntroSeen);
+    this.towerExitIntroSeen = Boolean(save.towerExitIntroSeen);
+    this.crimsonGateExploded = Boolean(save.crimsonGateExploded);
+    this.gateSceneMode = 'enter';
     this.domeNpcMet = Boolean(save.domeNpcMet);
+    this.domeWatcherKilled = Boolean(save.domeWatcherKilled);
+    this.domeSceneMode = 'dialogue';
+    this.hasHarkenbell = Boolean(save.hasHarkenbell);
+    this.equippedWeapon = save.equippedWeapon === 'harkenbell' && this.hasHarkenbell ? 'harkenbell' : 'greatsword';
     this.activeBossIntro = false;
+    this.activeBossOutro = false;
     this.activeDomeScene = false;
     this.activeGateIntro = false;
     this.endingReached = save.endingReached;
@@ -377,6 +401,8 @@ export class GameController implements ControllerContext {
     this.player.nailDamage = save.nailDamage;
     this.player.hasDash = save.hasDash;
     this.player.hasDoubleJump = save.hasDoubleJump;
+    this.player.hasHarkenbell = this.hasHarkenbell;
+    this.player.equippedWeapon = this.equippedWeapon;
     this.player.checkpointRoom = save.checkpointRoom;
     this.player.checkpointX = save.checkpointX;
     this.player.checkpointY = save.checkpointY;
@@ -442,8 +468,10 @@ export class GameController implements ControllerContext {
     this.activeDialogue = null;
     this.activeDiscovery = null;
     this.activeBossIntro = false;
+    this.activeBossOutro = false;
     this.activeDomeScene = false;
     this.activeGateIntro = false;
+    this.gateSceneMode = 'enter';
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -463,15 +491,82 @@ export class GameController implements ControllerContext {
 
   public toggleMap(): void {
     this.mapOpen = !this.mapOpen;
-    if (this.mapOpen) this.inventoryOpen = false;
+    if (this.mapOpen) {
+      this.inventoryOpen = false;
+      if (this.player.sitState !== 'none') {
+        this.player.sitState = 'none';
+        this.player.sitTimer = 0;
+      }
+    }
     this.clearInputs();
     this.emitHud();
   }
 
+  public closeInventory(): void {
+    if (this.inventoryOpen) {
+      this.inventoryOpen = false;
+      this.player.sitState = 'standingUp';
+      this.player.sitTimer = 0;
+      this.player.squashX = 0.9;
+      this.player.squashY = 1.1;
+      this.clearInputs();
+      this.emitHud();
+      return;
+    }
+    if (this.player.sitState === 'waiting' || this.player.sitState === 'sittingDown') {
+      this.player.sitState = 'standingUp';
+      this.player.sitTimer = 0;
+      this.clearInputs();
+      this.emitHud();
+    }
+  }
+
   public toggleInventory(): void {
-    this.inventoryOpen = !this.inventoryOpen;
-    if (this.inventoryOpen) this.mapOpen = false;
+    if (this.phase !== 'playing') return;
+    if (this.inventoryOpen) {
+      this.closeInventory();
+      return;
+    }
+    if (this.player.sitState === 'waiting' || this.player.sitState === 'sittingDown') {
+      this.closeInventory();
+      return;
+    }
+    if (
+      this.activeLore ||
+      this.activeDialogue ||
+      this.activeDiscovery ||
+      this.transition ||
+      this.defeatBeatTimer > 0
+    ) {
+      return;
+    }
+
+    this.mapOpen = false;
     this.clearInputs();
+    this.player.healing = false;
+    this.player.healTimer = 0;
+    this.player.crouching = false;
+    this.player.slashTimer = 0;
+    this.player.dashTimer = 0;
+    this.player.rollTimer = 0;
+    this.player.diveActive = false;
+    this.player.sitTimer = 0;
+
+    if (this.player.grounded) {
+      this.player.sitState = 'sittingDown';
+      this.audio.playFootstep(0.14);
+      this.burstParticles(
+        this.player.x + this.player.w / 2,
+        this.player.y + this.player.h,
+        5,
+        '#8f8984',
+        60,
+        140,
+        'dust'
+      );
+    } else {
+      this.player.sitState = 'waiting';
+    }
     this.emitHud();
   }
 
@@ -506,6 +601,20 @@ export class GameController implements ControllerContext {
 
     if (chosen.setsStarmakerChoice) {
       this.starmakerChoice = chosen.setsStarmakerChoice;
+    }
+
+    if (chosen.recordsFlags) {
+      for (const flag of chosen.recordsFlags) {
+        this.talkedNpcs.add(flag);
+      }
+    }
+
+    if (chosen.completesQuest === 'markQuest') {
+      this.player.maxHp += 1;
+      this.player.hp = this.player.maxHp;
+      this.relicsFound += 1;
+      this.audio.playDiscovery();
+      this.burstParticles(this.player.x + this.player.w * 0.5, this.player.y + 12, 24, '#ff7a84', 200, -50, 'soul');
     }
 
     if (chosen.recruitsExplorer && !this.explorerRecruited && this.relicsFound - this.relicsSpent >= 1) {
@@ -597,6 +706,8 @@ export class GameController implements ControllerContext {
     this.player.y = spawnY;
     this.player.airPeakY = spawnY;
     this.player.maxAirFallSpeed = 0;
+    this.player.sitState = 'none';
+    this.player.sitTimer = 0;
     this.player.cloakPoints = Array.from({ length: 6 }, (_, i) => ({
       x: spawnX + 14,
       y: spawnY + 14 + i * 7,
@@ -615,7 +726,7 @@ export class GameController implements ControllerContext {
         swingVel: 0,
       };
     }
-    this.enemies = spawnEnemiesForRoom(this.room);
+    this.enemies = spawnEnemiesForRoom(this.room, this.crimsonGateExploded);
     const bossAlreadyDefeated = this.room.bossKind === 'bellKnight' ? this.towerBossDefeated : this.bossDefeated;
     this.boss = createBossState(this.room, bossAlreadyDefeated);
     syncCompanionForRoom(this);
@@ -623,11 +734,13 @@ export class GameController implements ControllerContext {
     const resolvedMood =
       this.phase === 'title'
         ? 'title'
-        : this.room.music === 'boss' && this.bossDefeated
-          ? 'sanctuary'
-          : this.room.music === 'towerBoss' && this.towerBossDefeated
-            ? 'tower'
-            : this.room.music;
+        : this.room.id === 'atalaya_cupula' && this.domeWatcherKilled
+          ? 'silence'
+          : this.room.music === 'boss' && this.bossDefeated
+            ? 'sanctuary'
+            : this.room.music === 'towerBoss' && this.towerBossDefeated
+              ? 'tower'
+              : this.room.music;
     this.audio.setMood(resolvedMood);
     if (this.room.biome === 'fungal' && this.phase !== 'title') {
       this.audio.playWatchfulGaze(1.0);
@@ -658,6 +771,9 @@ export class GameController implements ControllerContext {
   };
 
   public handlePlayerPostHit = (): void => {
+    this.inventoryOpen = false;
+    this.player.sitState = 'none';
+    this.player.sitTimer = 0;
     if (this.player.hp <= 0) {
       this.defeatBeatTimer = 0.65;
       this.deathMessage =
@@ -675,7 +791,13 @@ export class GameController implements ControllerContext {
     const dt = Math.min(rawDt, 0.05);
     this.time += dt;
 
-    if (this.phase === 'intro' || this.activeBossIntro || this.activeDomeScene || this.activeGateIntro) {
+    if (
+      this.phase === 'intro' ||
+      this.activeBossIntro ||
+      this.activeBossOutro ||
+      this.activeDomeScene ||
+      this.activeGateIntro
+    ) {
       this.rafId = requestAnimationFrame(this.loop);
       return;
     }
@@ -710,6 +832,15 @@ export class GameController implements ControllerContext {
           : this.player.y + this.player.h / 2;
       const targetX = this.clampCameraX(focusX - this.viewW / 2);
       const targetY = this.clampCameraY(focusY - this.viewH * 0.42);
+      const damp = 1 - Math.exp(-6.5 * dt);
+      this.cameraX += (targetX - this.cameraX) * damp;
+      this.cameraY += (targetY - this.cameraY) * damp;
+    } else if (this.phase === 'playing' && this.inventoryOpen) {
+      // Keep the seated pilgrim breathing & crimson cloak swaying gently behind the inventory
+      this.player.sitTimer += dt;
+      updateCloak(this, dt);
+      const targetX = this.clampCameraX(this.player.x + this.player.w / 2 - this.viewW / 2);
+      const targetY = this.clampCameraY(this.player.y + this.player.h / 2 - this.viewH * 0.56);
       const damp = 1 - Math.exp(-6.5 * dt);
       this.cameraX += (targetX - this.cameraX) * damp;
       this.cameraY += (targetY - this.cameraY) * damp;
@@ -768,6 +899,9 @@ export class GameController implements ControllerContext {
       dashGhosts: this.dashGhosts,
       bossDefeated: this.bossDefeated,
       towerBossDefeated: this.towerBossDefeated,
+      domeWatcherKilled: this.domeWatcherKilled,
+      crimsonGateExploded: this.crimsonGateExploded,
+      questMarkAccepted: this.talkedNpcs.has('quest_mark_accepted'),
       bellStates: this.bellStates,
       starmakerChoice: this.starmakerChoice,
       npcAnims: this.npcAnims,
@@ -796,12 +930,21 @@ export class GameController implements ControllerContext {
           this.loadRoom(this.transition.targetRoom, this.transition.targetX, this.transition.targetY, true);
           this.persistSave();
           this.transition.stage = 'in';
-          // Act 1.5 — first footsteps inside La Atalaya get a proper 3D entrance, not a plain teleport
+          // Act 1.5 / Act 2 — 3D entrance & exit sequences for La Atalaya
           if (
             this.transition.targetRoom === 'atalaya_portal' &&
             !this.towerGateIntroSeen &&
             this.phase === 'playing'
           ) {
+            this.gateSceneMode = 'enter';
+            this.triggerTowerGateIntro();
+          } else if (
+            this.transition.targetRoom === 'nido_estelar' &&
+            this.domeWatcherKilled &&
+            !this.towerExitIntroSeen &&
+            this.phase === 'playing'
+          ) {
+            this.gateSceneMode = 'exit';
             this.triggerTowerGateIntro();
           }
         }
@@ -884,6 +1027,8 @@ export class GameController implements ControllerContext {
     this.activeBossIntro = false;
     this.towerBossIntroSeen = true;
     this.audio.setDialogueDuck(false);
+    this.player.facing = 1;
+    this.player.openingPoseTimer = 1.85;
     if (this.boss && this.boss.kind === 'bellKnight' && !this.boss.defeated) {
       this.boss.active = true;
       this.audio.playHammerClang(1.0);
@@ -893,11 +1038,58 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
-  public openDomeScene = (): void => {
+  public triggerTowerBossOutro = (): void => {
+    if (this.activeBossOutro) return;
     this.clearInputs();
-    this.activeDomeScene = true;
-    this.domeNpcMet = true;
+    this.activeBossOutro = true;
     this.audio.setDialogueDuck(true);
+    this.emitHud();
+  };
+
+  public finishTowerBossOutro = (): void => {
+    if (!this.activeBossOutro) return;
+    this.activeBossOutro = false;
+    this.audio.setDialogueDuck(false);
+    if (this.boss && this.boss.kind === 'bellKnight') {
+      this.boss.defeated = true;
+      this.boss.move = 'ko';
+      this.boss.koTimer = 0;
+      this.burstParticles(
+        this.boss.x + this.boss.w / 2,
+        this.boss.y + this.boss.h / 2,
+        46,
+        '#eef4ff',
+        290,
+        -40,
+        'spark'
+      );
+      this.burstParticles(
+        this.boss.x + this.boss.w / 2,
+        this.boss.y + this.boss.h / 2,
+        22,
+        '#f4f8ff',
+        230,
+        70,
+        'silk'
+      );
+    }
+    this.towerBossDefeated = true;
+    this.audio.setMood('tower');
+    this.audio.playDiscovery();
+    this.shakeTrauma = 0.55;
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public openDomeScene = (mode: 'dialogue' | 'execution' = 'dialogue'): void => {
+    this.clearInputs();
+    this.domeSceneMode = mode;
+    this.activeDomeScene = true;
+    if (mode === 'dialogue') {
+      this.domeNpcMet = true;
+    }
+    this.audio.setDialogueDuck(false);
+    this.audio.setMood('dome');
     this.persistSave();
     this.emitHud();
   };
@@ -906,12 +1098,52 @@ export class GameController implements ControllerContext {
     if (!this.activeDomeScene) return;
     this.activeDomeScene = false;
     this.audio.setDialogueDuck(false);
+    this.audio.setMood(this.room.id === 'atalaya_cupula' && this.domeWatcherKilled ? 'silence' : this.room.music);
     this.emitHud();
   };
 
-  /** Act 1.5 — plays the 3D "Ascent to La Atalaya" gate cinematic the first time the player arrives */
+  public onDomeFatalStrike = (): void => {
+    this.audio.triggerImmediateDeadSilence();
+    this.audio.playFatalCoupSfx();
+  };
+
+  public finishDomeExecution = (): void => {
+    if (!this.activeDomeScene) return;
+    this.activeDomeScene = false;
+    this.domeSceneMode = 'dialogue';
+    this.domeNpcMet = true;
+    this.domeWatcherKilled = true;
+    this.hasHarkenbell = true;
+    this.equippedWeapon = 'harkenbell';
+    this.player.hasHarkenbell = true;
+    this.player.equippedWeapon = 'harkenbell';
+    this.audio.setDialogueDuck(false);
+    this.audio.setMood('silence');
+    this.activeDiscovery = {
+      title: 'Harkenbell Inaudita',
+      subtitle: 'Arma Despertada',
+      description:
+        '"Para aquellos que tienen oídos para comprender."\n"Pero no se preocupan por escuchar."\n"Yo seré tu luz argenta, y tus ojos testigos."',
+      kind: 'harkenbell',
+    };
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public equipWeapon = (weapon: WeaponId): void => {
+    if (weapon === 'harkenbell' && !this.hasHarkenbell) return;
+    if (this.equippedWeapon === weapon) return;
+    this.equippedWeapon = weapon;
+    this.player.equippedWeapon = weapon;
+    this.audio.playSacredBell(weapon === 'harkenbell' ? 1.18 : 0.78, 0.35);
+    this.persistSave();
+    this.emitHud();
+  };
+
+  /** Act 1.5 / Act 2 — plays the 3D entrance or dark exit sequence at La Atalaya's gate */
   public triggerTowerGateIntro = (): void => {
-    if (this.activeGateIntro || this.towerGateIntroSeen || this.phase !== 'playing') return;
+    const alreadySeen = this.gateSceneMode === 'exit' ? this.towerExitIntroSeen : this.towerGateIntroSeen;
+    if (this.activeGateIntro || alreadySeen || this.phase !== 'playing') return;
     this.clearInputs();
     this.activeGateIntro = true;
     this.fadeAlpha = 1;
@@ -922,7 +1154,12 @@ export class GameController implements ControllerContext {
   public finishTowerGateIntro = (): void => {
     if (!this.activeGateIntro) return;
     this.activeGateIntro = false;
-    this.towerGateIntroSeen = true;
+    if (this.gateSceneMode === 'exit') {
+      this.towerExitIntroSeen = true;
+    } else {
+      this.towerGateIntroSeen = true;
+    }
+    this.gateSceneMode = 'enter';
     this.fadeAlpha = 1;
     this.audio.setDialogueDuck(false);
     this.persistSave();

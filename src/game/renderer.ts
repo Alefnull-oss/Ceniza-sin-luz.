@@ -25,6 +25,7 @@ import {
   drawSacredBells,
   drawTowerBackdrop,
 } from './renderer/towerRenderer';
+import { drawAct2Backdrop, drawWaterZones } from './renderer/act2Renderer';
 import {
   drawCompanion,
   drawNpc,
@@ -35,6 +36,7 @@ import type { GlowKey, RenderState, SkyAssets } from './renderer/types';
 import {
   drawBraziers,
   drawBreakableWalls,
+  drawDropHatchPrompt,
   drawExitHints,
   drawFungalWatcherEyes,
   drawGates,
@@ -95,12 +97,18 @@ export class GameRenderer {
       state.room.id === 'nido_estelar';
     const isFungal = state.room.biome === 'fungal';
     const isTower = state.room.biome === 'tower';
+    const isAct2 =
+      state.room.biome === 'crimsonCaves' ||
+      state.room.biome === 'cenote' ||
+      state.room.biome === 'antCity';
 
-    // 4. Multi-Plane Backdrop: 2.5D Glass Observatory, Tower Belfry, Fungal Cavern, or Obsidian Dunes
+    // 4. Multi-Plane Backdrop: 2.5D Glass Observatory, Tower Belfry, Act 2 Caverns/Cenote/City, Fungal Cavern, or Obsidian Dunes
     if (isObservatory) {
       drawObservatoryBackdrop(ctx, width, height, state);
     } else if (isTower) {
       drawTowerBackdrop(ctx, width, height, state);
+    } else if (isAct2) {
+      drawAct2Backdrop(ctx, width, height, state);
     } else if (isFungal) {
       drawFungalBackdrop(ctx, width, height, state);
     } else {
@@ -132,14 +140,15 @@ export class GameRenderer {
       drawRuinedHouse(ctx, house, state.time, this.drawGlow);
     }
     for (const prop of state.room.props) {
-      drawProp(ctx, prop, state.time, state.starTruthLevel, this.art, this.drawGlow, playerLook);
+      drawProp(ctx, prop, state.time, state.starTruthLevel, this.art, this.drawGlow, playerLook, state.crimsonGateExploded);
     }
 
     // 6. Room Exit Glow Hints
     drawExitHints(ctx, state);
 
-    // 7. Textured Carved Platforms & Terrain
+    // 7. Textured Carved Platforms, Terrain & Aquatic Currents / Cenote Pools
     drawPlatforms(ctx, state, patterns);
+    drawWaterZones(ctx, state, this.drawGlow);
 
     // 8. Breakable Walls
     drawBreakableWalls(ctx, state, this.drawGlow);
@@ -164,6 +173,9 @@ export class GameRenderer {
       if (p.id === 'pickup_nail_atalaya' && state.room.id === 'atalaya_trono' && !state.towerBossDefeated) {
         continue;
       }
+      if (p.kind === 'questCrystal' && !state.questMarkAccepted) {
+        continue;
+      }
       drawPickup(ctx, p, state.time, this.drawGlow);
     }
 
@@ -184,7 +196,7 @@ export class GameRenderer {
     // 14.5 Town NPCs: indoor bugs rendered behind foreground house door frames
     for (const npc of state.room.npcs ?? []) {
       if (!npc.interior) continue;
-      drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook);
+      drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook, state.domeWatcherKilled);
     }
     for (const house of state.room.houses ?? []) {
       drawRuinedHouseForeground(ctx, house);
@@ -192,7 +204,7 @@ export class GameRenderer {
     for (const npc of state.room.npcs ?? []) {
       if (npc.interior) continue;
       if (npc.isRecruitableExplorer && state.explorerRecruited) continue;
-      drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook);
+      drawNpc(ctx, npc, state.time, state.starmakerChoice, this.drawGlow, state.npcAnims?.[npc.id], playerLook, state.domeWatcherKilled);
     }
 
     // 14.8 Active Spider-like Explorer Companion
@@ -212,7 +224,7 @@ export class GameRenderer {
     // 17. Pooled Particle System
     drawParticles(ctx, state.particles);
 
-    // 18. Diegetic World-Space Interact Prompt
+    // 18. Diegetic World-Space Interact / Drop-Through Prompt
     if (state.nearbyInteractable && !state.isTitle) {
       drawInteractPrompt(
         ctx,
@@ -221,6 +233,8 @@ export class GameRenderer {
         state.nearbyInteractable.label,
         state.time
       );
+    } else if (!state.isTitle) {
+      drawDropHatchPrompt(ctx, state);
     }
 
     ctx.restore(); // end world space

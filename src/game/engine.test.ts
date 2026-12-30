@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { updateProjectiles } from './controller/enemySystem';
 import type { ControllerContext } from './controller/types';
 import { WORLD_ROOMS, TOTAL_RELICS, TOTAL_TABLETS } from './world';
-import type { RoomId } from './types';
+import type { EnemyState, RoomId } from './types';
 import {
   PHYSICS,
   applyDamageToPlayer,
@@ -23,9 +23,9 @@ import {
   serializeSaveData,
 } from './physics';
 
-test('world graph has 18 interconnected rooms all reachable from aldea_ceniza', () => {
+test('world graph has 26 interconnected rooms all reachable from aldea_ceniza', () => {
   const roomIds = Object.keys(WORLD_ROOMS) as RoomId[];
-  assert.equal(roomIds.length, 18);
+  assert.equal(roomIds.length, 26);
 
   const visited = new Set<RoomId>(['aldea_ceniza']);
   const queue: RoomId[] = ['aldea_ceniza'];
@@ -237,7 +237,7 @@ test('wall-jump pushes away from wall and roll grants dodge i-frames', () => {
 
 test('music harmony theory builds valid Tonal voicings and Euclidean rhythms for all moods', async () => {
   const { buildBarHarmony, getMoodScoreProfile } = await import('./audio/harmonyTheory');
-  const moods = ['title', 'town', 'desert', 'depths', 'sanctuary', 'observatory', 'fungal', 'boss', 'victory'] as const;
+  const moods = ['title', 'town', 'desert', 'depths', 'sanctuary', 'observatory', 'fungal', 'dome', 'silence', 'boss', 'tower', 'towerBoss', 'crimsonCaves', 'cenote', 'antCity', 'victory'] as const;
 
   for (const mood of moods) {
     const profile = getMoodScoreProfile(mood);
@@ -263,29 +263,45 @@ test('AtmosphericMusicDirector schedules valid finite AudioParams across all moo
   let stoppedOscs = 0;
   let startedBuffers = 0;
 
-  const makeParam = (initial = 0) => {
+  const makeParam = (initial = 0, isGain = false) => {
     let lastVal = initial;
     let lastTime = 0;
+    let rampStarted = false;
     return {
-      value: initial,
+      get value() {
+        return lastVal;
+      },
+      set value(v: number) {
+        assert.ok(Number.isFinite(v));
+        lastVal = v;
+      },
       setValueAtTime(v: number, t: number) {
         assert.ok(Number.isFinite(v) && Number.isFinite(t) && t >= 0);
+        if (isGain && rampStarted && Math.abs(v - lastVal) > 0.001) {
+          assert.fail(`Abrupt gain step jump detected: ${lastVal} -> ${v} at t=${t}`);
+        }
         lastVal = v;
         lastTime = t;
       },
       linearRampToValueAtTime(v: number, t: number) {
         assert.ok(Number.isFinite(v) && Number.isFinite(t) && t >= lastTime);
+        rampStarted = true;
         lastVal = v;
         lastTime = t;
       },
       exponentialRampToValueAtTime(v: number, t: number) {
         assert.ok(v > 0 && lastVal > 0, `Invalid exp ramp ${lastVal} -> ${v}`);
         assert.ok(Number.isFinite(v) && Number.isFinite(t) && t >= lastTime);
+        rampStarted = true;
         lastVal = v;
         lastTime = t;
       },
       setTargetAtTime(v: number, t: number, tau: number) {
         assert.ok(Number.isFinite(v) && Number.isFinite(t) && tau > 0);
+        lastVal = v;
+      },
+      cancelAndHoldAtTime(t: number) {
+        assert.ok(Number.isFinite(t) && t >= 0);
       },
     };
   };
@@ -306,7 +322,7 @@ test('AtmosphericMusicDirector schedules valid finite AudioParams across all moo
       const chs = Array.from({ length: channels }, () => new Float32Array(length));
       return { getChannelData: (c: number) => chs[c] };
     },
-    createGain: () => makeNode({ gain: makeParam(1) }),
+    createGain: () => makeNode({ gain: makeParam(1, true) }),
     createBiquadFilter: () => makeNode({ type: 'lowpass', frequency: makeParam(1000), Q: makeParam(1), gain: makeParam(0) }),
     createDynamicsCompressor: () =>
       makeNode({
@@ -352,11 +368,11 @@ test('AtmosphericMusicDirector schedules valid finite AudioParams across all moo
 
   const targetGain = mockCtx.createGain();
   const director = new AtmosphericMusicDirector(mockCtx, targetGain, () => false);
-  const moods = ['title', 'town', 'desert', 'depths', 'sanctuary', 'observatory', 'fungal', 'boss', 'victory'] as const;
+  const moods = ['title', 'town', 'desert', 'depths', 'sanctuary', 'observatory', 'fungal', 'dome', 'silence', 'boss', 'tower', 'towerBoss', 'crimsonCaves', 'cenote', 'antCity', 'victory'] as const;
 
   for (const mood of moods) {
     director.setMood(mood);
-    if (mood === 'boss') director.setBossPhase(2);
+    if (mood === 'boss' || mood === 'towerBoss') director.setBossPhase(2);
     director.renderOfflineWindow(0.05, 8.0);
   }
   director.playDiscoveryChord();
@@ -502,25 +518,27 @@ test('La Atalaya (Acto 1.5) has its own floors, a real Seed Door entrance and lo
   }
 });
 
-test('the wall-jump well in the Nave del Carrillón is climbable with the Act 1.5 kit', () => {
+test('the counterweight wall-jump shaft in the Nave del Carrillón is anchored to the ceiling and climbable', () => {
   const room = WORLD_ROOMS.atalaya_ascenso;
-  // Shaft walls: left inner face x=1920, right inner face x=2060 → 140px gap (wall-jump friendly)
-  const leftWall = room.platforms.find((p) => p.x === 1880 && p.y === 300);
-  const rightWallA = room.platforms.find((p) => p.x === 2060 && p.y === 300);
-  const rightWallB = room.platforms.find((p) => p.x === 2060 && p.y === 600);
-  assert.ok(leftWall && rightWallA && rightWallB);
-  assert.equal(rightWallA.x - (leftWall.x + leftWall.w), 140);
-  // Window out of the well is tall enough for the player (48px) to pass
-  assert.ok(rightWallB.y - (rightWallA.y + rightWallA.h) >= 120);
-  // The well floor is a safe pocket (no spikes inside it)
+  // Shaft walls anchored solidly from floor (y=860) to vaulted ceiling (y=40) with 140px wall-jump gap
+  const leftUpper = room.platforms.find((p) => p.x === 1880 && p.y === 40);
+  const leftLower = room.platforms.find((p) => p.x === 1880 && p.y === 700);
+  const rightUpper = room.platforms.find((p) => p.x === 2060 && p.y === 40);
+  const rightLower = room.platforms.find((p) => p.x === 2060 && p.y === 600);
+  assert.ok(leftUpper && leftLower && rightUpper && rightLower);
+  assert.equal(rightUpper.x - (leftUpper.x + leftUpper.w), 140);
+  // Both west entry arch and east exit arch are tall enough for the player (48px) to pass cleanly
+  assert.ok(leftLower.y - (leftUpper.y + leftUpper.h) >= 120);
+  assert.ok(rightLower.y - (rightUpper.y + rightUpper.h) >= 120);
+  // The shaft floor is a safe pocket (no spikes inside it)
   for (const sp of room.spikes) {
     assert.equal(
       rectsOverlap(sp, { x: 1880, y: 860, w: 220, h: 260 }),
       false,
-      'never place spikes at the bottom of the well'
+      'never place spikes at the bottom of the counterweight shaft'
     );
   }
-  // The secret crown ledge sits above the well's walls and is one-way (drop back down)
+  // The secret crown niche shelf sits inside the upper enclosed shaft and is one-way
   const crown = room.platforms.find((p) => p.y === 280);
   assert.ok(crown && crown.oneWay);
   assert.ok(room.pickups.some((p) => p.id === 'pickup_mask_atalaya' && p.y < 280));
@@ -632,3 +650,538 @@ test('save data round-trips the Act 1.5 gate intro flag', () => {
   assert.deepEqual(parsed.openedGates, ['gate_gran_puerta']);
   assert.equal(parseSaveData(serializeSaveData({ ...(parsed as object), towerGateIntroSeen: undefined } as never))?.towerGateIntroSeen, false);
 });
+
+test('sit-before-inventory state machine sits before opening inventory and resets on damage', async () => {
+  const { getPlayerSitProgress, updatePlayerState } = await import('./controller/playerSystem');
+  const player = createInitialPlayer(340, 652);
+  player.grounded = true;
+  player.sitState = 'sittingDown';
+  player.sitTimer = 0;
+
+  const mockCtx = {
+    room: WORLD_ROOMS.dunas_origen,
+    player,
+    enemies: [],
+    boss: null,
+    projectiles: [],
+    brokenWalls: new Set<string>(),
+    openedGates: new Set<string>(),
+    dashGhosts: [],
+    analogX: 0,
+    jumpWasHeld: false,
+    inventoryOpen: false,
+    shakeTrauma: 0,
+    hitstopTimer: 0,
+    damageTaken: 0,
+    isHeld: () => false,
+    clearInputs: () => {},
+    spawnParticle: () => {},
+    burstParticles: () => {},
+    emitHud: () => {},
+    persistSave: () => {},
+    handlePlayerPostHit: () => {},
+    audio: {
+      playFootstep: () => {},
+      playLand: () => {},
+    },
+  } as unknown as ControllerContext;
+
+  for (let i = 0; i < 10; i++) {
+    updatePlayerState(mockCtx, 0.02);
+  }
+  assert.equal(mockCtx.inventoryOpen, false, 'inventory stays closed while sitting down');
+  assert.equal(player.sitState, 'sittingDown');
+  assert.ok(getPlayerSitProgress(player) > 0 && getPlayerSitProgress(player) < 1);
+
+  for (let i = 0; i < 12; i++) {
+    updatePlayerState(mockCtx, 0.02);
+  }
+  assert.equal(player.sitState, 'seated');
+  assert.equal(getPlayerSitProgress(player), 1);
+  assert.equal(mockCtx.inventoryOpen, true, 'inventory opens once protagonist finishes sitting');
+
+  assert.equal(applyDamageToPlayer(player, 1), true);
+  assert.equal(player.sitState, 'none');
+  assert.equal(getPlayerSitProgress(player), 0);
+});
+
+test('Harkenbell Inaudita hitboxes, faction duality, and save state round-trip cleanly', async () => {
+  const { applyHarkenbellFactionEffect } = await import('./controller/playerSystem');
+  const swordPlayer = createInitialPlayer(400, 500);
+  swordPlayer.slashDir = 'right';
+  const bellPlayer = createInitialPlayer(400, 500);
+  bellPlayer.hasHarkenbell = true;
+  bellPlayer.equippedWeapon = 'harkenbell';
+  bellPlayer.slashDir = 'right';
+
+  const swordRight = getSlashHitbox(swordPlayer);
+  const bellRight = getSlashHitbox(bellPlayer);
+  assert.ok(bellRight.w > swordRight.w, 'Harkenbell must have longer mid-range horizontal reach');
+
+  swordPlayer.slashDir = 'down';
+  bellPlayer.slashDir = 'down';
+  const swordDown = getSlashHitbox(swordPlayer);
+  const bellDown = getSlashHitbox(bellPlayer);
+  assert.ok(bellDown.w < swordDown.w && bellDown.h < swordDown.h, 'Harkenbell down-pogo hitbox must be smaller');
+
+  const crimsonEnemy = {
+    id: 'e_crimson',
+    kind: 'crawler',
+    x: 200,
+    y: 500,
+    w: 42,
+    h: 36,
+    vx: 0,
+    vy: 0,
+    originX: 200,
+    originY: 500,
+    patrolMinX: 100,
+    patrolMaxX: 300,
+    facing: 1,
+    hp: 34,
+    maxHp: 34,
+    state: 'patrol',
+    stateTimer: 1,
+    hitFlashTimer: 0,
+    animTime: 0,
+    knockVx: 0,
+    knockVy: 0,
+    koTimer: 0,
+    burnTimer: 0,
+    burnTickTimer: 0,
+  } as const;
+  const starEnemy = { ...crimsonEnemy, id: 'e_star', kind: 'acolyte' as const, w: 38, h: 68 };
+  const dummyCtx = {
+    spawnParticle: () => {},
+    burstParticles: () => {},
+  } as unknown as ControllerContext;
+
+  const crimsonMut: EnemyState = { ...crimsonEnemy };
+  const starMut: EnemyState = { ...starEnemy };
+  applyHarkenbellFactionEffect(dummyCtx, crimsonMut, false);
+  applyHarkenbellFactionEffect(dummyCtx, starMut, false);
+  assert.ok((crimsonMut.frenzyTimer ?? 0) > 0, 'Crimson enemies are driven into frenzy');
+  assert.ok((starMut.stunTimer ?? 0) > 0, 'Distant Star enemies are silenced/stunned');
+
+  const saved = parseSaveData(
+    serializeSaveData({
+      version: 1,
+      roomId: 'atalaya_cupula',
+      checkpointRoom: 'atalaya_ascenso',
+      checkpointX: 2320,
+      checkpointY: 680,
+      maxHp: 6,
+      maxLucidez: 132,
+      nailDamage: 18,
+      hasDash: true,
+      hasDoubleJump: true,
+      visitedRooms: ['atalaya_cupula'],
+      brokenWalls: [],
+      collectedPickups: [],
+      openedGates: ['gate_gran_puerta'],
+      readTablets: [],
+      litBraziers: [],
+      bossDefeated: true,
+      elapsedSeconds: 510,
+      relicsFound: 2,
+      damageTaken: 4,
+      endingReached: false,
+      domeWatcherKilled: true,
+      hasHarkenbell: true,
+      equippedWeapon: 'harkenbell',
+    })
+  );
+  assert.ok(saved);
+  assert.equal(saved.domeWatcherKilled, true);
+  assert.equal(saved.hasHarkenbell, true);
+  assert.equal(saved.equippedWeapon, 'harkenbell');
+
+  // Guard: cannot equip Harkenbell if not unlocked
+  const locked = parseSaveData(
+    serializeSaveData({ ...(saved as object), hasHarkenbell: false, equippedWeapon: 'harkenbell' } as never)
+  );
+  assert.equal(locked?.equippedWeapon, 'greatsword');
+});
+
+test('Act 2 world connects from pasaje_seda (no white mycelium), grounds all houses, and includes new rooms & enemies', () => {
+  const umbral = WORLD_ROOMS.umbral_escarlata;
+  const cuevas = WORLD_ROOMS.cuevas_carmesies;
+  const cenote = WORLD_ROOMS.cenote_escarlata;
+  const acueducto = WORLD_ROOMS.acueducto_sangre;
+  const galerias = WORLD_ROOMS.galerias_vetas;
+  const ciudad = WORLD_ROOMS.ciudad_hormigas;
+  const canales = WORLD_ROOMS.barrio_canales;
+  const corona = WORLD_ROOMS.santuario_hormiguero;
+
+  // Relocated off white mycelium to deep pit pasaje_seda
+  assert.equal(
+    WORLD_ROOMS.invernadero_micelio.exits.some((e) => e.targetRoom === 'umbral_escarlata'),
+    false,
+    'invernadero_micelio must no longer connect to umbral_escarlata'
+  );
+  assert.ok(
+    WORLD_ROOMS.pasaje_seda.exits.some((e) => e.targetRoom === 'umbral_escarlata'),
+    'pasaje_seda must connect to umbral_escarlata'
+  );
+  assert.ok(umbral.exits.some((e) => e.targetRoom === 'pasaje_seda'));
+  assert.equal(
+    umbral.props.some((pr) => pr.kind === 'myceliumCluster'),
+    false,
+    'umbral_escarlata must not show white mycelium beside the ant gate'
+  );
+
+  assert.equal(umbral.biome, 'crimsonCaves');
+  assert.ok(umbral.enemies.some((e) => e.kind === 'crimsonGate'));
+  assert.ok(umbral.exits.some((e) => e.targetRoom === 'cuevas_carmesies' && e.requiresCrimsonGateExploded));
+
+  assert.ok((cuevas.waterZones ?? []).some((w) => w.kind === 'river' && (w.flowVx ?? 0) > 0));
+  assert.ok((cuevas.npcs ?? []).some((n) => n.visual === 'antCitizen'));
+  assert.equal(cenote.biome, 'cenote');
+  assert.ok((cenote.waterZones ?? []).some((w) => w.kind === 'cenote'));
+  assert.ok((acueducto.waterZones ?? []).filter((w) => w.kind === 'river').length >= 2);
+  assert.ok(galerias.pickups.some((p) => p.kind === 'questCrystal'));
+  assert.ok((canales.npcs ?? []).some((n) => n.id === 'npc_peregrino_cobre'));
+
+  assert.equal(ciudad.biome, 'antCity');
+  assert.ok(ciudad.width >= 3600, 'Ciudad de las Hormigas must be monumental and spacious');
+  assert.ok((ciudad.houses ?? []).some((h) => h.variant === 'antCircular'));
+  assert.ok((ciudad.houses ?? []).some((h) => h.variant === 'mesoPyramid'));
+  assert.ok((ciudad.npcs ?? []).some((n) => n.id === 'npc_ant_marcador'));
+  assert.ok(corona.loreTablets.some((t) => t.kind === 'mesoStele'));
+
+  // Every Act 2 building base `house.y` must rest both piers flush on solid platforms
+  const act2Rooms = [umbral, cuevas, cenote, acueducto, galerias, ciudad, canales, corona];
+  for (const r of act2Rooms) {
+    for (const h of r.houses ?? []) {
+      const leftSupported = r.platforms.some(
+        (pl) => !pl.oneWay && Math.abs(pl.y - h.y) <= 2 && pl.x <= h.x + 60 && pl.x + pl.w >= h.x + 60
+      );
+      const rightSupported = r.platforms.some(
+        (pl) => !pl.oneWay && Math.abs(pl.y - h.y) <= 2 && pl.x <= h.x + h.w - 60 && pl.x + pl.w >= h.x + h.w - 60
+      );
+      assert.ok(leftSupported && rightSupported, `House ${h.variant} (${h.id}) at (${h.x},${h.y}) in ${r.id} is floating!`);
+    }
+  }
+
+  // All 3 new enemy kinds exist across Act 2
+  const allKinds = new Set(act2Rooms.flatMap((r) => r.enemies.map((e) => e.kind)));
+  assert.ok(allKinds.has('shieldAnt'));
+  assert.ok(allKinds.has('crystalMite'));
+  assert.ok(allKinds.has('cenoteSkimmer'));
+});
+
+test('crimsonGate deflects greatsword and explodes after 3 Harkenbell hits, unlocking umbral exit', async () => {
+  const { applyHarkenbellFactionEffect, updatePlayerState } = await import('./controller/playerSystem');
+  const { spawnEnemiesForRoom } = await import('./controller/enemySystem');
+  const { checkExits } = await import('./controller/worldInteractions');
+
+  const umbral = WORLD_ROOMS.umbral_escarlata;
+  const enemies = spawnEnemiesForRoom(umbral, false);
+  const gate = enemies.find((e) => e.kind === 'crimsonGate')!;
+  assert.ok(gate);
+
+  const player = createInitialPlayer(2315, 620);
+  player.hasHarkenbell = true;
+  player.equippedWeapon = 'harkenbell';
+
+  const mockCtx = {
+    room: umbral,
+    player,
+    enemies,
+    boss: null,
+    projectiles: [],
+    brokenWalls: new Set<string>(),
+    openedGates: new Set<string>(),
+    dashGhosts: [],
+    analogX: 0,
+    jumpWasHeld: false,
+    inventoryOpen: false,
+    crimsonGateExploded: false,
+    bossDefeated: false,
+    towerBossDefeated: false,
+    transition: { active: false, stage: 'in', targetRoom: 'umbral_escarlata', targetX: 0, targetY: 0 },
+    shakeTrauma: 0,
+    hitstopTimer: 0,
+    damageTaken: 0,
+    isHeld: () => false,
+    clearInputs: () => {},
+    spawnParticle: () => {},
+    burstParticles: () => {},
+    emitHud: () => {},
+    persistSave: () => {},
+    handlePlayerPostHit: () => {},
+    audio: {
+      playFootstep: () => {},
+      playLand: () => {},
+      playHit: () => {},
+      playSporeBurst: () => {},
+      playWallCrack: () => {},
+      playSacredBell: () => {},
+      playBossSlam: () => {},
+      playJump: () => {},
+    },
+  } as unknown as ControllerContext;
+
+  // Before exploding, overlapping exit_umbral_to_cuevas does not trigger transition
+  checkExits(mockCtx);
+  assert.equal(mockCtx.transition?.active, false);
+
+  // Harkenbell hits build frenzy 1 -> 2 -> 3 and detonate
+  applyHarkenbellFactionEffect(mockCtx, gate, false);
+  assert.equal(gate.frenzyCharges, 1);
+  assert.equal(mockCtx.crimsonGateExploded, false);
+
+  applyHarkenbellFactionEffect(mockCtx, gate, false);
+  assert.equal(gate.frenzyCharges, 2);
+  assert.equal(mockCtx.crimsonGateExploded, false);
+
+  applyHarkenbellFactionEffect(mockCtx, gate, false);
+  assert.equal(gate.frenzyCharges, 3);
+  assert.equal(mockCtx.crimsonGateExploded, true);
+  assert.equal(gate.state, 'ko');
+
+  // Exit now transitions to cuevas_carmesies, and re-spawning room omits the gate
+  checkExits(mockCtx);
+  assert.ok(mockCtx.transition);
+  assert.equal(mockCtx.transition.active, true);
+  assert.equal(mockCtx.transition.targetRoom, 'cuevas_carmesies');
+  assert.equal(
+    spawnEnemiesForRoom(umbral, true).some((e) => e.kind === 'crimsonGate'),
+    false
+  );
+
+  // Aquatic river current pushes player east in Cuevas Carmesíes
+  const riverPlayer = createInitialPlayer(700, 910);
+  const riverCtx = {
+    ...mockCtx,
+    room: WORLD_ROOMS.cuevas_carmesies,
+    player: riverPlayer,
+    enemies: [],
+  } as unknown as ControllerContext;
+  updatePlayerState(riverCtx, 0.1);
+  assert.ok(riverPlayer.vx > 90, 'aqueduct river pushes player eastward');
+
+  // Cenote water buoyancy caps sinking speed
+  const cenotePlayer = createInitialPlayer(700, 740);
+  cenotePlayer.vy = 220;
+  const cenoteCtx = {
+    ...mockCtx,
+    room: WORLD_ROOMS.cenote_escarlata,
+    player: cenotePlayer,
+    enemies: [],
+  } as unknown as ControllerContext;
+  updatePlayerState(cenoteCtx, 0.1);
+  assert.ok(cenotePlayer.vy <= 175, 'cenote buoyancy keeps fall velocity gentle');
+});
+
+test('save data persists Act 2 towerExitIntroSeen and crimsonGateExploded flags', () => {
+  const parsed = parseSaveData(
+    serializeSaveData({
+      version: 1,
+      roomId: 'ciudad_hormigas',
+      checkpointRoom: 'ciudad_hormigas',
+      checkpointX: 1080,
+      checkpointY: 965,
+      maxHp: 6,
+      maxLucidez: 132,
+      nailDamage: 18,
+      hasDash: true,
+      hasDoubleJump: true,
+      visitedRooms: ['aldea_ceniza', 'umbral_escarlata', 'ciudad_hormigas'],
+      brokenWalls: ['wall_micelio_to_umbral'],
+      collectedPickups: [],
+      openedGates: ['gate_gran_puerta'],
+      readTablets: [],
+      litBraziers: ['brazier_ciudad_plaza'],
+      bossDefeated: true,
+      elapsedSeconds: 920,
+      relicsFound: 3,
+      damageTaken: 6,
+      endingReached: false,
+      towerExitIntroSeen: true,
+      crimsonGateExploded: true,
+    })
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.towerExitIntroSeen, true);
+  assert.equal(parsed.crimsonGateExploded, true);
+  assert.equal(parsed.roomId, 'ciudad_hormigas');
+});
+
+test('drop-through oneWay hatches allow descending from La Atalaya cupola and observatory rooms', async () => {
+  const { updatePlayerState } = await import('./controller/playerSystem');
+  const cupola = WORLD_ROOMS.atalaya_cupula;
+  const player = createInitialPlayer(790, 736 - PHYSICS.playerHeight);
+  player.grounded = true;
+
+  const ctx = {
+    room: cupola,
+    player,
+    enemies: [],
+    boss: null,
+    projectiles: [],
+    brokenWalls: new Set<string>(),
+    openedGates: new Set<string>(),
+    dashGhosts: [],
+    analogX: 0,
+    jumpWasHeld: false,
+    inventoryOpen: false,
+    shakeTrauma: 0,
+    hitstopTimer: 0,
+    damageTaken: 0,
+    isHeld: (...keys: string[]) => keys.includes('down'),
+    clearInputs: () => {},
+    spawnParticle: () => {},
+    burstParticles: () => {},
+    emitHud: () => {},
+    persistSave: () => {},
+    handlePlayerPostHit: () => {},
+    audio: {
+      playFootstep: () => {},
+      playLand: () => {},
+    },
+  } as unknown as ControllerContext;
+
+  for (let i = 0; i < 18; i++) {
+    updatePlayerState(ctx, 1 / 60);
+  }
+  assert.ok(player.y > 760, `Expected player to drop past cupola oculus hatch (got y=${player.y})`);
+
+  // Also test dropping down through nido_estelar's one-way hatch toward observatorio_roto
+  const nidoHatch = WORLD_ROOMS.nido_estelar.platforms.find((pl) => pl.oneWay && pl.y >= 600);
+  if (nidoHatch) {
+    const nidoPlayer = createInitialPlayer(nidoHatch.x + nidoHatch.w * 0.5 - 12, nidoHatch.y - PHYSICS.playerHeight);
+    nidoPlayer.grounded = true;
+    const nidoCtx = { ...ctx, room: WORLD_ROOMS.nido_estelar, player: nidoPlayer } as unknown as ControllerContext;
+    for (let i = 0; i < 18; i++) {
+      updatePlayerState(nidoCtx, 1 / 60);
+    }
+    assert.ok(
+      nidoPlayer.y > nidoHatch.y + 20,
+      `Expected player to drop past nido_estelar hatch (got y=${nidoPlayer.y}, hatch=${nidoHatch.y})`
+    );
+  }
+
+  // Ensure no solid platform obstructs any downward exit shaft across the entire world
+  for (const room of Object.values(WORLD_ROOMS)) {
+    for (const exit of room.exits) {
+      if (exit.direction !== 'down') continue;
+      const shaftRect = { x: exit.x + 8, y: exit.y - 120, w: Math.max(10, exit.w - 16), h: 120 + exit.h };
+      for (const plat of room.platforms) {
+        if (plat.oneWay) continue;
+        assert.equal(
+          rectsOverlap(shaftRect, plat),
+          false,
+          `Solid platform in ${room.id} obstructs downward exit ${exit.id}`
+        );
+      }
+    }
+  }
+
+  // Ensure Great Seed Door floor alignment in atalaya_portal has no 40px wall lip
+  const portalDoorExit = WORLD_ROOMS.atalaya_portal.exits.find((e) => e.id === 'exit_portal_to_vestibulo')!;
+  const bottomLip = { x: portalDoorExit.x, y: 700, w: portalDoorExit.w, h: 40 };
+  for (const plat of WORLD_ROOMS.atalaya_portal.platforms) {
+    if (plat.oneWay || plat.y >= 740) continue;
+    assert.equal(
+      rectsOverlap(bottomLip, plat),
+      false,
+      'Right wall in atalaya_portal must not obstruct the bottom 40px of the Great Seed Door exit'
+    );
+  }
+});
+
+test('companion asks 2-option question about Harkenbell and town villagers recoil when shown the bell', async () => {
+  const { buildCompanionDialogue, buildNpcDialoguePayload } = await import('./controller/worldInteractions');
+  const { createCompanionState } = await import('./controller/companionSystem');
+
+  const comp = createCompanionState(500, 640);
+  const talked = new Set<string>();
+  const ctx = {
+    room: WORLD_ROOMS.umbral_escarlata,
+    player: createInitialPlayer(500, 640),
+    companion: comp,
+    talkedNpcs: talked,
+    hasHarkenbell: true,
+    bossDefeated: true,
+    domeWatcherKilled: true,
+    starmakerChoice: 'no' as const,
+    relicsFound: 2,
+    relicsSpent: 1,
+  } as unknown as ControllerContext;
+  talked.add('companion_post_boss');
+
+  const compDlg = buildCompanionDialogue(ctx, comp);
+  assert.equal(compDlg.options?.length, 2, 'Companion must offer 2 dialogue options about where Harkenbell came from');
+  assert.equal(compDlg.options?.[0].id, 'opt_comp_bell_tower');
+  assert.equal(compDlg.options?.[1].id, 'opt_comp_bell_secret');
+
+  for (const flag of compDlg.options![0].recordsFlags ?? []) {
+    talked.add(flag);
+  }
+  const followUp = buildCompanionDialogue(ctx, comp);
+  assert.equal(followUp.options, undefined);
+  assert.ok(followUp.lines.some((l) => l.includes('campana') || l.includes('Atalaya')));
+
+  // Town villagers offer Enseñar la campana and react negatively
+  const townCtx = {
+    ...ctx,
+    room: WORLD_ROOMS.aldea_ceniza,
+  } as unknown as ControllerContext;
+  const marta = WORLD_ROOMS.aldea_ceniza.npcs!.find((n) => n.id === 'npc_marta')!;
+  const martaDlg = buildNpcDialoguePayload(townCtx, marta, true);
+  assert.equal(martaDlg.options?.length, 2);
+  assert.equal(martaDlg.options?.[0].label, 'Enseñar la campana');
+  assert.ok(martaDlg.options?.[0].nextLines?.some((l) => l.toLowerCase().includes('fea')));
+  assert.deepEqual(martaDlg.options?.[0].recordsFlags, ['bell_shown_npc_marta']);
+});
+
+test('Marcador Ixbal quest supports accept, refuse, gated crystal pickups, and 3/3 turn-in', async () => {
+  const { buildNpcDialoguePayload, updatePickups } = await import('./controller/worldInteractions');
+  const marcador = WORLD_ROOMS.ciudad_hormigas.npcs!.find((n) => n.id === 'npc_ant_marcador')!;
+  const talked = new Set<string>();
+  const collected = new Set<string>();
+
+  const ctx = {
+    room: WORLD_ROOMS.ciudad_hormigas,
+    player: createInitialPlayer(1120, 840),
+    talkedNpcs: talked,
+    collectedPickups: collected,
+    explorerRecruited: true,
+    hasHarkenbell: true,
+    bossDefeated: true,
+    domeWatcherKilled: true,
+    audio: { playDiscovery: () => {} },
+    burstParticles: () => {},
+    clearInputs: () => {},
+    persistSave: () => {},
+    emitHud: () => {},
+  } as unknown as ControllerContext;
+
+  const intro = buildNpcDialoguePayload(ctx, marcador, false);
+  assert.equal(intro.options?.length, 2);
+  assert.equal(intro.options?.[0].id, 'opt_mark_accept');
+  assert.equal(intro.options?.[1].id, 'opt_mark_refuse');
+
+  const qc = WORLD_ROOMS.cuevas_carmesies.pickups.find((p) => p.id === 'pickup_qc_cuevas')!;
+  const caveCtx = { ...ctx, room: WORLD_ROOMS.cuevas_carmesies, player: createInitialPlayer(qc.x - 10, qc.y - 10) } as unknown as ControllerContext;
+  updatePickups(caveCtx);
+  assert.equal(collected.has('pickup_qc_cuevas'), false);
+
+  talked.add('quest_mark_accepted');
+  updatePickups(caveCtx);
+  assert.equal(collected.has('pickup_qc_cuevas'), true);
+
+  collected.add('pickup_qc_galerias');
+  collected.add('pickup_qc_cenote');
+  const turnIn = buildNpcDialoguePayload(ctx, marcador, true);
+  assert.equal(turnIn.options?.[0].completesQuest, 'markQuest');
+
+  const refuseTalked = new Set<string>(['quest_mark_refused']);
+  const refuseCtx = { ...ctx, talkedNpcs: refuseTalked } as unknown as ControllerContext;
+  const refusedDlg = buildNpcDialoguePayload(refuseCtx, marcador, true);
+  assert.ok(refusedDlg.lines.some((l) => l.includes('Explorador')));
+});
+
+
+

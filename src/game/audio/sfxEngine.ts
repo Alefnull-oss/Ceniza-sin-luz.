@@ -656,4 +656,120 @@ export function playInfantCrySfx(ctx: AudioContext, sfxGain: GainNode): void {
   breath.start(now + 1.48);
 }
 
+/**
+ * Dry decisive fatal cleave + bell-hood crack + small dropped hand-bell rattle
+ * played the instant the Pilgrim cuts El Vigía down in the dome.
+ */
+export function playFatalCoupSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
 
+  // Razor greatsword cleave noise sweep
+  const dur = 0.24;
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 1.8);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2100, now);
+  bp.frequency.exponentialRampToValueAtTime(340, now + dur);
+  bp.Q.value = 1.6;
+  const sg = ctx.createGain();
+  sg.gain.setValueAtTime(0.0001, now);
+  sg.gain.linearRampToValueAtTime(0.48, now + 0.015);
+  sg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  src.connect(bp);
+  bp.connect(sg);
+  sg.connect(sfxGain);
+  src.start(now);
+
+  // Dry bell-ceramic neck crack impact
+  const crack = ctx.createOscillator();
+  const cg = ctx.createGain();
+  crack.type = 'triangle';
+  crack.frequency.setValueAtTime(460, now + 0.02);
+  crack.frequency.exponentialRampToValueAtTime(95, now + 0.17);
+  cg.gain.setValueAtTime(0.0001, now + 0.02);
+  cg.gain.linearRampToValueAtTime(0.42, now + 0.032);
+  cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+  crack.connect(cg);
+  cg.connect(sfxGain);
+  crack.start(now + 0.02);
+  crack.stop(now + 0.21);
+
+  // Small dropped silver hand-bell bouncing twice on cold stone before dead silence
+  [0.34, 0.56].forEach((offset, i) => {
+    const t = now + offset;
+    const f = i === 0 ? 1140 : 1190;
+    const bell = ctx.createOscillator();
+    const bg = ctx.createGain();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(f, t);
+    bg.gain.setValueAtTime(0.0001, t);
+    bg.gain.linearRampToValueAtTime(i === 0 ? 0.18 : 0.08, t + 0.006);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + (i === 0 ? 0.28 : 0.16));
+    bell.connect(bg);
+    bg.connect(sfxGain);
+    bell.start(t);
+    bell.stop(t + 0.32);
+  });
+}
+
+/**
+ * Silver harmonic slash for the Harkenbell Inaudita; adds bright Seed-of-Life
+ * overtone wave resonance when enough Lucidez is spent to project a sound-wave.
+ */
+export function playHarkenbellSlashSfx(
+  ctx: AudioContext,
+  sfxGain: GainNode,
+  resonant: boolean
+): void {
+  const now = ctx.currentTime;
+  const f0 = resonant ? 587.33 : 493.88;
+  const ratios = resonant ? [1.0, 1.5, 2.0, 2.25] : [1.0, 1.48];
+  ratios.forEach((ratio, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f0 * ratio, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * ratio * (resonant ? 1.03 : 0.96), now + 0.38);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime((resonant ? 0.16 : 0.11) / (idx + 1), now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (resonant ? 0.52 : 0.26));
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.56);
+  });
+}
+
+/**
+ * Deep bell toll + rising sharp white fungal cordyceps spire eruption on Harkenbell dive.
+ */
+export function playHarkenbellDiveSfx(ctx: AudioContext, sfxGain: GainNode): void {
+  const now = ctx.currentTime;
+  playSacredBellSfx(ctx, sfxGain, 0.72, 0.75);
+
+  const spire = ctx.createOscillator();
+  const sg = ctx.createGain();
+  spire.type = 'sawtooth';
+  spire.frequency.setValueAtTime(110, now);
+  spire.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(980, now);
+  lp.frequency.exponentialRampToValueAtTime(280, now + 0.38);
+  sg.gain.setValueAtTime(0.0001, now);
+  sg.gain.linearRampToValueAtTime(0.24, now + 0.03);
+  sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+  spire.connect(lp);
+  lp.connect(sg);
+  sg.connect(sfxGain);
+  spire.start(now);
+  spire.stop(now + 0.44);
+}

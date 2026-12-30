@@ -8,13 +8,16 @@ function midiFreq(note: string): number {
 function createHallReverb(ctx: AudioContext, duration = 3.8, decay = 2.6): AudioBuffer {
   const rate = ctx.sampleRate;
   const length = Math.floor(rate * duration);
+  const fadeOutSamples = Math.max(1, Math.min(256, Math.floor(length * 0.02)));
   const buffer = ctx.createBuffer(2, length, rate);
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
     let lp = 0;
     for (let i = 0; i < length; i++) {
       const fadeIn = Math.min(1, i / (rate * 0.04));
-      const env = Math.pow(1 - i / length, decay) * fadeIn;
+      const tailRemaining = length - 1 - i;
+      const fadeOut = tailRemaining < fadeOutSamples ? tailRemaining / fadeOutSamples : 1;
+      const env = Math.pow(1 - i / length, decay) * fadeIn * fadeOut;
       const white = Math.random() * 2 - 1;
       lp = lp * 0.55 + white * 0.45;
       data[i] = lp * env * 0.34;
@@ -52,10 +55,29 @@ export class IntroScoreEngine {
     if (!AudioCtx) return;
 
     try {
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 'playback' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.72;
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime);
+
+      const dcBlocker = this.ctx.createBiquadFilter();
+      dcBlocker.type = 'highpass';
+      dcBlocker.frequency.value = 28;
+      dcBlocker.Q.value = 0.5;
+
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -2.0;
+      limiter.knee.value = 4.0;
+      limiter.ratio.value = 18.0;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.09;
+
+      this.masterGain.connect(dcBlocker);
+      dcBlocker.connect(limiter);
+      limiter.connect(this.ctx.destination);
 
       this.reverb = this.ctx.createConvolver();
       this.reverb.buffer = createHallReverb(this.ctx, 4.2, 2.4);
@@ -76,7 +98,15 @@ export class IntroScoreEngine {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx && !this.stopped) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, this.ctx.currentTime, 0.08);
+      const now = this.ctx.currentTime;
+      if (typeof this.masterGain.gain.cancelAndHoldAtTime === 'function') {
+        try {
+          this.masterGain.gain.cancelAndHoldAtTime(now);
+        } catch {
+          // ignore
+        }
+      }
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, now, 0.08);
     }
   }
 
@@ -89,9 +119,13 @@ export class IntroScoreEngine {
     if (this.masterGain && this.ctx) {
       const now = this.ctx.currentTime;
       try {
-        this.masterGain.gain.cancelScheduledValues(now);
-        this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-        this.masterGain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+        if (typeof this.masterGain.gain.cancelAndHoldAtTime === 'function') {
+          this.masterGain.gain.cancelAndHoldAtTime(now);
+        } else {
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+        }
+        this.masterGain.gain.linearRampToValueAtTime(0, now + fadeSec);
       } catch {
         // ignore if context already closing
       }
@@ -197,15 +231,19 @@ export class IntroScoreEngine {
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
+    lp.frequency.value = cutoffHz * 0.65;
     lp.frequency.setValueAtTime(cutoffHz * 0.65, start);
     lp.frequency.exponentialRampToValueAtTime(cutoffHz, start + dur * 0.45);
     lp.frequency.exponentialRampToValueAtTime(Math.max(180, cutoffHz * 0.5), start + dur);
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, start);
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, Math.max(0, ctx.currentTime));
+    g.gain.setValueAtTime(0, start);
     g.gain.linearRampToValueAtTime(peak, start + Math.min(1.4, dur * 0.35));
-    g.gain.setValueAtTime(peak * 0.92, start + dur * 0.68);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.6);
+    g.gain.linearRampToValueAtTime(peak * 0.92, start + dur * 0.68);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.55);
+    g.gain.linearRampToValueAtTime(0, start + dur + 0.6);
 
     lp.connect(g);
     g.connect(bus);
@@ -223,7 +261,7 @@ export class IntroScoreEngine {
         osc.connect(og);
         og.connect(lp);
         osc.start(start);
-        osc.stop(start + dur + 0.65);
+        osc.stop(start + dur + 0.68);
         this.activeNodes.push(osc);
       });
     });
@@ -236,15 +274,19 @@ export class IntroScoreEngine {
 
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
+    bp.frequency.value = 720;
     bp.frequency.setValueAtTime(720, start);
     bp.frequency.linearRampToValueAtTime(980, start + dur * 0.5);
     bp.Q.value = 1.6;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, start);
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, Math.max(0, ctx.currentTime));
+    g.gain.setValueAtTime(0, start);
     g.gain.linearRampToValueAtTime(peak, start + 1.25);
-    g.gain.setValueAtTime(peak * 0.9, start + dur * 0.7);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.7);
+    g.gain.linearRampToValueAtTime(peak * 0.9, start + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.65);
+    g.gain.linearRampToValueAtTime(0, start + dur + 0.7);
 
     bp.connect(g);
     g.connect(bus);
@@ -266,8 +308,8 @@ export class IntroScoreEngine {
       og.connect(bp);
       osc.start(start);
       lfo.start(start);
-      osc.stop(start + dur + 0.75);
-      lfo.stop(start + dur + 0.75);
+      osc.stop(start + dur + 0.78);
+      lfo.stop(start + dur + 0.78);
       this.activeNodes.push(osc, lfo);
     });
   }
@@ -279,14 +321,18 @@ export class IntroScoreEngine {
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
+    lp.frequency.value = 260;
     lp.frequency.setValueAtTime(260, start);
     lp.frequency.exponentialRampToValueAtTime(1180, start + dur * 0.48);
     lp.frequency.exponentialRampToValueAtTime(340, start + dur);
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, start);
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, Math.max(0, ctx.currentTime));
+    g.gain.setValueAtTime(0, start);
     g.gain.linearRampToValueAtTime(peak, start + dur * 0.45);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.45);
+    g.gain.linearRampToValueAtTime(0, start + dur + 0.5);
 
     lp.connect(g);
     g.connect(bus);
@@ -301,7 +347,7 @@ export class IntroScoreEngine {
       osc.connect(og);
       og.connect(lp);
       osc.start(start);
-      osc.stop(start + dur + 0.55);
+      osc.stop(start + dur + 0.58);
       this.activeNodes.push(osc);
     });
   }
@@ -324,13 +370,17 @@ export class IntroScoreEngine {
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
+    lp.frequency.value = 1320;
     lp.frequency.setValueAtTime(1320, start);
     lp.frequency.exponentialRampToValueAtTime(360, start + dur);
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, start);
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, Math.max(0, ctx.currentTime));
+    g.gain.setValueAtTime(0, start);
     g.gain.linearRampToValueAtTime(vol, start + 0.025);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    g.gain.linearRampToValueAtTime(0, start + dur + 0.04);
 
     osc1.connect(lp);
     osc2.connect(o2g);
@@ -363,9 +413,12 @@ export class IntroScoreEngine {
     og.gain.value = 0.14;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(vol, start + 0.009);
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, Math.max(0, ctx.currentTime));
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(vol, start + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    g.gain.linearRampToValueAtTime(0, start + dur + 0.035);
 
     osc.connect(g);
     overtone.connect(og);
@@ -375,8 +428,8 @@ export class IntroScoreEngine {
 
     osc.start(start);
     overtone.start(start);
-    osc.stop(start + dur + 0.06);
-    overtone.stop(start + dur + 0.06);
+    osc.stop(start + dur + 0.07);
+    overtone.stop(start + dur + 0.07);
     this.activeNodes.push(osc, overtone);
   }
 }

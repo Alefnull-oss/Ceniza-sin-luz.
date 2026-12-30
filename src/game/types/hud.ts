@@ -1,4 +1,4 @@
-import type { ActiveDialogue, EndReason, GamePhase, LoreTablet, PickupKind, RoomId, StarmakerChoice } from './world';
+import type { ActiveDialogue, EndReason, GamePhase, LoreTablet, PickupKind, RoomId, StarmakerChoice, WeaponId } from './world';
 
 export interface SaveData {
   version: number;
@@ -29,7 +29,12 @@ export interface SaveData {
   towerBossDefeated?: boolean;
   towerBossIntroSeen?: boolean;
   towerGateIntroSeen?: boolean;
+  towerExitIntroSeen?: boolean;
+  crimsonGateExploded?: boolean;
   domeNpcMet?: boolean;
+  domeWatcherKilled?: boolean;
+  hasHarkenbell?: boolean;
+  equippedWeapon?: WeaponId;
 }
 
 export interface HudSnapshot {
@@ -89,6 +94,7 @@ export interface HudSnapshot {
   muted: boolean;
   mapOpen: boolean;
   inventoryOpen: boolean;
+  sittingToInventory: boolean;
   hasSave: boolean;
   deathMessage: string;
   starTruthLevel: number; // 0..3 increases as player uncovers the truth of the false stars
@@ -96,7 +102,15 @@ export interface HudSnapshot {
   starmakerChoice: StarmakerChoice;
   towerBossDefeated: boolean;
   activeBossIntro: boolean;
+  /** True while the 3D Bell Knight execution/defeat cinematic is playing */
+  activeBossOutro: boolean;
   activeDomeScene: boolean;
-  /** True while the Act 1.5 "Ascent to La Atalaya" 3D gate intro is playing */
+  domeSceneMode: 'dialogue' | 'execution';
+  domeWatcherKilled: boolean;
+  hasHarkenbell: boolean;
+  equippedWeapon: WeaponId;
+  /** True while the Act 1.5 "Ascent to La Atalaya" (or descent exit) 3D gate intro is playing */
   activeGateIntro: boolean;
+  gateSceneMode: 'enter' | 'exit';
+  crimsonGateExploded: boolean;
 }

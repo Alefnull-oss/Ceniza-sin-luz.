@@ -1,4 +1,5 @@
 import type { CompanionAction, CompanionState, HouseDeco, NpcAnimState, NpcDef, StarmakerChoice } from '../types';
+import { drawAct2House, drawAct2Npc } from './act2Renderer';
 import { drawTowerMadmanNpc } from './towerRenderer';
 import type { DrawGlowFn } from './types';
 
@@ -16,6 +17,11 @@ export function drawRuinedHouse(
   const topY = y - h;
 
   ctx.save();
+
+  if (drawAct2House(ctx, house, time, drawGlow)) {
+    ctx.restore();
+    return;
+  }
 
   if (variant === 'cathedral') {
     // Monumental 2.5D Grand Cathedral Nave matching the intro centerpiece!
@@ -507,7 +513,10 @@ export function drawRuinedHouseForeground(
     house.variant === 'spire' ||
     house.variant === 'shellArch' ||
     house.variant === 'cathedral' ||
-    house.variant === 'viaduct'
+    house.variant === 'viaduct' ||
+    house.variant === 'antCircular' ||
+    house.variant === 'mesoPyramid' ||
+    house.variant === 'aqueductArch'
   ) {
     return;
   }
@@ -885,16 +894,19 @@ export function drawNpc(
   starmakerChoice: StarmakerChoice,
   drawGlow: DrawGlowFn,
   anim?: NpcAnimState,
-  playerLook?: NpcLookTarget
+  playerLook?: NpcLookTarget,
+  domeWatcherKilled = false
 ): void {
+  const isDeadMadman = npc.visual === 'towerMadman' && domeWatcherKilled;
   const isHostile = starmakerChoice === 'yes';
-  const kind = anim?.kind ?? (isHostile ? (npc.special ? 'silent' : 'hostile') : 'idle');
+  const kind = isDeadMadman ? 'silent' : (anim?.kind ?? (isHostile ? (npc.special ? 'silent' : 'hostile') : 'idle'));
   const animTimer = anim?.timer ?? 0;
 
   const dx = playerLook ? playerLook.x - npc.x : npc.facing * 80;
   const dy = playerLook ? playerLook.y - (npc.y - 60) : 0;
   const distToPlayer = Math.hypot(dx, dy);
   const lookAtPlayer =
+    !isDeadMadman &&
     Boolean(playerLook?.active) &&
     kind !== 'silent' &&
     (kind === 'talking' || kind === 'surprised' || distToPlayer < 195);
@@ -948,7 +960,17 @@ export function drawNpc(
     antennaePerp = restlessPulse * 0.45;
   }
 
-  const breath = Math.sin(time * 2.1 + npc.x * 0.02) * 1.7;
+  if (isDeadMadman) {
+    hopY = 0;
+    squashX = 1;
+    squashY = 1;
+    tilt = 0;
+    antennaePerp = 0;
+    jitterX = 0;
+    fidgetX = 0;
+  }
+
+  const breath = isDeadMadman ? 0 : Math.sin(time * 2.1 + npc.x * 0.02) * 1.7;
 
   ctx.save();
   ctx.translate(npc.x + jitterX + fidgetX, npc.y);
@@ -956,7 +978,7 @@ export function drawNpc(
   // Subtle floor contact shadow
   ctx.fillStyle = 'rgba(0,0,0,0.48)';
   ctx.beginPath();
-  ctx.ellipse(0, 1, (npc.special ? 28 : 20) * (1 - Math.abs(hopY) * 0.015), 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 1, (isDeadMadman ? 38 : npc.special ? 28 : 20) * (1 - Math.abs(hopY) * 0.015), 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.save();
@@ -989,7 +1011,26 @@ export function drawNpc(
       drawGlow
     );
   } else if (npc.visual === 'towerMadman') {
-    drawTowerMadmanNpc(ctx, 0, 0, effectiveFacing, time, drawGlow);
+    drawTowerMadmanNpc(ctx, 0, 0, effectiveFacing, time, drawGlow, isDeadMadman);
+  } else if (
+    drawAct2Npc(
+      ctx,
+      npc,
+      time,
+      breath,
+      effectiveFacing,
+      isHostile,
+      kind,
+      tilt,
+      lookPitch,
+      eyeGazeX,
+      eyeGazeY,
+      lookAtPlayer,
+      antennaePerp,
+      drawGlow
+    )
+  ) {
+    // rendered by act2Renderer
   } else {
     drawBugVillager(
       ctx,
@@ -1012,7 +1053,7 @@ export function drawNpc(
   ctx.restore();
 
   // Animated hand-inked surprise burst ("!") or restless double speech arcs
-  if (kind === 'surprised') {
+  if (kind === 'surprised' && !isDeadMadman) {
     const sy = npc.special ? -122 : -92;
     ctx.save();
     ctx.translate(0, sy + hopY * 0.6);

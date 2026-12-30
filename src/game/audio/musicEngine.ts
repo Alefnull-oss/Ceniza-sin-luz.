@@ -17,13 +17,16 @@ export function createReverbBuffer(ctx: BaseAudioContext, duration: number, deca
   const rate = ctx.sampleRate;
   const length = Math.max(1, Math.floor(rate * duration));
   const fadeInSamples = Math.max(1, Math.floor(rate * 0.035));
+  const fadeOutSamples = Math.max(1, Math.min(256, Math.floor(length * 0.02)));
   const buffer = ctx.createBuffer(2, length, rate);
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
     let prev = 0;
     for (let i = 0; i < length; i++) {
       const fadeIn = i < fadeInSamples ? i / fadeInSamples : 1;
-      const env = Math.pow(1 - i / length, decay) * fadeIn;
+      const tailRemaining = length - 1 - i;
+      const fadeOut = tailRemaining < fadeOutSamples ? tailRemaining / fadeOutSamples : 1;
+      const env = Math.pow(1 - i / length, decay) * fadeIn * fadeOut;
       const white = Math.random() * 2 - 1;
       prev = prev * 0.4 + white * 0.6;
       data[i] = prev * env * 0.38;
@@ -110,6 +113,17 @@ export function setupDroneBed(
   return { droneGain, droneOscs };
 }
 
+function smoothTarget(param: AudioParam, target: number, now: number, tau: number): void {
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    try {
+      param.cancelAndHoldAtTime(now);
+    } catch {
+      // Ignore if parameter has no active automation
+    }
+  }
+  param.setTargetAtTime(target, now, tau);
+}
+
 export function applyMoodMix(
   ctx: BaseAudioContext,
   mood: MusicMood,
@@ -122,12 +136,12 @@ export function applyMoodMix(
   const retune = (midis: number[]) => {
     droneOscs.forEach((osc, i) => {
       const target = midiToFreq(midis[i] ?? 38) * (i === 1 ? 1.004 : 1);
-      osc.frequency.setTargetAtTime(target, now, 1.1);
+      smoothTarget(osc.frequency, target, now, 1.1);
     });
   };
 
-  droneGain.gain.setTargetAtTime(profile.droneLevel, now, 0.85);
-  windGain.gain.setTargetAtTime(profile.windLevel, now, 0.85);
+  smoothTarget(droneGain.gain, profile.droneLevel, now, 0.85);
+  smoothTarget(windGain.gain, profile.windLevel, now, 0.85);
   retune(profile.droneMidis);
 }
 
@@ -139,23 +153,31 @@ export function playPianoNote(
   duration: number
 ): void {
   const now = ctx.currentTime;
+  const t0 = now + 0.012;
+  const freq = midiToFreq(midi);
   const osc = ctx.createOscillator();
   const osc2 = ctx.createOscillator();
   const gain = ctx.createGain();
   const filter = ctx.createBiquadFilter();
 
   osc.type = 'triangle';
-  osc.frequency.value = midiToFreq(midi);
+  osc.frequency.value = freq;
+  osc.frequency.setValueAtTime(freq, t0);
   osc2.type = 'sine';
-  osc2.frequency.value = midiToFreq(midi) * 2;
+  osc2.frequency.value = freq * 2;
+  osc2.frequency.setValueAtTime(freq * 2, t0);
 
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(1150, now);
-  filter.frequency.exponentialRampToValueAtTime(320, now + duration);
+  filter.frequency.value = 1150;
+  filter.frequency.setValueAtTime(1150, t0);
+  filter.frequency.exponentialRampToValueAtTime(320, t0 + duration);
 
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(vol, now + 0.03);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  gain.gain.value = 0;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  gain.gain.linearRampToValueAtTime(0, t0 + duration + 0.04);
 
   const g2 = ctx.createGain();
   g2.gain.value = 0.2;
@@ -166,10 +188,10 @@ export function playPianoNote(
   filter.connect(gain);
   gain.connect(targetGain);
 
-  osc.start(now);
-  osc2.start(now);
-  osc.stop(now + duration + 0.08);
-  osc2.stop(now + duration + 0.08);
+  osc.start(t0);
+  osc2.start(t0);
+  osc.stop(t0 + duration + 0.08);
+  osc2.stop(t0 + duration + 0.08);
 }
 
 export function playMusicBoxNote(
@@ -180,31 +202,38 @@ export function playMusicBoxNote(
   duration: number
 ): void {
   const now = ctx.currentTime;
+  const t0 = now + 0.012;
+  const freq = midiToFreq(midi);
   const osc = ctx.createOscillator();
   const overtone = ctx.createOscillator();
   const gain = ctx.createGain();
 
   osc.type = 'sine';
-  osc.frequency.value = midiToFreq(midi);
+  osc.frequency.value = freq;
+  osc.frequency.setValueAtTime(freq, t0);
   overtone.type = 'sine';
-  overtone.frequency.value = midiToFreq(midi) * 2.98;
+  overtone.frequency.value = freq * 2.98;
+  overtone.frequency.setValueAtTime(freq * 2.98, t0);
 
   const og = ctx.createGain();
   og.gain.value = 0.16;
 
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(vol, now + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  gain.gain.value = 0;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  gain.gain.linearRampToValueAtTime(0, t0 + duration + 0.035);
 
   osc.connect(gain);
   overtone.connect(og);
   og.connect(gain);
   gain.connect(targetGain);
 
-  osc.start(now);
-  overtone.start(now);
-  osc.stop(now + duration + 0.05);
-  overtone.stop(now + duration + 0.05);
+  osc.start(t0);
+  overtone.start(t0);
+  osc.stop(t0 + duration + 0.07);
+  overtone.stop(t0 + duration + 0.07);
 }
 
 export function playCelloPulse(
@@ -215,27 +244,92 @@ export function playCelloPulse(
   duration: number
 ): void {
   const now = ctx.currentTime;
+  const t0 = now + 0.012;
+  const freq = midiToFreq(midi);
   const osc = ctx.createOscillator();
   const lp = ctx.createBiquadFilter();
   const gain = ctx.createGain();
 
   osc.type = 'sawtooth';
-  osc.frequency.value = midiToFreq(midi);
+  osc.frequency.value = freq;
+  osc.frequency.setValueAtTime(freq, t0);
 
   lp.type = 'lowpass';
-  lp.frequency.setValueAtTime(420, now);
-  lp.frequency.exponentialRampToValueAtTime(160, now + duration);
+  lp.frequency.value = 420;
+  lp.frequency.setValueAtTime(420, t0);
+  lp.frequency.exponentialRampToValueAtTime(160, t0 + duration);
 
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(vol, now + 0.025);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  gain.gain.value = 0;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  gain.gain.linearRampToValueAtTime(0, t0 + duration + 0.035);
 
   osc.connect(lp);
   lp.connect(gain);
   gain.connect(musicGain);
 
-  osc.start(now);
-  osc.stop(now + duration + 0.06);
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.07);
+}
+
+/** Dual-pitch hollow wood log-drum (teponaztli) for Mesoamerican ant-city percussion. */
+export function playWoodDrumNote(
+  ctx: BaseAudioContext,
+  targetGain: GainNode,
+  midi: number,
+  vol: number
+): void {
+  const now = ctx.currentTime;
+  const t0 = now + 0.01;
+  const freq = midiToFreq(midi);
+  const osc = ctx.createOscillator();
+  const bp = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq * 1.18, t0);
+  osc.frequency.exponentialRampToValueAtTime(freq, t0 + 0.045);
+  bp.type = 'bandpass';
+  bp.frequency.value = freq * 2.1;
+  bp.Q.value = 3.2;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+  osc.connect(bp);
+  bp.connect(gain);
+  gain.connect(targetGain);
+  osc.start(t0);
+  osc.stop(t0 + 0.26);
+}
+
+/** Airy clay ocarina lead voice used in Act 2 subterranean caves and Mesoamerican city. */
+export function playOcarinaNote(
+  ctx: BaseAudioContext,
+  targetGain: GainNode,
+  midi: number,
+  vol: number,
+  duration: number
+): void {
+  const now = ctx.currentTime;
+  const t0 = now + 0.012;
+  const freq = midiToFreq(midi);
+  const osc = ctx.createOscillator();
+  const lp = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq * 0.992, t0);
+  osc.frequency.linearRampToValueAtTime(freq, t0 + 0.04);
+  lp.type = 'lowpass';
+  lp.frequency.value = freq * 2.6;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.06);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  osc.connect(lp);
+  lp.connect(gain);
+  gain.connect(targetGain);
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.05);
 }
 
 export function tickAtmosphericMusic(
@@ -245,6 +339,7 @@ export function tickAtmosphericMusic(
   step: number,
   bossPhase: 1 | 2
 ): void {
+  if (mood === 'silence') return;
   if (mood === 'town') {
     const motif = [67, null, 62, 65, null, 67, 70, null, 69, null, 67, 62, 60, null, null, null];
     const bass = [55, null, null, null, 48, null, null, null, 51, null, null, null, 50, null, null, null];
@@ -282,6 +377,17 @@ export function tickAtmosphericMusic(
     playCelloPulse(ctx, musicGain, 37, 0.14, 0.42);
     playPianoNote(ctx, musicGain, motif[idx], 0.15, 1.4);
     if (idx % 8 === 0) playMusicBoxNote(ctx, musicGain, 85, 0.08, 2.8);
+  } else if (mood === 'dome') {
+    // Unsettling Reborn-inspired C# minor-second/tritone circular-breathing figure
+    const motif = [61, 62, null, 67, null, 62, 61, null, 67, 68, null, 62, 61, null, null, 67];
+    const idx = step % motif.length;
+    playCelloPulse(ctx, musicGain, step % 4 === 2 ? 38 : 37, 0.16, 0.56);
+    if (motif[idx] !== null) {
+      playPianoNote(ctx, musicGain, motif[idx] as number, 0.12, 2.6);
+    }
+    if (step % 8 === 0) {
+      playMusicBoxNote(ctx, musicGain, step % 16 === 0 ? 85 : 86, 0.065, 3.8);
+    }
   } else if (mood === 'boss') {
     const waltz = [74, 77, 76, 73, 74, 69, 70, 74, 72, 69, 67, 69];
     const cello = [50, 50, 53, 46, 46, 50, 43, 43, 46, 45, 45, 49];
@@ -310,6 +416,32 @@ export function tickAtmosphericMusic(
     if (step % 2 === 1 || (isFight && bossPhase === 2)) {
       playCelloPulse(ctx, musicGain, q, 0.09, 0.5);
     }
+  } else if (mood === 'crimsonCaves') {
+    // Deep echoing Hungarian-minor cavern tension with low wood-drum pulse & clay ocarina echoes
+    const motif = [62, null, 65, 68, null, 69, null, 68, 62, null, 69, 70, 68, null, 65, null];
+    const idx = step % motif.length;
+    const n = motif[idx];
+    if (n !== null) playOcarinaNote(ctx, musicGain, n, 0.14, 1.8);
+    if (idx % 4 === 0) playCelloPulse(ctx, musicGain, idx === 8 ? 41 : 38, 0.15, 0.85);
+    if (idx === 0 || idx === 6 || idx === 12) playWoodDrumNote(ctx, musicGain, idx === 6 ? 50 : 45, 0.12);
+  } else if (mood === 'cenote') {
+    // Spacious glassy Lydian water-temple droplets
+    const motif = [60, null, null, 67, 71, null, null, 74, null, 71, null, 67, 64, null, null, null];
+    const idx = step % motif.length;
+    const n = motif[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n + 12, 0.11, 3.8);
+    if (idx % 4 === 0) playPianoNote(ctx, musicGain, idx === 8 ? 55 : 48, 0.12, 4.2);
+    if (idx % 8 === 4) playOcarinaNote(ctx, musicGain, 72, 0.08, 3.2);
+  } else if (mood === 'antCity') {
+    // Distinct Mesoamerican Dorian clay ocarina & dual-pitch teponaztli log-drum 12/8 groove
+    const motif = [69, null, 72, 74, 76, null, 74, 72, 69, 74, 76, null];
+    const drum = [50, null, 57, 50, null, 55, 57, null, 50, null, 57, 55];
+    const idx = step % 12;
+    const n = motif[idx];
+    const d = drum[idx];
+    if (n !== null) playOcarinaNote(ctx, musicGain, n, 0.15, 0.95);
+    if (d !== null) playWoodDrumNote(ctx, musicGain, d, 0.16);
+    if (idx % 6 === 0) playCelloPulse(ctx, musicGain, idx === 0 ? 45 : 50, 0.1, 0.55);
   }
 }
 
@@ -374,14 +506,14 @@ export class AtmosphericMusicDirector {
 
   public start(): void {
     if (this.disposed || this.schedulerTimer !== null) return;
-    this.nextStepTime = this.rawCtx.currentTime + 0.03;
+    this.nextStepTime = this.rawCtx.currentTime + 0.05;
     this.pumpLookahead();
     if (typeof window !== 'undefined') {
       this.schedulerTimer = window.setInterval(() => {
         if (!this.disposed) {
           this.pumpLookahead();
         }
-      }, 35);
+      }, 25);
     }
   }
 
@@ -430,19 +562,27 @@ export class AtmosphericMusicDirector {
     this.rack.setDelayTime(dottedEighthSec, 0.9);
 
     const stringsCutoff =
-      mood === 'boss' || mood === 'towerBoss'
-        ? this.bossPhase === 2
-          ? 1920
-          : 1360
-        : mood === 'depths'
-          ? 700
-          : mood === 'town'
-            ? 1220
-            : mood === 'sanctuary' || mood === 'victory' || mood === 'observatory' || mood === 'tower'
-              ? 1560
-              : mood === 'fungal'
-                ? 1680
-                : 1020;
+      mood === 'silence'
+        ? 220
+        : mood === 'boss' || mood === 'towerBoss'
+          ? this.bossPhase === 2
+            ? 1920
+            : 1360
+          : mood === 'depths'
+            ? 700
+            : mood === 'town'
+              ? 1220
+              : mood === 'sanctuary' || mood === 'victory' || mood === 'observatory' || mood === 'tower'
+                ? 1560
+                : mood === 'fungal'
+                  ? 1680
+                  : mood === 'cenote'
+                    ? 1620
+                    : mood === 'antCity'
+                      ? 1420
+                      : mood === 'dome' || mood === 'crimsonCaves'
+                        ? 1120
+                        : 1020;
     this.rack.setStringsCutoff(stringsCutoff, 1.0);
 
     if (moodChanged) {
@@ -486,11 +626,11 @@ export class AtmosphericMusicDirector {
 
     const now = this.rawCtx.currentTime;
     // Snap cleanly forward if tab lost focus or resumed after suspension without burst catch-up
-    if (this.nextStepTime < now + 0.01) {
-      this.nextStepTime = now + 0.025;
+    if (this.nextStepTime < now + 0.022) {
+      this.nextStepTime = now + 0.045;
     }
 
-    const lookaheadHorizon = now + 0.20;
+    const lookaheadHorizon = now + 0.30;
     let stepsScheduled = 0;
     while (this.nextStepTime < lookaheadHorizon && stepsScheduled < 4) {
       this.currentBpm += (this.targetBpm - this.currentBpm) * 0.18;
@@ -534,6 +674,7 @@ export class AtmosphericMusicDirector {
     step: number,
     bar: number
   ): void {
+    if (this.mood === 'silence') return;
     const harmony = this.currentHarmony;
     const isBoss = this.mood === 'boss' || this.mood === 'towerBoss';
     const isPhase2 = isBoss && this.bossPhase === 2;
@@ -569,9 +710,17 @@ export class AtmosphericMusicDirector {
           this.mood === 'tower' ||
           this.mood === 'towerBoss' ||
           this.mood === 'fungal' ||
+          this.mood === 'dome' ||
+          this.mood === 'cenote' ||
+          this.mood === 'antCity' ||
           this.mood === 'victory' ||
           this.mood === 'depths') &&
-        (bar % 2 === 0 || (this.mood === 'fungal' && sectionB) || this.mood === 'tower' || this.mood === 'towerBoss')
+        (bar % 2 === 0 ||
+          (this.mood === 'fungal' && sectionB) ||
+          this.mood === 'dome' ||
+          this.mood === 'cenote' ||
+          this.mood === 'tower' ||
+          this.mood === 'towerBoss')
       ) {
         const choirVoicing = harmony.padVoicing.slice(1, 4);
         this.rack.playChoirChord(
@@ -643,6 +792,33 @@ export class AtmosphericMusicDirector {
           stepSec * 6.5,
           time,
           humanizeVelocity(sectionB ? 0.86 : 0.65, step, bar, 0.06)
+        );
+      }
+    } else if (this.mood === 'dome') {
+      // Unusually disturbing circular-breathing contrabass reed + grinding minor-second cluster
+      if (step % 2 === 0) {
+        const alt = step % 8 === 4 ? 'D2' : step % 16 === 10 ? 'G2' : 'C#2';
+        this.rack.playReedPulse(
+          alt,
+          stepSec * 1.9,
+          time,
+          humanizeVelocity(sectionB ? 0.78 : 0.62, step, bar, 0.08)
+        );
+      }
+      if (step === 0) {
+        const highDissonance = sectionB ? 'D6' : 'C#6';
+        this.rack.playTranscendentLead(
+          highDissonance,
+          barDurSec * 0.95,
+          time,
+          humanizeVelocity(sectionB ? 0.74 : 0.56, step, bar, 0.06)
+        );
+      } else if (sectionB && step === 8) {
+        this.rack.playTranscendentLead(
+          'G5',
+          stepSec * 7.2,
+          time,
+          humanizeVelocity(0.68, step, bar, 0.06)
         );
       }
     } else if (this.mood === 'tower' || this.mood === 'towerBoss') {
@@ -744,6 +920,17 @@ export class AtmosphericMusicDirector {
         this.rack.playSandBrush(0.055, time, humanizeVelocity(0.32, step, bar, 0.05));
         if (step % 4 === 2) {
           this.rack.playShimmerBell('C#5', stepSec * 0.85, time, humanizeVelocity(0.36, step, bar, 0.05));
+        }
+      } else if (this.mood === 'dome') {
+        // Sparse hollow valve clicks and detuned glass-bell pings from the vault
+        this.rack.playSandBrush(0.045, time, humanizeVelocity(0.28, step, bar, 0.06));
+        if (step % 6 === 3) {
+          this.rack.playShimmerBell(
+            sectionB ? 'G5' : 'D5',
+            stepSec * 1.9,
+            time,
+            humanizeVelocity(0.42, step, bar, 0.06)
+          );
         }
       } else if (this.mood === 'tower' || this.mood === 'towerBoss') {
         if (step % 3 === 0) {

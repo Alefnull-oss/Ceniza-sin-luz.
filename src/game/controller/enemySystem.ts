@@ -1,50 +1,66 @@
-import { applyDamageToPlayer, rectsOverlap } from '../physics';
+import { applyDamageToPlayer, damageBoss, rectsOverlap } from '../physics';
 import type { BossMove, EnemyState, RoomDef } from '../types';
 import { damageCompanion } from './companionSystem';
+import { applyHarkenbellFactionEffect } from './playerSystem';
 import type { ControllerContext } from './types';
 
-export function spawnEnemiesForRoom(room: RoomDef): EnemyState[] {
-  return room.enemies.map((sp) => {
-    const dims =
-      sp.kind === 'crawler'
-        ? { w: 42, h: 36, hp: 34 }
-        : sp.kind === 'moth'
-          ? { w: 36, h: 30, hp: 24 }
-          : sp.kind === 'weaver'
-            ? { w: 36, h: 32, hp: 28 }
-            : sp.kind === 'acolyte'
-              ? { w: 38, h: 68, hp: 52 }
-              : sp.kind === 'chimeWisp'
-                ? { w: 34, h: 36, hp: 38 }
-                : { w: 32, h: 32, hp: 26 };
-    return {
-      id: sp.id,
-      kind: sp.kind,
-      x: sp.x,
-      y: sp.y,
-      w: dims.w,
-      h: dims.h,
-      vx: 0,
-      vy: 0,
-      originX: sp.x,
-      originY: sp.y,
-      patrolMinX: sp.patrolMinX ?? Math.max(40, sp.x - 180),
-      patrolMaxX: sp.patrolMaxX ?? Math.min(room.width - 60, sp.x + 180),
-      facing: -1,
-      hp: dims.hp,
-      maxHp: dims.hp,
-      state: 'patrol',
-      stateTimer: 1.0,
-      hitFlashTimer: 0,
-      animTime: Math.random() * 10,
-      knockVx: 0,
-      knockVy: 0,
-      koTimer: 0,
-      burnTimer: 0,
-      burnTickTimer: 0,
-      stunTimer: 0,
-    };
-  });
+export function spawnEnemiesForRoom(room: RoomDef, crimsonGateExploded = false): EnemyState[] {
+  return room.enemies
+    .filter((sp) => !(sp.kind === 'crimsonGate' && crimsonGateExploded))
+    .map((sp) => {
+      const dims =
+        sp.kind === 'crawler'
+          ? { w: 42, h: 36, hp: 34 }
+          : sp.kind === 'moth'
+            ? { w: 36, h: 30, hp: 24 }
+            : sp.kind === 'weaver'
+              ? { w: 36, h: 32, hp: 28 }
+              : sp.kind === 'acolyte'
+                ? { w: 38, h: 68, hp: 52 }
+                : sp.kind === 'chimeWisp'
+                  ? { w: 34, h: 36, hp: 38 }
+                  : sp.kind === 'crimsonGate'
+                    ? { w: 68, h: 158, hp: 999 }
+                    : sp.kind === 'crimsonBrute'
+                      ? { w: 54, h: 72, hp: 66 }
+                      : sp.kind === 'antZealot'
+                        ? { w: 40, h: 58, hp: 46 }
+                        : sp.kind === 'shieldAnt'
+                          ? { w: 50, h: 66, hp: 58 }
+                          : sp.kind === 'crystalMite'
+                            ? { w: 30, h: 24, hp: 22 }
+                            : sp.kind === 'cenoteSkimmer'
+                              ? { w: 44, h: 30, hp: 32 }
+                              : { w: 32, h: 32, hp: 26 };
+      return {
+        id: sp.id,
+        kind: sp.kind,
+        x: sp.x,
+        y: sp.y,
+        w: dims.w,
+        h: dims.h,
+        vx: 0,
+        vy: 0,
+        originX: sp.x,
+        originY: sp.y,
+        patrolMinX: sp.patrolMinX ?? Math.max(40, sp.x - 180),
+        patrolMaxX: sp.patrolMaxX ?? Math.min(room.width - 60, sp.x + 180),
+        facing: -1,
+        hp: dims.hp,
+        maxHp: dims.hp,
+        state: 'patrol',
+        stateTimer: 1.0,
+        hitFlashTimer: 0,
+        animTime: Math.random() * 10,
+        knockVx: 0,
+        knockVy: 0,
+        koTimer: 0,
+        burnTimer: 0,
+        burnTickTimer: 0,
+        stunTimer: 0,
+        frenzyCharges: 0,
+      };
+    });
 }
 
 export function updateEnemies(ctx: ControllerContext, dt: number): void {
@@ -56,6 +72,7 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
     const e = ctx.enemies[i];
     e.animTime += dt;
     e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
+    e.frenzyTimer = Math.max(0, (e.frenzyTimer ?? 0) - dt);
 
     if (e.state === 'ko') {
       e.koTimer -= dt;
@@ -114,6 +131,32 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
       continue;
     }
 
+    const isCrimson =
+      e.kind === 'crawler' ||
+      e.kind === 'moth' ||
+      e.kind === 'weaver' ||
+      e.kind === 'sentinel' ||
+      e.kind === 'crimsonGate' ||
+      e.kind === 'crimsonBrute' ||
+      e.kind === 'antZealot' ||
+      e.kind === 'shieldAnt' ||
+      e.kind === 'crystalMite';
+    const frenzied = isCrimson && (e.frenzyTimer ?? 0) > 0;
+    const aiDt = frenzied ? dt * 1.65 : dt;
+    if (frenzied && Math.random() < 0.25) {
+      ctx.spawnParticle(
+        e.x + Math.random() * e.w,
+        e.y + Math.random() * e.h,
+        (Math.random() - 0.5) * 90,
+        -60 - Math.random() * 50,
+        2.6,
+        0.24,
+        '#ff3b4e',
+        0,
+        'spark'
+      );
+    }
+
     const ecx = e.x + e.w / 2;
     const ecy = e.y + e.h / 2;
     const dx = pcx - ecx;
@@ -122,48 +165,49 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
 
     if (e.kind === 'crawler') {
       if (e.state === 'patrol') {
-        e.vx = e.facing * 86;
+        e.vx = e.facing * (frenzied ? 155 : 86);
         e.x += (e.vx + e.knockVx) * dt;
         if (e.x <= e.patrolMinX) e.facing = 1;
         if (e.x >= e.patrolMaxX) e.facing = -1;
-        if (Math.abs(dx) < 280 && Math.abs(dy) < 60 && Math.sign(dx) === e.facing) {
+        if (Math.abs(dx) < (frenzied ? 380 : 280) && Math.abs(dy) < 68 && (frenzied || Math.sign(dx) === e.facing)) {
+          if (frenzied) e.facing = dx >= 0 ? 1 : -1;
           e.state = 'telegraph';
-          e.stateTimer = 0.45;
+          e.stateTimer = frenzied ? 0.24 : 0.45;
         }
       } else if (e.state === 'telegraph') {
-        e.stateTimer -= dt;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) {
           e.state = 'attack';
-          e.stateTimer = 0.62;
+          e.stateTimer = frenzied ? 0.72 : 0.62;
         }
       } else if (e.state === 'attack') {
-        e.vx = e.facing * 285;
+        e.vx = e.facing * (frenzied ? 395 : 285);
         e.x += (e.vx + e.knockVx) * dt;
         e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x));
         e.stateTimer -= dt;
         if (e.stateTimer <= 0) {
           e.state = 'recover';
-          e.stateTimer = 0.55;
+          e.stateTimer = frenzied ? 0.28 : 0.55;
         }
       } else {
-        e.stateTimer -= dt;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) e.state = 'patrol';
       }
     } else if (e.kind === 'moth') {
       if (e.state === 'patrol') {
-        e.x = e.originX + Math.sin(e.animTime * 1.1) * 90 + e.knockVx * 0.2;
-        e.y = e.originY + Math.cos(e.animTime * 2.1) * 28;
-        if (dist < 320) {
+        e.x = e.originX + Math.sin(e.animTime * (frenzied ? 1.85 : 1.1)) * 90 + e.knockVx * 0.2;
+        e.y = e.originY + Math.cos(e.animTime * (frenzied ? 3.2 : 2.1)) * 28;
+        if (dist < (frenzied ? 420 : 320)) {
           e.state = 'telegraph';
-          e.stateTimer = 0.5;
+          e.stateTimer = frenzied ? 0.26 : 0.5;
         }
       } else if (e.state === 'telegraph') {
         e.y -= 18 * dt;
-        e.stateTimer -= dt;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) {
           const len = Math.max(1, Math.hypot(dx, dy));
-          e.vx = (dx / len) * 270;
-          e.vy = (dy / len) * 220;
+          e.vx = (dx / len) * (frenzied ? 360 : 270);
+          e.vy = (dy / len) * (frenzied ? 290 : 220);
           e.state = 'attack';
           e.stateTimer = 0.72;
         }
@@ -173,29 +217,29 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
         e.stateTimer -= dt;
         if (e.stateTimer <= 0) {
           e.state = 'recover';
-          e.stateTimer = 0.7;
+          e.stateTimer = frenzied ? 0.35 : 0.7;
         }
       } else {
-        e.x += (e.originX - e.x) * dt * 2;
-        e.y += (e.originY - e.y) * dt * 2;
-        e.stateTimer -= dt;
+        e.x += (e.originX - e.x) * aiDt * 2;
+        e.y += (e.originY - e.y) * aiDt * 2;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) e.state = 'patrol';
       }
     } else if (e.kind === 'weaver') {
       e.facing = dx >= 0 ? 1 : -1;
       if (e.state === 'patrol') {
-        e.x += (Math.sin(e.animTime * 2.2) * 95 + e.knockVx) * dt;
+        e.x += (Math.sin(e.animTime * (frenzied ? 3.4 : 2.2)) * (frenzied ? 140 : 95) + e.knockVx) * dt;
         e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x));
-        e.stateTimer -= dt;
-        if (dist < 310 && e.stateTimer <= 0) {
+        e.stateTimer -= aiDt;
+        if (dist < (frenzied ? 410 : 310) && e.stateTimer <= 0) {
           e.state = 'telegraph';
-          e.stateTimer = 0.42;
+          e.stateTimer = frenzied ? 0.22 : 0.42;
         }
       } else if (e.state === 'telegraph') {
-        e.stateTimer -= dt;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) {
-          e.vx = e.facing * 240;
-          e.vy = -420;
+          e.vx = e.facing * (frenzied ? 320 : 240);
+          e.vy = frenzied ? -470 : -420;
           e.state = 'attack';
         }
       } else if (e.state === 'attack') {
@@ -206,42 +250,42 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
           e.y = e.originY;
           e.vy = 0;
           e.state = 'recover';
-          e.stateTimer = 0.65;
+          e.stateTimer = frenzied ? 0.3 : 0.65;
         }
       } else {
-        e.stateTimer -= dt;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) {
           e.state = 'patrol';
-          e.stateTimer = 0.9;
+          e.stateTimer = frenzied ? 0.45 : 0.9;
         }
       }
     } else if (e.kind === 'sentinel') {
-      e.y = e.originY + Math.sin(e.animTime * 1.6) * 14;
+      e.y = e.originY + Math.sin(e.animTime * (frenzied ? 3.1 : 1.6)) * 14;
       if (e.state === 'patrol') {
-        e.stateTimer -= dt;
-        if (dist < 480 && e.stateTimer <= 0) {
+        e.stateTimer -= aiDt;
+        if (dist < (frenzied ? 560 : 480) && e.stateTimer <= 0) {
           e.state = 'telegraph';
-          e.stateTimer = 0.68;
+          e.stateTimer = frenzied ? 0.36 : 0.68;
         }
       } else if (e.state === 'telegraph') {
-        e.stateTimer -= dt;
+        e.stateTimer -= aiDt;
         if (e.stateTimer <= 0) {
           const len = Math.max(1, Math.hypot(dx, dy));
           ctx.projectiles.push({
             id: `proj_${++ctx.projCounter}`,
             x: ecx,
             y: ecy,
-            vx: (dx / len) * 235,
-            vy: (dy / len) * 235,
+            vx: (dx / len) * (frenzied ? 305 : 235),
+            vy: (dy / len) * (frenzied ? 305 : 235),
             radius: 9,
             fromBoss: false,
             parryable: true,
             life: 3.2,
             maxLife: 3.2,
-            color: 'silver',
+            color: frenzied ? 'scarlet' : 'silver',
           });
           e.state = 'patrol';
-          e.stateTimer = 2.4;
+          e.stateTimer = frenzied ? 1.15 : 2.4;
         }
       }
     } else if (e.kind === 'acolyte') {
@@ -310,9 +354,196 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
           e.stateTimer = 2.55;
         }
       }
+    } else if (e.kind === 'crimsonGate') {
+      // Plugs the doorway solidly, pulsing faster and leaking crimson vapor as charges mount
+      const charges = e.frenzyCharges ?? 0;
+      e.facing = -1;
+      e.x = e.originX;
+      e.y = e.originY;
+      if (charges > 0 && Math.random() < 0.14 * charges) {
+        ctx.spawnParticle(
+          ecx + (Math.random() - 0.5) * e.w * 0.7,
+          ecy + (Math.random() - 0.5) * e.h * 0.7,
+          (Math.random() - 0.5) * 85,
+          -60 - Math.random() * 70,
+          3.2,
+          0.32,
+          charges >= 2 ? '#ff3b4e' : '#c9333f',
+          -20,
+          'spark'
+        );
+      }
+    } else if (e.kind === 'crimsonBrute') {
+      if (e.state === 'patrol') {
+        e.vx = e.facing * (frenzied ? 132 : 76);
+        e.x += (e.vx + e.knockVx * 0.45) * dt;
+        if (e.x <= e.patrolMinX) e.facing = 1;
+        if (e.x >= e.patrolMaxX) e.facing = -1;
+        if (Math.abs(dx) < (frenzied ? 390 : 300) && Math.abs(dy) < 95) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.state = 'telegraph';
+          e.stateTimer = frenzied ? 0.34 : 0.62;
+        }
+      } else if (e.state === 'telegraph') {
+        e.facing = dx >= 0 ? 1 : -1;
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          ctx.audio.playBossSlam();
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.25);
+          e.state = 'attack';
+          e.stateTimer = frenzied ? 0.58 : 0.5;
+        }
+      } else if (e.state === 'attack') {
+        e.vx = e.facing * (frenzied ? 375 : 275);
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx * 0.35) * dt));
+        if (Math.random() < 0.42) {
+          ctx.spawnParticle(ecx, e.y + e.h - 4, -e.facing * 80, -35, 3.2, 0.26, '#ff4d5a', 140, 'spark');
+        }
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = frenzied ? 0.36 : 0.72;
+        }
+      } else {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) e.state = 'patrol';
+      }
+    } else if (e.kind === 'antZealot') {
+      e.facing = dx >= 0 ? 1 : -1;
+      if (e.state === 'patrol') {
+        e.vx = (Math.sin(e.animTime * (frenzied ? 2.6 : 1.5)) * 75);
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx) * dt));
+        e.stateTimer -= aiDt;
+        if (dist < (frenzied ? 460 : 370) && e.stateTimer <= 0) {
+          e.state = 'telegraph';
+          e.stateTimer = frenzied ? 0.28 : 0.54;
+        }
+      } else if (e.state === 'telegraph') {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          const len = Math.max(1, Math.hypot(dx, dy));
+          ctx.projectiles.push({
+            id: `az_${++ctx.projCounter}`,
+            x: ecx,
+            y: ecy - 8,
+            vx: (dx / len) * (frenzied ? 310 : 240),
+            vy: (dy / len) * (frenzied ? 310 : 240),
+            radius: 9,
+            fromBoss: false,
+            parryable: true,
+            life: 2.8,
+            maxLife: 2.8,
+            color: 'scarlet',
+          });
+          e.state = 'recover';
+          e.stateTimer = frenzied ? 0.55 : 1.25;
+        }
+      } else {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) e.state = 'patrol';
+      }
+    } else if (e.kind === 'shieldAnt') {
+      // Heavy phalanx ant: turns slowly and keeps its carapace shield facing the player
+      if (e.state === 'patrol') {
+        e.vx = e.facing * (frenzied ? 98 : 54);
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx * 0.35) * dt));
+        if (e.x <= e.patrolMinX) e.facing = 1;
+        if (e.x >= e.patrolMaxX) e.facing = -1;
+        if (Math.abs(dx) < (frenzied ? 340 : 250) && Math.abs(dy) < 90) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.state = 'telegraph';
+          e.stateTimer = frenzied ? 0.38 : 0.72;
+        }
+      } else if (e.state === 'telegraph') {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          e.state = 'attack';
+          e.stateTimer = 0.42;
+        }
+      } else if (e.state === 'attack') {
+        e.vx = e.facing * (frenzied ? 245 : 185);
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx * 0.25) * dt));
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = frenzied ? 0.42 : 0.85;
+        }
+      } else {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.state = 'patrol';
+        }
+      }
+    } else if (e.kind === 'crystalMite') {
+      // Fast erratic leaping beetle that darts in short bursts across rock ledges
+      if (e.state === 'patrol') {
+        e.vx = e.facing * (frenzied ? 185 : 118);
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx) * dt));
+        if (e.x <= e.patrolMinX) e.facing = 1;
+        if (e.x >= e.patrolMaxX) e.facing = -1;
+        if (Math.abs(dx) < (frenzied ? 310 : 230) && Math.abs(dy) < 90) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.state = 'telegraph';
+          e.stateTimer = frenzied ? 0.2 : 0.36;
+        }
+      } else if (e.state === 'telegraph') {
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) {
+          e.state = 'attack';
+          e.stateTimer = 0.42;
+          e.vy = -245;
+        }
+      } else if (e.state === 'attack') {
+        e.vx = e.facing * (frenzied ? 320 : 240);
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + e.vx * dt));
+        e.vy += 680 * dt;
+        e.y += e.vy * dt;
+        if (e.y >= e.originY) {
+          e.y = e.originY;
+          e.vy = 0;
+          e.state = 'recover';
+          e.stateTimer = frenzied ? 0.26 : 0.52;
+        }
+        e.stateTimer -= dt;
+      } else {
+        e.y = Math.min(e.originY, e.y + Math.max(0, e.vy) * dt);
+        e.stateTimer -= aiDt;
+        if (e.stateTimer <= 0) e.state = 'patrol';
+      }
+    } else if (e.kind === 'cenoteSkimmer') {
+      // Aquatic iridescent skimmer hovering gracefully above pools and spitting slow arcing spores
+      const hoverX = Math.sin(e.animTime * 1.15 + e.originX * 0.01) * 140;
+      const targetX = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.originX + hoverX));
+      const targetY = e.originY + Math.sin(e.animTime * 2.4) * 24;
+      e.x += (targetX - e.x) * Math.min(1, dt * 1.9) + e.knockVx * dt;
+      e.y += (targetY - e.y) * Math.min(1, dt * 2.2);
+      e.facing = dx >= 0 ? 1 : -1;
+      e.stateTimer -= dt;
+      if (e.state === 'patrol' && dist < 410 && e.stateTimer <= 0) {
+        e.state = 'telegraph';
+        e.stateTimer = 0.52;
+      } else if (e.state === 'telegraph' && e.stateTimer <= 0) {
+        const len = Math.max(1, Math.hypot(dx, dy));
+        ctx.projectiles.push({
+          id: `sk_${++ctx.projCounter}`,
+          x: ecx,
+          y: ecy + 8,
+          vx: (dx / len) * 205,
+          vy: (dy / len) * 205 - 70,
+          radius: 7.5,
+          fromBoss: false,
+          parryable: true,
+          life: 2.9,
+          maxLife: 2.9,
+          color: 'silver',
+        });
+        e.state = 'patrol';
+        e.stateTimer = 2.1;
+      }
     }
 
-    if (rectsOverlap(p, e) && applyDamageToPlayer(p, 1)) {
+    if (e.kind !== 'crimsonGate' && rectsOverlap(p, e) && applyDamageToPlayer(p, 1)) {
       ctx.damageTaken++;
       ctx.audio.playPlayerHurt();
       ctx.shakeTrauma = 0.55;
@@ -322,7 +553,7 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
       ctx.handlePlayerPostHit();
     }
 
-    if (ctx.companion && ctx.companion.active) {
+    if (e.kind !== 'crimsonGate' && ctx.companion && ctx.companion.active) {
       const compRect = { x: ctx.companion.x - 16, y: ctx.companion.y - 54, w: 32, h: 54 };
       if (rectsOverlap(compRect, e)) {
         damageCompanion(ctx, 1, ecx);
@@ -424,14 +655,30 @@ export function updateBoss(ctx: ControllerContext, dt: number): void {
 
   b.legPhase += dt * (Math.abs(b.vx) > 20 ? 10.2 : 3.0);
   b.mouthOpen = Math.max(0, b.mouthOpen - dt * 2.2);
+  b.frenzyTimer = Math.max(0, (b.frenzyTimer ?? 0) - dt);
+  const frenziedSpider = (b.frenzyTimer ?? 0) > 0;
   const bcx = b.x + b.w / 2;
-  const speedMult = b.phase === 2 ? 1.14 : 1.0;
+  const speedMult = (b.phase === 2 ? 1.14 : 1.0) * (frenziedSpider ? 1.32 : 1.0);
+  if (frenziedSpider && Math.random() < 0.35) {
+    ctx.spawnParticle(
+      b.x + Math.random() * b.w,
+      b.y + Math.random() * b.h,
+      (Math.random() - 0.5) * 110,
+      -70 - Math.random() * 60,
+      3.0,
+      0.28,
+      '#ff3b4e',
+      0,
+      'spark'
+    );
+  }
+  const fdt = frenziedSpider ? dt * 1.45 : dt;
 
   if (b.move === 'idle' || b.move === 'stalk') {
     b.facing = pcx >= bcx ? 1 : -1;
     b.vx = b.facing * 72 * speedMult;
     b.x = Math.max(b.arenaMinX, Math.min(b.arenaMaxX - b.w, b.x + b.vx * dt));
-    b.moveTimer -= dt;
+    b.moveTimer -= fdt;
     if (b.moveTimer <= 0) {
       const pool: BossMove[] =
         b.phase === 2 ? ['lunge', 'vaultSlam', 'silkBarrage', 'ceilingDrop'] : ['lunge', 'vaultSlam', 'silkBarrage'];
@@ -774,8 +1021,48 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
       }
     }
 
+    if (pr.style === 'seedWave') {
+      const trail = pr.trail ?? (pr.trail = []);
+      trail.push({ x: pr.x, y: pr.y });
+      if (trail.length > 11) trail.shift();
+      const drag = Math.exp(-1.15 * dt);
+      pr.vx *= drag;
+      pr.vy *= drag;
+      const ageFrac = Math.max(0, Math.min(1, 1 - pr.life / Math.max(0.01, pr.maxLife)));
+      pr.radius = 26 + ageFrac * 10;
+      if (Math.random() < 0.58) {
+        const isSeed = Math.random() < 0.34;
+        ctx.spawnParticle(
+          pr.x + (Math.random() - 0.5) * 20,
+          pr.y + (Math.random() - 0.5) * 24,
+          -pr.vx * 0.14 + (Math.random() - 0.5) * 34,
+          (Math.random() - 0.5) * 42,
+          isSeed ? 4.2 + Math.random() * 2.4 : 2 + Math.random() * 1.6,
+          isSeed ? 0.34 : 0.24,
+          isSeed ? '#f2f7ff' : '#a8c7d8',
+          -18,
+          isSeed ? 'seed' : 'spark'
+        );
+      }
+    }
+
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
+
+    if (pr.style === 'fungalTentacle' && pr.floorY !== undefined && Math.random() < 0.38) {
+      const isSeed = Math.random() < 0.28;
+      ctx.spawnParticle(
+        pr.x + (Math.random() - 0.5) * 28,
+        pr.floorY - Math.random() * 128,
+        (Math.random() - 0.5) * 28,
+        -72 - Math.random() * 58,
+        isSeed ? 3.8 : 2.2 + Math.random() * 1.4,
+        0.38 + Math.random() * 0.16,
+        '#f4f2ec',
+        -45,
+        isSeed ? 'seed' : 'silk'
+      );
+    }
 
     // Spores burst when they reach the floor
     if (pr.style === 'spore' && pr.floorY !== undefined && pr.y >= pr.floorY - 8) {
@@ -790,16 +1077,99 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
       continue;
     }
 
-    // Style-specific hit boxes (waves and pillars are tall, not round)
+    // Style-specific hit boxes (waves, pillars, and fungal tentacles are tall)
     let prRect: { x: number; y: number; w: number; h: number };
     if (pr.style === 'wave' && pr.floorY !== undefined) {
       const hgt = 66 * (pr.size ?? 1);
       prRect = { x: pr.x - 12, y: pr.floorY - hgt, w: 24, h: hgt };
     } else if (pr.style === 'pillar' && pr.floorY !== undefined) {
       prRect = { x: pr.x - 20, y: pr.floorY - 230, w: 40, h: 230 };
+    } else if (pr.style === 'fungalTentacle' && pr.floorY !== undefined) {
+      prRect = { x: pr.x - 24, y: pr.floorY - 155, w: 48, h: 155 };
     } else {
       prRect = { x: pr.x - pr.radius, y: pr.y - pr.radius, w: pr.radius * 2, h: pr.radius * 2 };
     }
+
+    if (pr.fromPlayer) {
+      const hits = pr.hitIds ?? (pr.hitIds = []);
+      const dmg = pr.damage ?? p.nailDamage;
+      for (const wall of ctx.room.breakableWalls) {
+        if (ctx.brokenWalls.has(wall.id) || hits.includes(wall.id)) continue;
+        if (rectsOverlap(prRect, wall)) {
+          hits.push(wall.id);
+          wall.hp -= 1;
+          const broken = wall.hp <= 0;
+          ctx.audio.playWallCrack(broken);
+          if (broken) {
+            ctx.brokenWalls.add(wall.id);
+            ctx.persistSave();
+          }
+        }
+      }
+      for (const e of ctx.enemies) {
+        if (e.state === 'ko' || hits.includes(e.id)) continue;
+        if (rectsOverlap(prRect, e)) {
+          hits.push(e.id);
+          if (e.kind === 'crimsonGate') {
+            applyHarkenbellFactionEffect(ctx, e, false);
+            continue;
+          }
+          e.hp -= dmg;
+          e.hitFlashTimer = 0.08;
+          e.knockVx = Math.sign(e.x + e.w * 0.5 - pr.x || 1) * 180;
+          const killed = e.hp <= 0;
+          ctx.audio.playHit(killed);
+          ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, killed ? 16 : 8, '#eef4ff', killed ? 220 : 150, 180, 'spark');
+          if (killed) {
+            e.state = 'ko';
+            e.koTimer = 0.35;
+          } else {
+            applyHarkenbellFactionEffect(ctx, e, false);
+          }
+        }
+      }
+      if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && !hits.includes('boss')) {
+        if (rectsOverlap(prRect, ctx.boss)) {
+          hits.push('boss');
+          const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, dmg);
+          ctx.audio.playHit(defeatedNow || phaseChanged);
+          ctx.burstParticles(
+            ctx.boss.x + ctx.boss.w / 2,
+            ctx.boss.y + ctx.boss.h / 2,
+            12,
+            '#eef4ff',
+            190,
+            160,
+            'spark'
+          );
+          if (phaseChanged) {
+            ctx.boss.move = 'phaseShift';
+            ctx.boss.moveStage = 'windup';
+            ctx.boss.moveTimer = 1.05;
+            ctx.audio.setBossPhase(2);
+            if (ctx.boss.kind === 'bellKnight') {
+              ctx.audio.playSacredBell(0.72, 1.0);
+            } else {
+              ctx.audio.playBossShriek(true);
+            }
+          } else if (defeatedNow) {
+            if (ctx.boss.kind === 'bellKnight') {
+              ctx.boss.koTimer = 3.0;
+              ctx.audio.playInfantCry();
+              ctx.audio.setMood('tower');
+            } else {
+              ctx.audio.playBossShriek(true);
+              ctx.audio.setMood('sanctuary');
+            }
+          } else {
+            applyHarkenbellFactionEffect(ctx, ctx.boss, true);
+          }
+          ctx.emitHud();
+        }
+      }
+      continue;
+    }
+
     if (rectsOverlap(p, prRect) && applyDamageToPlayer(p, 1)) {
       ctx.damageTaken++;
       ctx.audio.playPlayerHurt();
@@ -869,12 +1239,16 @@ function updateBellKnightBoss(ctx: ControllerContext, b: ControllerContext['boss
         -110 - Math.random() * 140,
         4.2,
         0.95,
-        Math.random() > 0.35 ? '#eef4ff' : '#ffe2ab',
+        Math.random() > 0.35 ? '#eef4ff' : '#dceaff',
         40,
         'seed'
       );
     }
-    if (b.koTimer <= 0) {
+    if (b.koTimer <= 2.52 && !ctx.activeBossOutro && !b.defeated) {
+      ctx.triggerTowerBossOutro();
+      return;
+    }
+    if (b.koTimer <= 0 && !ctx.activeBossOutro) {
       b.defeated = true;
       ctx.towerBossDefeated = true;
       ctx.audio.setMood('tower');
