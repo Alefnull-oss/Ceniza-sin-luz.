@@ -108,6 +108,125 @@ export function drawMistClouds(
   }
 }
 
+function drawExpandingCuts(
+  ctx: CanvasRenderingContext2D,
+  b: BossState,
+  time: number,
+  drawGlow: DrawGlowFn
+): void {
+  const cuts = b.expandingCuts;
+  if (!cuts || cuts.length === 0) return;
+
+  for (const cut of cuts) {
+    ctx.save();
+    ctx.translate(cut.x, cut.y);
+
+    if (cut.telegraphTimer > 0) {
+      // Apparition phase: crisp glowing spatial fracture cuts gather around her!
+      const prog = 1 - Math.max(0, cut.telegraphTimer) / Math.max(0.01, cut.maxTelegraph);
+      const pulse = 0.55 + prog * 0.45;
+      drawGlow(ctx, 'jade', 0, 0, cut.radius * 1.9, 0.48 * pulse);
+
+      // Converging inner ring
+      ctx.strokeStyle = `rgba(248, 224, 114, ${0.86 * pulse})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, cut.radius, cut.seedAngle + time * 4, cut.seedAngle + time * 4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 8 appearing spatial blade-cut lines radiating & crisscrossing around origin
+      for (let i = 0; i < 8; i++) {
+        const a = cut.seedAngle + (i * Math.PI) / 4 + prog * 0.45;
+        const innerR = 14;
+        const outerR = cut.radius * (1.25 + (i % 2) * 0.45);
+        ctx.strokeStyle = i % 2 === 0 ? `rgba(128, 255, 190, ${0.9 * pulse})` : `rgba(255, 244, 184, ${0.85 * pulse})`;
+        ctx.lineWidth = 2.2 + prog * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+        ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+
+    // Active expanding spatial blade-cut ring!
+    const distFade = Math.max(0, Math.min(1, (cut.maxRadius - cut.radius) / 260));
+    const dashFade = cut.dodgedByDash ? 0.42 : 1.0;
+    const alpha = distFade * dashFade;
+    if (alpha <= 0.02) {
+      ctx.restore();
+      continue;
+    }
+
+    // Outer dashed anticipation edge (18px ahead) so dash timing is super readable
+    ctx.strokeStyle = `rgba(248, 226, 128, ${0.42 * alpha})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, cut.radius + 18, time * 2.2, time * 2.2 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Wide luminous emerald cut aura along wavefront
+    ctx.globalAlpha = 0.36 * alpha;
+    ctx.strokeStyle = '#38e889';
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.arc(0, 0, cut.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Sharp main cutting ring
+    ctx.globalAlpha = 0.88 * alpha;
+    ctx.strokeStyle = '#8fffc4';
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, cut.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // White razor steel core
+    ctx.globalAlpha = 0.94 * alpha;
+    ctx.strokeStyle = '#f6fff9';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, cut.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 10 orbiting crescent spatial blade-cuts slicing along the expanding ring!
+    const spin = cut.seedAngle + cut.radius * 0.008;
+    const blades = 10;
+    for (let i = 0; i < blades; i++) {
+      const a = spin + (i * Math.PI * 2) / blades;
+      const bx = Math.cos(a) * cut.radius;
+      const by = Math.sin(a) * cut.radius;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(a + Math.PI * 0.5 + (i % 2 === 0 ? 0.38 : -0.38));
+
+      ctx.globalAlpha = 0.85 * alpha;
+      ctx.strokeStyle = i % 2 === 0 ? '#5effa8' : '#f7e182';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-34, -5);
+      ctx.quadraticCurveTo(0, 6, 34, -5);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-26, -3);
+      ctx.quadraticCurveTo(0, 5, 26, -3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+}
+
 function drawSlashRibbons(ctx: CanvasRenderingContext2D, b: BossState): void {
   const ribbons = b.slashRibbons;
   if (!ribbons || ribbons.length === 0) return;
@@ -158,23 +277,93 @@ function drawSlashRibbons(ctx: CanvasRenderingContext2D, b: BossState): void {
   }
 }
 
+function drawArticulatedSaberArm(
+  ctx: CanvasRenderingContext2D,
+  shoulderX: number,
+  shoulderY: number,
+  angle: number,
+  length: number,
+  flash: boolean,
+  time: number,
+  isSon: boolean,
+  respectFade: number
+): void {
+  const upperLen = isSon ? 11 : 13;
+  const foreLen = isSon ? 12 : 14;
+  // Natural martial elbow bend when arm pulls back, extends fluidly on forward cuts
+  const bend = Math.sin(angle * 0.9) * 0.46 + (isSon ? -0.22 : 0.18);
+  const elbowX = shoulderX + Math.cos(angle - bend * 0.65) * upperLen;
+  const elbowY = shoulderY + Math.sin(angle - bend * 0.65) * upperLen;
+  const wristAngle = angle + bend * 0.25;
+  const wristX = elbowX + Math.cos(wristAngle) * foreLen;
+  const wristY = elbowY + Math.sin(wristAngle) * foreLen;
+
+  ctx.save();
+  ctx.globalAlpha *= respectFade;
+
+  // Chitin upper arm
+  ctx.strokeStyle = flash ? '#ffffff' : isSon ? '#18211f' : '#25332f';
+  ctx.lineWidth = isSon ? 5.2 : 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(shoulderX, shoulderY);
+  ctx.lineTo(elbowX, elbowY);
+  ctx.stroke();
+
+  // Armored forearm vambrace
+  ctx.save();
+  ctx.translate(elbowX, elbowY);
+  ctx.rotate(wristAngle);
+  if (!flash) {
+    ctx.fillStyle = isSon ? '#39454b' : '#55656e';
+    ctx.strokeStyle = '#c89e4e';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.roundRect(-1.5, -3.6, foreLen + 2, 7.2, 2.6);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-1.5, -3.6, foreLen + 2, 7.2, 2.6);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Perforated Dao saber rotating gracefully from wrist
+  ctx.translate(wristX, wristY);
+  ctx.rotate(wristAngle + bend * 0.16);
+  drawPerforatedDaoSaber(ctx, length, true, flash, time, isSon);
+  ctx.restore();
+}
+
 function drawArmoredLeg(
   ctx: CanvasRenderingContext2D,
   hipX: number,
   phaseOff: number,
   legPhase: number,
   moveVx: number,
+  moveVy: number,
   crouch: number,
   kneel: number,
+  airborne: number,
   footOffsetY: number,
   flash: boolean,
   isBack: boolean
 ): void {
-  const stride = Math.sin(legPhase + phaseOff) * Math.min(1, Math.abs(moveVx) / 145) * 14;
-  const kneeX = hipX - 18 + stride * 0.38 - crouch * 4;
-  const kneeY = 1 - crouch * 10 + kneel * 11;
-  const footX = hipX + 6 + stride;
-  const footY = footOffsetY;
+  const speedRatio = Math.min(1, Math.abs(moveVx) / 170);
+  const lungeSplit = Math.min(1, Math.max(0, (Math.abs(moveVx) - 260) / 280));
+  const stride =
+    (Math.sin(legPhase + phaseOff) * 14 * (1 - lungeSplit * 0.65) +
+      (isBack ? -15 : 14) * lungeSplit) *
+    speedRatio;
+
+  // Tuck spring hind legs gracefully during leaps, extend slightly on descent
+  const airTuck = airborne * (moveVy < 0 ? 15 : 7);
+  const kneeX = hipX - 18 + stride * 0.42 - crouch * 5 - airborne * 4;
+  const kneeY = 1 - crouch * 11 + kneel * 11 - airTuck * 0.55;
+  const footX = hipX + 6 + stride - airborne * (isBack ? 8 : 3);
+  const footY = footOffsetY - airTuck;
 
   // Muscular chitin femur & spring tibia
   ctx.strokeStyle = flash ? '#ffffff' : isBack ? '#141c1a' : '#22312c';
@@ -259,19 +448,24 @@ function drawFleaBody(
   const floorY = b.y + b.h;
   const crouch = b.crouch ?? 0;
   const kneel = b.kneelBlend ?? 0;
+  const airborne = Math.max(0, Math.min(1, (b.floorY - floorY) / 28));
   const flash = !isGhost && b.hitFlashTimer > 0;
-  const breath = Math.sin(time * 4.4) * 1.8;
+  const breath = Math.sin(time * 4.8) * 1.9;
   const bodyY = floorY - 46 + crouch * 14 + kneel * 18 + breath * 0.55;
   const spinning = (b.spinAngle ?? 0) > 0.5;
+  const sqX = b.squashX ?? 1;
+  const sqY = b.squashY ?? 1;
+  const spinForeshorten = spinning ? 0.78 + 0.22 * Math.cos((b.spinPhase ?? 0) * 1.15) : 1;
 
   ctx.save();
   ctx.translate(cx, bodyY);
 
-  // Ground shadow
-  if (!isGhost && floorY >= b.floorY - 12) {
-    ctx.fillStyle = 'rgba(0,0,0,0.52)';
+  // Ground shadow (softly shrinks while airborne)
+  if (!isGhost) {
+    const shadowScale = Math.max(0.35, 1 - (b.floorY - floorY) / 260);
+    ctx.fillStyle = `rgba(0,0,0,${0.52 * shadowScale})`;
     ctx.beginPath();
-    ctx.ellipse(0, floorY - bodyY + 2, 36, 8.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, b.floorY - bodyY + 2, 36 * shadowScale, 8.5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -280,13 +474,13 @@ function drawFleaBody(
     ctx.save();
     const deflectBoost = (b.deflectFlashTimer ?? 0) > 0 ? 1.35 : 1.0;
     const pulse = (0.76 + Math.sin(time * 16) * 0.14) * deflectBoost;
-    drawGlow(ctx, 'amber', 0, -6, 84, Math.min(0.65, 0.44 * pulse));
+    drawGlow(ctx, 'amber', 0, -6, 86, Math.min(0.65, 0.46 * pulse));
     ctx.strokeStyle = `rgba(248, 218, 98, ${Math.min(1, 0.9 * pulse)})`;
     ctx.lineWidth = 3.4;
     ctx.beginPath();
     ctx.ellipse(0, -6, 50, 58, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 246, 192, ${Math.min(1, 0.62 * pulse)})`;
+    ctx.strokeStyle = `rgba(255, 246, 192, ${Math.min(1, 0.65 * pulse)})`;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(0, -6, 56, time * 5, time * 5 + Math.PI * 1.25);
@@ -294,6 +488,31 @@ function drawFleaBody(
     ctx.beginPath();
     ctx.arc(0, -6, 56, time * 5 + Math.PI, time * 5 + Math.PI * 2.25);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // Distinct rotating octagonal Jade-Steel Seal during Unbreakable Cuts stance!
+  if (!isGhost && b.move === 'mfUnbreakableCuts' && b.invulnerable) {
+    ctx.save();
+    ctx.translate(0, -6);
+    drawGlow(ctx, 'jade', 0, 0, 92, 0.45);
+    for (let ring = 0; ring < 2; ring++) {
+      ctx.save();
+      ctx.rotate((ring === 0 ? 1 : -1) * time * 1.8 + ring * (Math.PI / 4));
+      ctx.strokeStyle = ring === 0 ? 'rgba(116, 255, 186, 0.85)' : 'rgba(248, 224, 114, 0.78)';
+      ctx.lineWidth = ring === 0 ? 2.4 : 1.8;
+      const r = ring === 0 ? 60 : 48;
+      ctx.beginPath();
+      for (let k = 0; k <= 4; k++) {
+        const a = (k * Math.PI) / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -332,27 +551,31 @@ function drawFleaBody(
   if (!isGhost && spinning) {
     const sp = b.spinPhase ?? time * 24;
     ctx.save();
-    ctx.globalAlpha = 0.65;
+    ctx.globalAlpha = 0.68;
     ctx.strokeStyle = b.yellowPhase ? '#f7dc74' : '#7affb8';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3.8;
     ctx.beginPath();
-    ctx.ellipse(0, -6, 62, 24, 0.14, sp, sp + Math.PI * 1.45);
+    ctx.ellipse(0, -6, 66, 25, 0.14, sp, sp + Math.PI * 1.45);
     ctx.stroke();
     ctx.strokeStyle = '#effff6';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(0, -6, 56, 20, -0.18, -sp, -sp + Math.PI * 1.3);
+    ctx.ellipse(0, -6, 58, 21, -0.18, -sp, -sp + Math.PI * 1.3);
     ctx.stroke();
     ctx.restore();
   }
 
   const leanTilt = (b.danceLean ?? 0) * 0.72 + (b.bodyTilt ?? 0);
   ctx.rotate(leanTilt);
-  ctx.scale(b.facing * (1 + crouch * 0.08), 1 - crouch * 0.11);
+  ctx.scale(
+    b.facing * sqX * spinForeshorten * (1 + crouch * 0.08),
+    sqY * (1 - crouch * 0.11)
+  );
 
   // Flowing tattered cloak/cape behind the flea (world-relative smooth ribbon)
   if (!isGhost && b.capePoints && b.capePoints.length >= 2) {
     ctx.save();
+    ctx.scale(1 / (spinForeshorten * sqX), 1 / sqY);
     ctx.scale(b.facing, 1);
     const pts = b.capePoints;
     // Emerald inner silk lining
@@ -378,35 +601,31 @@ function drawFleaBody(
     ctx.restore();
   }
 
-  // Off-hand (Son Saber) behind torso when poised back
   const mAngle = b.motherAngle ?? 0.25 + Math.sin(time * 5.2) * 0.08;
   const sAngle = b.sonAngle ?? -0.55 + Math.cos(time * 5.2) * 0.08;
   const respectFade = b.move === 'mfRespect' ? Math.max(0, 1 - (b.respectTimer ?? 0) * 0.5) : 1;
 
   // Back hind leg (armored)
-  drawArmoredLeg(ctx, -8, Math.PI, b.legPhase, b.vx, crouch, kneel, floorY - bodyY - 2, flash, true);
+  drawArmoredLeg(
+    ctx,
+    -8,
+    Math.PI,
+    b.legPhase,
+    b.vx,
+    b.vy,
+    crouch,
+    kneel,
+    airborne,
+    floorY - bodyY - 2,
+    flash,
+    true
+  );
 
-  // Back shoulder pauldron & Son saber arm
+  // Back shoulder pauldron & articulated Son saber arm
   if (!isGhost) {
     drawLayeredPauldron(ctx, -8, -16, -0.25, flash, true);
   }
-  ctx.save();
-  ctx.globalAlpha *= respectFade;
-  ctx.translate(-5, -8);
-  ctx.rotate(sAngle);
-  if (!flash) {
-    // Armored forearm vambrace
-    ctx.fillStyle = '#3c484e';
-    ctx.strokeStyle = '#c89e4e';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.roundRect(-2, -3.5, 16, 7, 2.5);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.translate(12, 0);
-  drawPerforatedDaoSaber(ctx, 48, true, flash, time, true);
-  ctx.restore();
+  drawArticulatedSaberArm(ctx, -5, -8, sAngle, 48, flash, time, true, respectFade);
 
   // Hunched flea thorax & curved abdomen
   ctx.fillStyle = flash ? '#ffffff' : '#182120';
@@ -440,7 +659,6 @@ function drawFleaBody(
   ctx.stroke();
 
   if (!flash) {
-    // Segmented dark-steel lamellar breastplate with jade cord lacing & brass centerpiece
     const armorGrad = ctx.createLinearGradient(-10, -22, 16, 8);
     armorGrad.addColorStop(0, '#6a7a82');
     armorGrad.addColorStop(0.55, '#3b464d');
@@ -453,7 +671,6 @@ function drawFleaBody(
     ctx.fill();
     ctx.stroke();
 
-    // Horizontal lamellar plate seams & jade lacing
     ctx.strokeStyle = '#38c77a';
     ctx.lineWidth = 1.2;
     for (const ly of [-14, -7, 0]) {
@@ -463,7 +680,6 @@ function drawFleaBody(
       ctx.stroke();
     }
 
-    // Brass belt buckle & trailing emerald-trimmed sash
     ctx.fillStyle = '#c89e4e';
     ctx.fillRect(-10, 2, 26, 4.5);
     ctx.fillStyle = '#4be38f';
@@ -471,7 +687,6 @@ function drawFleaBody(
     ctx.arc(6, 4.2, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Fluttering waist sash ribbon
     ctx.strokeStyle = '#b92639';
     ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
@@ -482,12 +697,25 @@ function drawFleaBody(
   }
 
   // Front armored hind leg
-  drawArmoredLeg(ctx, 4, 0, b.legPhase, b.vx, crouch, kneel, floorY - bodyY - 2, flash, false);
+  drawArmoredLeg(
+    ctx,
+    4,
+    0,
+    b.legPhase,
+    b.vx,
+    b.vy,
+    crouch,
+    kneel,
+    airborne,
+    floorY - bodyY - 2,
+    flash,
+    false
+  );
 
   // Iconic Circular Tubular Metal Helmet with Riveted Brass Bands & Many Perforated Holes!
   ctx.save();
   ctx.translate(4, -30 + kneel * 8);
-  ctx.rotate(0.14);
+  ctx.rotate(0.14 + (b.danceLean ?? 0) * 0.16);
   if (!flash) {
     const hg = ctx.createLinearGradient(-15, -18, 17, 18);
     hg.addColorStop(0, '#96a4aa');
@@ -505,7 +733,6 @@ function drawFleaBody(
   ctx.stroke();
 
   if (!flash) {
-    // Top & bottom beveled brass/steel tube rims
     ctx.fillStyle = '#b99148';
     ctx.fillRect(-15.5, -18.5, 31, 4.2);
     ctx.fillRect(-15.5, 14.5, 31, 4.2);
@@ -513,7 +740,6 @@ function drawFleaBody(
     ctx.fillRect(-15, -15.5, 30, 2);
     ctx.fillRect(-15, 13, 30, 2);
 
-    // Many dark perforated holes across the circular tubular helmet!
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 4; col++) {
         const hx = -9 + col * 6 + (row % 2 === 1 ? 1.5 : 0);
@@ -532,23 +758,8 @@ function drawFleaBody(
   // Front layered shoulder pauldron
   drawLayeredPauldron(ctx, 8, -15, 0.16, flash, false);
 
-  // Front arm & Mother Saber (毒雾子母刀 - Mǔ dāo)
-  ctx.save();
-  ctx.globalAlpha *= respectFade;
-  ctx.translate(10, -8);
-  ctx.rotate(mAngle);
-  if (!flash) {
-    ctx.fillStyle = '#55656e';
-    ctx.strokeStyle = '#c89e4e';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-2, -4, 18, 8, 3);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.translate(14, 0);
-  drawPerforatedDaoSaber(ctx, 54, true, flash, time, false);
-  ctx.restore();
+  // Articulated Front arm & Mother Saber (毒雾子母刀 - Mǔ dāo)
+  drawArticulatedSaberArm(ctx, 10, -8, mAngle, 54, flash, time, false, respectFade);
 
   // Floating paired sabers gently descending after defeat (respect!)
   if (!isGhost && b.move === 'mfRespect' && !b.defeated) {
@@ -575,6 +786,9 @@ export function drawMistFleaBoss(
   time: number,
   drawGlow: DrawGlowFn
 ): void {
+  // Render expanding spatial blade-cut waves behind/around the arena
+  drawExpandingCuts(ctx, b, time, drawGlow);
+
   // Subtle afterimage mist ghosts during fast dashes & spins
   for (const g of b.mistGhosts ?? []) {
     ctx.save();

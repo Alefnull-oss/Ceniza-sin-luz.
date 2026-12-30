@@ -3,10 +3,27 @@ import type { BossMove, BossState } from '../types';
 import type { ControllerContext } from './types';
 
 const GRAVITY = 1520;
-const MIST_CLOUD_MAX_LIFE = 4.4;
+const MIST_CLOUD_MAX_LIFE = 4.6;
 const MAX_ACTIVE_BOSS_CLOUDS = 4;
 
-function spawnMistCloud(ctx: ControllerContext, x: number, y: number, radius = 66): void {
+function setTargetBlades(b: BossState, mother: number, son: number): void {
+  b.targetMotherAngle = mother;
+  b.targetSonAngle = son;
+}
+
+function snapBlades(b: BossState, mother: number, son: number): void {
+  b.motherAngle = mother;
+  b.sonAngle = son;
+  b.targetMotherAngle = mother;
+  b.targetSonAngle = son;
+}
+
+function setSquash(b: BossState, sx: number, sy: number): void {
+  b.squashX = sx;
+  b.squashY = sy;
+}
+
+function spawnMistCloud(ctx: ControllerContext, x: number, y: number, radius = 68): void {
   const bossClouds = ctx.mistClouds.filter((c) => c.fromBoss);
   if (bossClouds.length >= MAX_ACTIVE_BOSS_CLOUDS) {
     const oldest = bossClouds[0];
@@ -43,7 +60,7 @@ function emitBossArc(
   }
 ): void {
   if (!b.slashRibbons) b.slashRibbons = [];
-  if (b.slashRibbons.length >= 12) b.slashRibbons.shift();
+  if (b.slashRibbons.length >= 14) b.slashRibbons.shift();
   const cx = b.x + b.w * 0.5 + (opts.dx ?? 0) * b.facing;
   const cy = b.y + b.h * 0.46 + (opts.dy ?? 0);
   const maxLife = opts.duration ?? 0.32;
@@ -60,6 +77,92 @@ function emitBossArc(
     width: opts.width ?? 9,
     flip: opts.flip ?? b.facing === -1,
   });
+}
+
+function spawnExpandingCutWave(
+  ctx: ControllerContext,
+  b: BossState,
+  p2: boolean
+): void {
+  if (!b.expandingCuts) b.expandingCuts = [];
+  const cx = b.x + b.w * 0.5;
+  const cy = b.y + b.h * 0.46;
+  const maxTelegraph = p2 ? 0.22 : 0.27;
+  b.expandingCuts.push({
+    id: `cut_${++ctx.projCounter}`,
+    x: cx,
+    y: cy,
+    radius: 42,
+    maxRadius: 1280,
+    speed: p2 ? 600 : 510,
+    telegraphTimer: maxTelegraph,
+    maxTelegraph,
+    seedAngle: Math.random() * Math.PI * 2,
+    bandHalfWidth: 26,
+    hitPlayer: false,
+    dodgedByDash: false,
+  });
+  ctx.audio.playFleaUnbreakableCueSfx();
+  ctx.spawnParticle(cx, cy, 0, 0, 62, 0.3, '#f7df82', 0, 'ring');
+  ctx.burstParticles(cx, cy, 14, '#5effa8', 210, 120, 'spark');
+}
+
+function updateExpandingCuts(ctx: ControllerContext, b: BossState, dt: number): void {
+  if (!b.expandingCuts || b.expandingCuts.length === 0) return;
+  const p = ctx.player;
+  const pcx = p.x + p.w * 0.5;
+  const pcy = p.y + p.h * 0.5;
+
+  for (let i = b.expandingCuts.length - 1; i >= 0; i--) {
+    const cut = b.expandingCuts[i];
+    if (cut.telegraphTimer > 0) {
+      cut.telegraphTimer -= dt;
+      const prog = 1 - Math.max(0, cut.telegraphTimer) / Math.max(0.01, cut.maxTelegraph);
+      cut.radius = 40 + prog * 26;
+      if (cut.telegraphTimer <= 0) {
+        cut.telegraphTimer = 0;
+        cut.radius = 66;
+        ctx.audio.playExpandingCutSnapSfx();
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.42);
+        ctx.burstParticles(cut.x, cut.y, 18, '#7affb8', 280, 140, 'spark');
+      }
+      continue;
+    }
+
+    cut.radius += cut.speed * dt;
+    const distToCut = Math.hypot(pcx - cut.x, pcy - cut.y);
+    const delta = Math.abs(distToCut - cut.radius);
+    const dashing = p.dashTimer > 0 || p.rollTimer > 0;
+
+    // Rewarding counterplay: dashing as the expanding cut closes within ~56px phases cleanly through it!
+    if (!cut.hitPlayer && !cut.dodgedByDash) {
+      if (dashing && delta <= 56) {
+        cut.dodgedByDash = true;
+        ctx.audio.playDashThroughCutSfx();
+        ctx.burstParticles(pcx, pcy, 12, '#a8ffe0', 220, 110, 'spark');
+        ctx.spawnParticle(pcx, pcy, 0, 0, 40, 0.24, '#ecfff7', 0, 'ring');
+      } else if (!dashing && delta <= cut.bandHalfWidth && p.invulnTimer <= 0) {
+        cut.hitPlayer = true;
+        const dir = pcx >= cut.x ? 1 : -1;
+        p.hp = Math.max(0, p.hp - 1);
+        p.invulnTimer = 0.95;
+        p.hitFlashTimer = 0.16;
+        p.vx = dir * 340;
+        p.vy = -255;
+        ctx.damageTaken += 1;
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.48);
+        ctx.hitstopTimer = 0.055;
+        ctx.audio.playHit(true);
+        ctx.burstParticles(pcx, pcy, 18, '#5effa8', 250, 160, 'spark');
+        ctx.burstParticles(pcx, pcy, 8, '#ff5468', 200, 180, 'spark');
+        ctx.handlePlayerPostHit();
+      }
+    }
+
+    if (cut.radius >= cut.maxRadius) {
+      b.expandingCuts.splice(i, 1);
+    }
+  }
 }
 
 function updateSlashRibbons(b: BossState, dt: number): void {
@@ -85,11 +188,11 @@ function updateCapeAndGhosts(b: BossState, dt: number): void {
   for (let i = 1; i < pts.length; i++) {
     const prev = pts[i - 1];
     const p = pts[i];
-    const swirl = Math.abs(b.spinAngle ?? 0) > 0.2 ? Math.sin(b.animTime * 22 + i * 0.85) * 12 : 0;
-    const flutter = Math.sin(b.animTime * 9.5 - i * 0.9) * (3.8 + Math.abs(b.vx) * 0.015) + swirl;
-    const targetX = prev.x - b.facing * 9.2 - b.vx * 0.02;
-    const targetY = prev.y + 6.5 + flutter * 0.48 - Math.max(-22, Math.min(22, b.vy * 0.02));
-    const lerp = Math.min(1, dt * 20);
+    const swirl = Math.abs(b.spinAngle ?? 0) > 0.2 ? Math.sin(b.animTime * 26 + i * 0.9) * 15 : 0;
+    const flutter = Math.sin(b.animTime * 10 - i * 0.9) * (4.2 + Math.abs(b.vx) * 0.018) + swirl;
+    const targetX = prev.x - b.facing * 9.5 - b.vx * 0.022;
+    const targetY = prev.y + 6.5 + flutter * 0.48 - Math.max(-24, Math.min(24, b.vy * 0.022));
+    const lerp = Math.min(1, dt * 22);
     p.x += (targetX - p.x) * lerp;
     p.y += (targetY - p.y) * lerp;
     const dx = p.x - prev.x;
@@ -102,7 +205,7 @@ function updateCapeAndGhosts(b: BossState, dt: number): void {
   }
   if (!b.mistGhosts) b.mistGhosts = [];
   for (let i = b.mistGhosts.length - 1; i >= 0; i--) {
-    b.mistGhosts[i].alpha -= dt * 4.2;
+    b.mistGhosts[i].alpha -= dt * 4.4;
     if (b.mistGhosts[i].alpha <= 0) b.mistGhosts.splice(i, 1);
   }
   updateSlashRibbons(b, dt);
@@ -110,12 +213,12 @@ function updateCapeAndGhosts(b: BossState, dt: number): void {
 
 function addMistGhost(b: BossState): void {
   if (!b.mistGhosts) b.mistGhosts = [];
-  if (b.mistGhosts.length > 8) b.mistGhosts.shift();
+  if (b.mistGhosts.length > 9) b.mistGhosts.shift();
   b.mistGhosts.push({
     x: b.x,
     y: b.y,
     facing: b.facing,
-    alpha: 0.62,
+    alpha: 0.65,
     spin: b.spinAngle ?? 0,
   });
 }
@@ -129,7 +232,7 @@ function hitPlayerFromFlea(
   callPostHit = true
 ): boolean {
   const p = ctx.player;
-  if (p.invulnTimer > 0 || p.dashTimer > 0) return false;
+  if (p.invulnTimer > 0 || p.dashTimer > 0 || p.rollTimer > 0) return false;
   const dir = p.x + p.w * 0.5 >= b.x + b.w * 0.5 ? 1 : -1;
   p.hp = Math.max(0, p.hp - dmg);
   p.invulnTimer = dmg >= 2 ? 1.25 : 0.92;
@@ -147,16 +250,26 @@ function hitPlayerFromFlea(
 }
 
 function pickNextFleaMove(b: BossState, dist: number): BossMove {
+  const p2 = b.phase === 2;
   const pool: BossMove[] = [];
-  if (dist < 250) {
-    // Close range: Agarre Peligroso, agile DashSweep, or dancing SwordBlossom / FastAttack
+  if (dist < 245) {
+    // Close range: Agarre Peligroso, agile DashSweep, SwordBlossom, Fast/Slow, or UnbreakableCuts pressure
     pool.push('mfGrabLeap', 'mfGrabLeap', 'mfDashSweep', 'mfSwordBlossom', 'mfFastAttack', 'mfSlowAttack');
+    if (p2) pool.push('mfUnbreakableCuts');
   } else if (dist < 480) {
-    // Mid range: signature dancing pressure
-    pool.push('mfDeathSpin', 'mfDashSweep', 'mfSwordBlossom', 'mfSlowAttack', 'mfFastAttack', 'mfSwordBlossom');
+    // Mid range: signature dancing pressure + Unbreakable expanding cuts
+    pool.push(
+      'mfDeathSpin',
+      'mfDashSweep',
+      'mfSwordBlossom',
+      'mfSlowAttack',
+      'mfFastAttack',
+      'mfUnbreakableCuts',
+      'mfUnbreakableCuts'
+    );
   } else {
-    // Far range: gap-closing Giro Mortal, Embestida, or Fast dart
-    pool.push('mfDeathSpin', 'mfDeathSpin', 'mfDashSweep', 'mfFastAttack', 'mfSlowAttack');
+    // Far range: gap-closing Giro Mortal, Embestida, Unbreakable Cuts, or Fast dart
+    pool.push('mfDeathSpin', 'mfDeathSpin', 'mfDashSweep', 'mfUnbreakableCuts', 'mfUnbreakableCuts', 'mfFastAttack');
   }
   const filtered = pool.filter((m) => m !== b.lastMove);
   const choiceList = filtered.length > 0 ? filtered : pool;
@@ -172,6 +285,7 @@ function enterFleaMove(b: BossState, move: BossMove, playerCenterX: number, p2: 
   b.flourishPending = false;
   b.yellowPauseDone = false;
   b.grabHitDone = false;
+  b.grabMissSpin = false;
   b.grabStage = 'none';
   b.grabTimer = 0;
   b.invulnerable = false;
@@ -180,39 +294,39 @@ function enterFleaMove(b: BossState, move: BossMove, playerCenterX: number, p2: 
   b.spinAngle = 0;
   b.danceLean = 0;
   b.facing = playerCenterX >= cx ? 1 : -1;
-  const spd = p2 ? 0.84 : 1.0;
+  const spd = p2 ? 0.8 : 1.0;
 
   switch (move) {
     case 'mfDeathSpin':
-      // 1) Raises both sabers high in an iconic guard pose
-      b.moveTimer = 0.54 * spd;
+      // 1) Raises both sabers high in an iconic poised guard pose
+      b.moveTimer = 0.46 * spd;
       b.poseBlend = 1;
-      b.motherAngle = -2.05;
-      b.sonAngle = -1.15;
-      b.danceLean = -0.18;
+      setSquash(b, 0.88, 1.14);
+      setTargetBlades(b, -2.08, -1.18);
+      b.danceLean = -0.2;
       b.vx = 0;
       break;
     case 'mfGrabLeap':
       // 2) Coils flea hind legs deep before explosive spring leap
-      b.moveTimer = 0.36 * spd;
+      b.moveTimer = 0.32 * spd;
       b.crouch = 1.0;
-      b.motherAngle = -2.15;
-      b.sonAngle = 1.85;
-      b.danceLean = 0.22;
+      setSquash(b, 1.24, 0.78);
+      setTargetBlades(b, -2.18, 1.85);
+      b.danceLean = 0.24;
       b.vx = 0;
       break;
     case 'mfDashSweep':
-      // 3) Graceful evasive backward spin away from danger!
-      b.moveTimer = 0.34 * spd;
-      b.vx = -b.facing * 435;
-      b.vy = -230;
-      b.danceLean = -0.26;
-      b.motherAngle = -1.2;
-      b.sonAngle = 0.85;
+      // 3) Graceful evasive backward aerial spin away from danger!
+      b.moveTimer = 0.31 * spd;
+      b.vx = -b.facing * 470;
+      b.vy = -270;
+      setSquash(b, 0.84, 1.18);
+      b.danceLean = -0.28;
+      setTargetBlades(b, -1.35, 0.95);
       emitBossArc(b, {
         dx: 6,
         dy: -4,
-        radius: 56,
+        radius: 58,
         startAng: -2.4,
         endAng: 0.9,
         color: '#6effb0',
@@ -223,35 +337,48 @@ function enterFleaMove(b: BossState, move: BossMove, playerCenterX: number, p2: 
       break;
     case 'mfSwordBlossom':
       // 4) Poised blade-blossom opening stance
-      b.moveTimer = 0.36 * spd;
-      b.poseBlend = 0.75;
-      b.motherAngle = -1.45;
-      b.sonAngle = 0.85;
-      b.danceLean = -0.2;
+      b.moveTimer = 0.32 * spd;
+      b.poseBlend = 0.82;
+      setSquash(b, 0.9, 1.1);
+      setTargetBlades(b, -1.5, 0.88);
+      b.danceLean = -0.22;
       b.vx = 0;
       break;
     case 'mfFastAttack':
       // 5) Tight spring lean for a lightning forward spin-cut
-      b.moveTimer = 0.18 * spd;
-      b.crouch = 0.62;
-      b.motherAngle = -1.9;
-      b.sonAngle = 1.1;
-      b.danceLean = 0.18;
+      b.moveTimer = 0.15 * spd;
+      b.crouch = 0.65;
+      setSquash(b, 1.16, 0.85);
+      setTargetBlades(b, -1.95, 1.15);
+      b.danceLean = 0.2;
       b.vx = 0;
       break;
     case 'mfSlowAttack':
       // 6) Yellow protection raised — poised sweeping guard
-      b.moveTimer = 0.44 * spd;
+      b.moveTimer = 0.4 * spd;
       b.yellowPhase = true;
       b.invulnerable = true;
-      b.poseBlend = 0.9;
-      b.motherAngle = -2.35;
-      b.sonAngle = -1.65;
-      b.danceLean = -0.15;
+      b.poseBlend = 0.92;
+      setSquash(b, 0.92, 1.09);
+      setTargetBlades(b, -2.35, -1.65);
+      b.danceLean = -0.16;
       b.vx = 0;
       break;
+    case 'mfUnbreakableCuts':
+      // 7) Anchors completely still with irrompibilidad — manifests expanding spatial cuts!
+      b.moveTimer = 0.52 * spd;
+      b.invulnerable = true;
+      b.yellowPhase = true;
+      b.poseBlend = 1.0;
+      b.crouch = 0.38;
+      setSquash(b, 1.12, 0.88);
+      setTargetBlades(b, -2.18, -0.92);
+      b.danceLean = -0.08;
+      b.vx = 0;
+      b.vy = 0;
+      break;
     default:
-      b.moveTimer = 0.35;
+      b.moveTimer = 0.3;
       break;
   }
 }
@@ -262,7 +389,7 @@ export function startMistFleaFight(ctx: ControllerContext): void {
   b.active = true;
   b.move = 'mfStalk';
   b.moveStage = 'active';
-  b.moveTimer = 0.38;
+  b.moveTimer = 0.32;
   ctx.audio.setMood('mistFleaBoss');
   ctx.audio.playPoisonMistSfx();
   ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.35);
@@ -275,17 +402,19 @@ export function interruptFleaGrab(ctx: ControllerContext, b: BossState): boolean
   // Player noticed the leaping grab and struck the flea in midair → stun!
   b.move = 'mfStunned';
   b.moveStage = 'active';
-  b.moveTimer = 2.05;
+  b.moveTimer = 1.9;
   b.invulnerable = false;
   b.yellowPhase = false;
   b.grabTimer = 0;
   b.grabStage = 'none';
-  b.vx = -b.facing * 210;
+  b.grabMissSpin = false;
+  b.spinAngle = 0;
+  b.vx = -b.facing * 220;
   b.vy = -220;
   b.bodyTilt = -b.facing * 0.25;
-  b.danceLean = -0.3;
-  b.motherAngle = -2.1;
-  b.sonAngle = 1.9;
+  b.danceLean = -0.32;
+  setSquash(b, 1.24, 0.78);
+  setTargetBlades(b, -2.1, 1.9);
   b.hitFlashTimer = 0.16;
   ctx.hitstopTimer = 0.11;
   ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.58);
@@ -310,7 +439,7 @@ export function updateMistClouds(ctx: ControllerContext, dt: number): void {
     }
     if (mc.fromBoss && mc.life > 0.35 && mc.life < mc.maxLife - 0.12) {
       const dist = Math.hypot(px - mc.x, py - mc.y);
-      if (dist <= mc.radius * 0.85 && p.invulnTimer <= 0 && p.dashTimer <= 0) {
+      if (dist <= mc.radius * 0.85 && p.invulnTimer <= 0 && p.dashTimer <= 0 && p.rollTimer <= 0) {
         p.hp = Math.max(0, p.hp - 1);
         p.invulnTimer = 0.95;
         p.hitFlashTimer = 0.14;
@@ -332,15 +461,17 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
   const bcx = b.x + b.w * 0.5;
   const dist = Math.abs(pcx - bcx);
   const p2 = b.phase === 2;
-  const spd = p2 ? 1.22 : 1.0;
+  const spd = p2 ? 1.26 : 1.0;
 
   b.animTime += dt;
   b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
   b.deflectFlashTimer = Math.max(0, (b.deflectFlashTimer ?? 0) - dt);
   b.displayHp += (b.hp - b.displayHp) * Math.min(1, dt * 5.2);
-  b.crouch = Math.max(0, (b.crouch ?? 0) - dt * 2.6);
-  b.poseBlend = Math.max(0, (b.poseBlend ?? 0) - dt * 2.0);
+  b.crouch = Math.max(0, (b.crouch ?? 0) - dt * 2.8);
+  b.poseBlend = Math.max(0, (b.poseBlend ?? 0) - dt * 2.1);
   b.danceLean = (b.danceLean ?? 0) * Math.pow(0.08, dt);
+  b.squashX = 1 + ((b.squashX ?? 1) - 1) * Math.pow(0.0018, dt);
+  b.squashY = 1 + ((b.squashY ?? 1) - 1) * Math.pow(0.0018, dt);
 
   // Brief emerald venom DoT if player strikes the spirit with her own poisoned blades!
   if ((b.poisonTimer ?? 0) > 0 && !b.defeated && b.move !== 'mfRespect') {
@@ -376,6 +507,8 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
     b.invulnerable = true;
     b.yellowPhase = false;
     b.grabStage = 'none';
+    b.expandingCuts = [];
+    b.spinAngle = 0;
     b.kneelBlend = Math.min(1, (b.kneelBlend ?? 0) + dt * 2.2);
     b.respectTimer = (b.respectTimer ?? 0) + dt;
     b.vx *= 0.85;
@@ -405,10 +538,11 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
     return;
   }
 
+  updateExpandingCuts(ctx, b, dt);
   b.moveTimer -= dt;
 
   // Ambient venom wisps leaking off her perforated sabers
-  if (Math.random() < dt * 13) {
+  if (Math.random() < dt * 14) {
     ctx.spawnParticle(
       bcx + b.facing * 26 + (Math.random() - 0.5) * 22,
       b.y + 38 + (Math.random() - 0.5) * 24,
@@ -423,24 +557,22 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
   }
 
   switch (b.move) {
-    // Nimble dancer footwork between choreographed attacks (weaves in/out rather than idling!)
+    // Nimble dancer footwork between choreographed attacks (fluid gliding step & subtle hop!)
     case 'mfStalk': {
       b.facing = pcx >= bcx ? 1 : -1;
-      const sway = Math.sin(b.animTime * 6.5);
-      let desiredVx = b.facing * 175 * spd;
-      if (dist < 130) {
-        // Too close: graceful side-step / back-glide
-        desiredVx = -b.facing * 220 * spd;
+      const sway = Math.sin(b.animTime * 7.2);
+      let desiredVx = b.facing * 195 * spd;
+      if (dist < 135) {
+        desiredVx = -b.facing * 245 * spd;
       } else if (dist > 340) {
-        desiredVx = b.facing * 295 * spd;
+        desiredVx = b.facing * 320 * spd;
       } else {
-        desiredVx = b.facing * (95 + sway * 110) * spd;
+        desiredVx = b.facing * (115 + sway * 130) * spd;
       }
-      b.vx += (desiredVx - b.vx) * Math.min(1, dt * 10);
-      b.legPhase += dt * (Math.abs(b.vx) * 0.055 + 2.5);
-      b.motherAngle = 0.2 + sway * 0.24;
-      b.sonAngle = -0.68 - sway * 0.22;
-      b.danceLean = (b.vx / 280) * b.facing * 0.16;
+      b.vx += (desiredVx - b.vx) * Math.min(1, dt * 12);
+      b.legPhase += dt * (Math.abs(b.vx) * 0.055 + 3.0);
+      setTargetBlades(b, 0.2 + sway * 0.26, -0.68 - sway * 0.24);
+      b.danceLean = (b.vx / 280) * b.facing * 0.2;
       b.spinAngle = 0;
       if (b.moveTimer <= 0) {
         enterFleaMove(b, pickNextFleaMove(b, dist), pcx, p2);
@@ -453,14 +585,15 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       b.invulnerable = true;
       b.vx *= 0.84;
       b.poseBlend = 1;
-      b.spinPhase = (b.spinPhase ?? 0) + dt * 24;
-      b.motherAngle = -1.7 + Math.sin(b.animTime * 18) * 0.35;
-      b.sonAngle = 0.6 - Math.sin(b.animTime * 18) * 0.35;
+      b.spinAngle = 1;
+      b.spinPhase = (b.spinPhase ?? 0) + dt * 26;
+      setTargetBlades(b, -1.7 + Math.sin(b.animTime * 18) * 0.35, 0.6 - Math.sin(b.animTime * 18) * 0.35);
       if (b.moveTimer <= 0) {
+        b.spinAngle = 0;
         spawnMistCloud(ctx, bcx - 75, b.floorY - 22, 74);
         spawnMistCloud(ctx, bcx + 75, b.floorY - 22, 74);
         b.invulnerable = false;
-        enterFleaMove(b, 'mfDeathSpin', pcx, p2);
+        enterFleaMove(b, 'mfUnbreakableCuts', pcx, p2);
       }
       break;
     }
@@ -470,14 +603,13 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       b.invulnerable = false;
       b.crouch = 0.72;
       b.spinAngle = 0;
-      b.motherAngle = 1.1;
-      b.sonAngle = 1.4;
+      setTargetBlades(b, 1.1, 1.4);
       b.vx *= Math.pow(0.08, dt);
       if (b.moveTimer <= 0) {
         b.bodyTilt = 0;
         b.move = 'mfStalk';
         b.moveStage = 'active';
-        b.moveTimer = p2 ? 0.24 : 0.38;
+        b.moveTimer = p2 ? 0.2 : 0.32;
       }
       break;
     }
@@ -485,44 +617,41 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
     // 1) GIRO MORTAL:
     //    Raises both sabers in a poised guard → flashes YELLOW aura & whirls like lightning
     //    performing 4 rapid slashes → stops mid-way if player is far → PAUSES yellow phase
-    //    for ~1.1s before unleashing a wide Barrido Peligroso leaving a poison mist cloud!
+    //    before unleashing a wide Barrido Peligroso leaving a poison mist cloud!
     case 'mfDeathSpin': {
       if (b.moveStage === 'windup') {
         b.poseBlend = 1;
         b.vx = 0;
         b.facing = pcx >= bcx ? 1 : -1;
-        b.motherAngle = -2.1 + Math.sin(b.animTime * 14) * 0.08;
-        b.sonAngle = -1.15 - Math.sin(b.animTime * 14) * 0.08;
-        b.danceLean = -0.18;
+        setTargetBlades(b, -2.1 + Math.sin(b.animTime * 14) * 0.1, -1.15 - Math.sin(b.animTime * 14) * 0.1);
+        b.danceLean = -0.2;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
           b.yellowPauseDone = false;
           b.yellowPhase = true;
           b.invulnerable = true;
-          b.moveTimer = 0.16;
+          b.moveTimer = 0.14;
           b.spinPhase = 0;
+          setSquash(b, 1.18, 0.84);
           ctx.audio.playSaberSlashSfx(true, true);
           ctx.spawnParticle(bcx, b.y + 44, 0, 0, 62, 0.3, '#f2d36b', 0, 'ring');
         }
       } else if (b.moveStage === 'active') {
         if (!b.yellowPauseDone) {
-          // Lightning whirlwind spin rushing toward the protagonist!
           b.spinAngle = 1;
-          b.spinPhase = (b.spinPhase ?? 0) + dt * 34;
-          b.danceLean = 0.28;
-          const rushSpeed = 650 * spd;
+          b.spinPhase = (b.spinPhase ?? 0) + dt * 36;
+          b.danceLean = 0.32;
+          const rushSpeed = 700 * spd;
           b.vx = b.facing * rushSpeed;
-          b.legPhase += dt * 26;
+          b.legPhase += dt * 28;
           if (Math.random() < dt * 28) addMistGhost(b);
 
-          // Twin spinning saber angles
-          b.motherAngle = Math.sin(b.spinPhase) * 2.2;
-          b.sonAngle = -Math.sin(b.spinPhase) * 2.2;
+          setTargetBlades(b, Math.sin(b.spinPhase) * 2.25, -Math.sin(b.spinPhase) * 2.25);
 
-          const slashRect = { x: bcx - 68, y: b.y + 4, w: 136, h: b.h };
+          const slashRect = { x: bcx - 70, y: b.y + 4, w: 140, h: b.h };
           if (rectsOverlap(slashRect, p)) {
-            hitPlayerFromFlea(ctx, b, 1, 310, 0.36);
+            hitPlayerFromFlea(ctx, b, 1, 320, 0.38);
           }
 
           if (b.moveTimer <= 0) {
@@ -533,7 +662,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             emitBossArc(b, {
               dx: 14,
               dy: flipArc ? 6 : -10,
-              radius: 72,
+              radius: 76,
               startAng: flipArc ? 0.95 : -1.55,
               endAng: flipArc ? -1.45 : 1.15,
               color: step % 2 === 0 ? '#7dffba' : '#f4d86c',
@@ -543,8 +672,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             });
             ctx.burstParticles(bcx + b.facing * 28, b.y + 44, 9, '#f2d36b', 200, 90, 'spark');
 
-            // Stop mid-way if player is far away, OR after 4 rapid slashes → enter yellow-DROP pause!
-            const tooFarMidway = step >= 2 && dist > 345;
+            const tooFarMidway = step >= 2 && dist > 335;
             if (step >= 4 || tooFarMidway) {
               b.yellowPauseDone = true;
               b.yellowPhase = false;
@@ -552,62 +680,58 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
               b.vx = 0;
               b.spinAngle = 0;
               b.crouch = 0.85;
-              b.danceLean = -0.14;
-              b.motherAngle = -2.35;
-              b.sonAngle = 0.95;
-              b.moveTimer = p2 ? 0.95 : 1.12; // unmistakable yellow-drop pause before Barrido Peligroso!
+              setSquash(b, 1.2, 0.82);
+              b.danceLean = -0.16;
+              setTargetBlades(b, -2.35, 0.95);
+              b.moveTimer = p2 ? 0.76 : 0.92;
               ctx.spawnParticle(bcx, b.y + 46, 0, 0, 66, 0.42, '#f2d36b', 0, 'ring');
               ctx.burstParticles(bcx, b.y + 46, 14, '#f2d36b', 180, 120, 'spark');
             } else {
               b.facing = pcx >= bcx ? 1 : -1;
-              b.moveTimer = 0.15 / spd;
+              b.moveTimer = 0.14 / spd;
             }
           }
         } else {
-          // Waiting through the yellow-pause telegraph before Barrido Peligroso!
           b.vx *= Math.pow(0.04, dt);
           b.facing = pcx >= bcx ? 1 : -1;
           b.crouch = 0.82 + Math.sin(b.animTime * 18) * 0.06;
-          b.motherAngle = -2.35;
-          b.sonAngle = 0.95;
+          setTargetBlades(b, -2.35, 0.95);
           if (b.moveTimer <= 0) {
-            // Execute wide Barrido Peligroso leaving a poison mist cloud!
             b.moveStage = 'recover';
-            b.moveTimer = 0.56;
-            b.vx = b.facing * 560 * spd;
-            b.danceLean = 0.34;
-            b.motherAngle = 0.55;
-            b.sonAngle = 1.15;
+            b.moveTimer = p2 ? 0.44 : 0.52;
+            b.vx = b.facing * 600 * spd;
+            setSquash(b, 1.26, 0.78);
+            b.danceLean = 0.36;
+            snapBlades(b, 0.65, 1.2);
             addMistGhost(b);
             emitBossArc(b, {
-              dx: 28,
+              dx: 30,
               dy: 2,
-              radius: 96,
-              startAng: -1.65,
-              endAng: 1.05,
+              radius: 104,
+              startAng: -1.7,
+              endAng: 1.1,
               color: '#b8ffd6',
               glowColor: '#2bd476',
-              duration: 0.42,
-              width: 14,
+              duration: 0.44,
+              width: 15,
             });
             ctx.audio.playSaberSlashSfx(true, true);
-            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.46);
-            const sweepRect = { x: bcx + (b.facing === 1 ? -14 : -132), y: b.y, w: 146, h: b.h + 8 };
+            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.48);
+            const sweepRect = { x: bcx + (b.facing === 1 ? -16 : -140), y: b.y, w: 156, h: b.h + 8 };
             if (rectsOverlap(sweepRect, p)) {
-              hitPlayerFromFlea(ctx, b, 1, 410, 0.55);
+              hitPlayerFromFlea(ctx, b, 1, 420, 0.56);
             }
-            spawnMistCloud(ctx, bcx + b.facing * 78, b.floorY - 22, 76);
+            spawnMistCloud(ctx, bcx + b.facing * 82, b.floorY - 22, 80);
           }
         }
       } else {
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
-        b.motherAngle = 0.45;
-        b.sonAngle = -0.5;
+        setTargetBlades(b, 0.42, -0.52);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
           b.moveStage = 'active';
-          b.moveTimer = p2 ? 0.28 : 0.44;
+          b.moveTimer = p2 ? 0.2 : 0.34;
         }
       }
       break;
@@ -615,24 +739,26 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
 
     // 2) AGARRE PELIGROSO:
     //    Close-range spring crouch → flea-leg leap → descends above pilgrim (interruptible midair!).
-    //    If catches player: pins them for a clear 2-part animation (neck cut + downward clavicle stab) = 2 masks!
+    //    If catches player: pins them for neck cut + clavicle stab = 2 masks.
+    //    If misses & hits ground: NEVER gets stuck — bursts into a spinning recovery whirl!
     case 'mfGrabLeap': {
       if (b.moveStage === 'windup') {
         b.crouch = 1.0;
         b.vx = 0;
         b.facing = pcx >= bcx ? 1 : -1;
-        b.motherAngle = -2.15;
-        b.sonAngle = 1.85;
+        setTargetBlades(b, -2.18, 1.85);
         b.danceLean = 0.24;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
-          b.moveTimer = 1.35;
-          const airVx = Math.max(-500, Math.min(500, (pcx - bcx) * 2.25));
+          b.moveTimer = 1.38;
+          b.comboCount = 1; // indicates leap launched
+          b.grabMissSpin = false;
+          const airVx = Math.max(-520, Math.min(520, (pcx - bcx) * 2.35));
           b.vx = airVx;
-          b.vy = -820;
+          b.vy = -840;
+          setSquash(b, 0.76, 1.28);
           b.bodyTilt = b.facing * 0.24;
-          b.motherAngle = 1.25;
-          b.sonAngle = 1.55;
+          setTargetBlades(b, 1.25, 1.55);
           ctx.audio.playFleaGrabSfx();
           ctx.burstParticles(bcx, b.floorY - 6, 14, '#4be38f', 210, 220, 'dust');
           ctx.spawnParticle(bcx, b.floorY - 8, 0, 0, 48, 0.3, '#c9333f', 0, 'ring');
@@ -642,20 +768,18 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.grabTimer = (b.grabTimer ?? 0) + dt;
           b.vx = 0;
           b.vy = 0;
-          // Lock pilgrim neatly at chest/blade height
           p.vx = 0;
           p.vy = 0;
           b.x = p.x + p.w * 0.5 - b.w * 0.5 - b.facing * 12;
           b.y = p.y - 14;
 
           if (b.grabStage === 'neckCut') {
-            b.sonAngle = -0.3 + Math.min(1, b.grabTimer / 0.22) * 1.9;
-            b.motherAngle = -1.75; // poised high for clavicle plunge
+            setTargetBlades(b, -1.78, -0.3 + Math.min(1, b.grabTimer / 0.2) * 1.9);
             b.danceLean = 0.2;
-            if (b.grabTimer >= 0.24) {
-              // 2nd beat: downward clavicle stab!
+            if (b.grabTimer >= 0.23) {
               b.grabStage = 'clavicleStab';
-              b.motherAngle = 1.48;
+              snapBlades(b, 1.5, 1.15);
+              setSquash(b, 1.18, 0.84);
               b.danceLean = 0.38;
               emitBossArc(b, {
                 dx: 16,
@@ -674,33 +798,38 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
               hitPlayerFromFlea(ctx, b, 1, 360, 0.78, true);
             }
           } else {
-            b.motherAngle = 1.48;
+            setTargetBlades(b, 1.48, 1.2);
             b.danceLean = 0.38;
-            if (b.grabTimer >= 0.48) {
+            if (b.grabTimer >= 0.46) {
               b.moveStage = 'recover';
-              b.moveTimer = 0.46;
+              b.grabMissSpin = false;
+              b.moveTimer = 0.44;
               b.grabHitDone = false;
               b.grabStage = 'none';
               b.bodyTilt = 0;
-              b.vy = -280;
-              b.vx = -b.facing * 260;
+              b.vy = -310;
+              b.vx = -b.facing * 290;
+              setSquash(b, 0.84, 1.2);
             }
           }
           break;
         }
 
-        // Predator air arc — track lightly as she descends!
-        if (b.vy > -80) {
-          b.motherAngle = 1.32;
-          b.sonAngle = 1.62;
-          b.danceLean = 0.3;
+        // Subtle midair pursuit & predatory posture while descending
+        b.vx = Math.max(-520, Math.min(520, b.vx + Math.sign(pcx - bcx) * 230 * dt));
+        if (b.vy > -60) {
+          setTargetBlades(b, 1.32, 1.62);
+          b.danceLean = 0.32;
+          if (Math.random() < dt * 16) addMistGhost(b);
         }
+
         // Catch pilgrim while diving downward
         if (
           b.vy > 0 &&
           rectsOverlap({ x: b.x - 10, y: b.y - 4, w: b.w + 20, h: b.h + 14 }, p) &&
           p.invulnTimer <= 0 &&
-          p.dashTimer <= 0
+          p.dashTimer <= 0 &&
+          p.rollTimer <= 0
         ) {
           b.grabHitDone = true;
           b.grabStage = 'neckCut';
@@ -709,7 +838,6 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.y = p.y - 14;
           p.vx = 0;
           p.vy = 0;
-          // 1st mask immediately on neck slash! (postHit called on clavicle stab finish)
           p.hp = Math.max(0, p.hp - 1);
           p.hitFlashTimer = 0.16;
           ctx.damageTaken += 1;
@@ -731,24 +859,80 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           break;
         }
 
-        if (b.y + b.h >= b.floorY - 2 && b.vy > 0) {
+        // Missed grab landing check (also catches b.vy === 0 after floor clamp + timer safety fallback!)
+        const landedOnFloor = b.y + b.h >= b.floorY - 3 && b.vy >= 0 && b.moveTimer < 1.28;
+        if (landedOnFloor || b.moveTimer <= 0) {
+          b.y = b.floorY - b.h;
+          b.vy = 0;
           b.moveStage = 'recover';
-          b.moveTimer = 0.46;
-          b.vx *= 0.32;
-          b.crouch = 0.82;
+          b.grabMissSpin = true;
+          b.moveTimer = p2 ? 0.44 : 0.52;
+          b.facing = pcx >= bcx ? 1 : -1;
+          b.vx = b.facing * (p2 ? 480 : 410);
+          b.spinAngle = 1;
+          b.spinPhase = 0;
+          b.crouch = 0.48;
           b.bodyTilt = 0;
+          setSquash(b, 1.28, 0.76);
+          addMistGhost(b);
+          emitBossArc(b, {
+            dx: 10,
+            dy: 2,
+            radius: 68,
+            startAng: -2.2,
+            endAng: 1.35,
+            color: '#8effc1',
+            glowColor: '#2bd476',
+            duration: 0.34,
+            width: 10,
+          });
+          emitBossArc(b, {
+            dx: 6,
+            dy: 4,
+            radius: 54,
+            startAng: 1.6,
+            endAng: -1.8,
+            color: '#ebfff4',
+            glowColor: '#3ef08e',
+            duration: 0.3,
+            width: 7,
+          });
+          ctx.audio.playSaberSlashSfx(true, false);
           ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.34);
-          ctx.burstParticles(bcx, b.floorY - 4, 14, '#8db49c', 190, 260, 'dust');
+          ctx.burstParticles(bcx, b.floorY - 4, 16, '#8db49c', 210, 250, 'dust');
         }
       } else {
-        b.vx *= Math.pow(0.08, dt);
-        b.bodyTilt = 0;
-        b.motherAngle = 0.25;
-        b.sonAngle = -0.55;
+        // Recover: if missed grab, perform fluid recovery spin slash before settling!
+        if (b.grabMissSpin) {
+          const activeSpin = b.moveTimer > (p2 ? 0.18 : 0.24);
+          if (activeSpin) {
+            b.spinAngle = 1;
+            b.spinPhase = (b.spinPhase ?? 0) + dt * 32;
+            b.danceLean = 0.24;
+            setTargetBlades(b, Math.sin(b.spinPhase) * 2.1, -Math.sin(b.spinPhase) * 2.1);
+            if (Math.random() < dt * 20) addMistGhost(b);
+            const spinRect = { x: bcx - 62, y: b.y + 8, w: 124, h: b.h - 4 };
+            if (rectsOverlap(spinRect, p)) {
+              hitPlayerFromFlea(ctx, b, 1, 310, 0.36);
+            }
+          } else {
+            b.spinAngle = 0;
+            b.vx *= Math.pow(0.04, dt);
+            setTargetBlades(b, 0.28, -0.58);
+          }
+        } else {
+          b.vx *= Math.pow(0.08, dt);
+          b.spinAngle = 0;
+          b.bodyTilt = 0;
+          setTargetBlades(b, 0.25, -0.55);
+        }
         if (b.moveTimer <= 0) {
+          b.grabMissSpin = false;
+          b.spinAngle = 0;
+          b.bodyTilt = 0;
           b.move = 'mfStalk';
           b.moveStage = 'active';
-          b.moveTimer = p2 ? 0.24 : 0.4;
+          b.moveTimer = p2 ? 0.2 : 0.34;
         }
       }
       break;
@@ -759,26 +943,25 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
     case 'mfDashSweep': {
       if (b.moveStage === 'windup') {
         b.spinAngle = 1;
-        b.spinPhase = (b.spinPhase ?? 0) - b.facing * dt * 28;
-        b.motherAngle = -1.2 + Math.sin(b.spinPhase) * 1.4;
-        b.sonAngle = 0.8 - Math.sin(b.spinPhase) * 1.4;
-        b.danceLean = -0.26;
+        b.spinPhase = (b.spinPhase ?? 0) - b.facing * dt * 30;
+        setTargetBlades(b, -1.2 + Math.sin(b.spinPhase) * 1.4, 0.8 - Math.sin(b.spinPhase) * 1.4);
+        b.danceLean = -0.28;
         if (Math.random() < dt * 18) addMistGhost(b);
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
           b.facing = pcx >= bcx ? 1 : -1;
-          b.vx = b.facing * 700 * spd;
+          b.vx = b.facing * 760 * spd;
           b.spinAngle = 0;
-          b.danceLean = 0.34;
-          b.motherAngle = 0.08;
-          b.sonAngle = -1.85;
-          b.moveTimer = 0.3 / spd;
+          setSquash(b, 1.24, 0.8);
+          b.danceLean = 0.36;
+          snapBlades(b, 0.08, -1.85);
+          b.moveTimer = 0.28 / spd;
           addMistGhost(b);
           emitBossArc(b, {
             dx: 24,
             dy: 0,
-            radius: 78,
+            radius: 82,
             startAng: -1.15,
             endAng: 0.9,
             color: '#9fffca',
@@ -789,64 +972,61 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           ctx.audio.playSaberSlashSfx(true, false);
         }
       } else if (b.moveStage === 'active') {
-        if (Math.random() < dt * 24) addMistGhost(b);
-        const reach = { x: bcx + (b.facing === 1 ? -14 : -114), y: b.y + 4, w: 128, h: b.h + 2 };
+        if (Math.random() < dt * 26) addMistGhost(b);
+        const reach = { x: bcx + (b.facing === 1 ? -14 : -118), y: b.y + 4, w: 132, h: b.h + 2 };
         if (rectsOverlap(reach, p)) {
-          hitPlayerFromFlea(ctx, b, 1, 350, 0.44);
+          hitPlayerFromFlea(ctx, b, 1, 360, 0.44);
         }
         if (b.moveTimer <= 0) {
           if ((b.comboCount ?? 0) === 0) {
-            // Chains immediately into Barrido Peligroso leaving poison mist!
             b.comboCount = 1;
             b.facing = pcx >= bcx ? 1 : -1;
-            b.vx = b.facing * 520 * spd;
-            b.danceLean = 0.38;
-            b.motherAngle = 0.85;
-            b.sonAngle = 0.35;
-            b.moveTimer = 0.32 / spd;
+            b.vx = b.facing * 560 * spd;
+            setSquash(b, 1.26, 0.78);
+            b.danceLean = 0.4;
+            snapBlades(b, 0.9, 0.38);
+            b.moveTimer = 0.3 / spd;
             addMistGhost(b);
             emitBossArc(b, {
               dx: 28,
               dy: 4,
-              radius: 92,
+              radius: 98,
               startAng: -1.65,
               endAng: 1.15,
               color: '#c4ffe0',
               glowColor: '#2bd476',
-              duration: 0.4,
+              duration: 0.42,
               width: 14,
             });
             ctx.audio.playSaberSlashSfx(true, true);
-            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.42);
-            spawnMistCloud(ctx, bcx + b.facing * 76, b.floorY - 22, 74);
+            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.44);
+            spawnMistCloud(ctx, bcx + b.facing * 78, b.floorY - 22, 78);
           } else {
             b.moveStage = 'recover';
-            b.moveTimer = 0.46;
+            b.moveTimer = p2 ? 0.36 : 0.44;
           }
         }
       } else {
         b.vx *= Math.pow(0.06, dt);
-        b.motherAngle = 0.35;
-        b.sonAngle = -0.6;
+        setTargetBlades(b, 0.35, -0.6);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
           b.moveStage = 'active';
-          b.moveTimer = p2 ? 0.24 : 0.38;
+          b.moveTimer = p2 ? 0.18 : 0.32;
         }
       }
       break;
     }
 
     // 4) FLORECIMIENTO DE LA ESPADA:
-    //    Graceful delayed 5-slash combo → clear poised pause → heavy finishing cleave (NO mist!)
+    //    Graceful delayed 5-slash combo → poised pause → heavy double X-cleave (NO mist!)
     case 'mfSwordBlossom': {
       if (b.moveStage === 'windup') {
-        b.poseBlend = 0.85;
+        b.poseBlend = 0.88;
         b.facing = pcx >= bcx ? 1 : -1;
         b.vx = 0;
-        b.motherAngle = -1.45;
-        b.sonAngle = 0.85;
-        b.danceLean = -0.2;
+        setTargetBlades(b, -1.5, 0.88);
+        b.danceLean = -0.22;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
@@ -860,127 +1040,120 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             const nextStep = step + 1;
             b.comboCount = nextStep;
             b.facing = pcx >= bcx ? 1 : -1;
-            b.vx = b.facing * (285 + step * 24) * spd;
-            b.danceLean = step % 2 === 0 ? 0.28 : -0.18;
-            b.spinAngle = step === 3 ? 1 : 0;
-            b.spinPhase = (b.spinPhase ?? 0) + 1.8;
-            // Choreograph 5 alternating dual-saber petal swings!
+            b.vx = b.facing * (320 + step * 28) * spd;
+            setSquash(b, 1.16, 0.86);
+            b.danceLean = step % 2 === 0 ? 0.3 : -0.18;
+            b.spinAngle = step === 2 || step === 4 ? 1 : 0;
+            b.spinPhase = (b.spinPhase ?? 0) + 2.1;
             const angles: [number, number][] = [
-              [0.65, -1.75],
-              [-1.65, 0.72],
-              [-0.45, -1.25],
-              [1.05, -0.85],
-              [-1.85, 0.55],
+              [0.72, -1.85],
+              [-1.72, 0.78],
+              [-0.45, -1.32],
+              [1.12, -0.88],
+              [-1.92, 0.62],
             ];
             const [mAng, sAng] = angles[step] ?? [0.4, -0.8];
-            b.motherAngle = mAng;
-            b.sonAngle = sAng;
+            snapBlades(b, mAng, sAng);
             addMistGhost(b);
             emitBossArc(b, {
-              dx: 22,
+              dx: 24,
               dy: step % 2 === 0 ? -6 : 6,
-              radius: 74 + step * 3,
+              radius: 78 + step * 3,
               startAng: step % 2 === 0 ? -1.45 : 1.35,
               endAng: step % 2 === 0 ? 0.95 : -1.15,
               color: step % 2 === 0 ? '#a9ffd0' : '#f2fff8',
               glowColor: '#3ef08e',
               duration: 0.3,
-              width: 9,
+              width: 10,
             });
             ctx.audio.playSaberSlashSfx(false, false);
-            const r = { x: bcx + (b.facing === 1 ? -14 : -106), y: b.y + 4, w: 120, h: b.h + 2 };
+            const r = { x: bcx + (b.facing === 1 ? -14 : -112), y: b.y + 4, w: 126, h: b.h + 2 };
             if (rectsOverlap(r, p)) {
-              hitPlayerFromFlea(ctx, b, 1, 290, 0.35);
+              hitPlayerFromFlea(ctx, b, 1, 300, 0.36);
             }
-            // Brief dramatic pause after the 5th slash before the heavy finisher!
             if (nextStep === 5) {
-              b.moveTimer = p2 ? 0.4 : 0.48;
+              b.moveTimer = p2 ? 0.34 : 0.42;
             } else {
-              b.moveTimer = (step % 2 === 0 ? 0.25 : 0.21) / spd;
+              b.moveTimer = (step % 2 === 0 ? 0.22 : 0.18) / spd;
             }
           } else if (step === 5) {
-            // Poised still breath during the pre-finisher pause
             b.spinAngle = 0;
-            b.motherAngle = -2.25;
-            b.sonAngle = 1.95;
-            b.danceLean = -0.22;
+            setTargetBlades(b, -2.28, 1.95);
+            b.danceLean = -0.24;
           }
         } else {
-          // Heavy crossed finishing cleave — NO mist cloud!
-          b.vx = b.facing * 500 * spd;
+          b.vx = b.facing * 540 * spd;
           b.spinAngle = 0;
-          b.danceLean = 0.36;
-          b.motherAngle = 0.78;
-          b.sonAngle = 0.28;
+          setSquash(b, 1.28, 0.76);
+          b.danceLean = 0.38;
+          snapBlades(b, 0.85, 0.32);
           addMistGhost(b);
           emitBossArc(b, {
             dx: 28,
             dy: -4,
-            radius: 96,
+            radius: 100,
             startAng: -1.75,
             endAng: 1.15,
             color: '#f2fff8',
             glowColor: '#72ffc0',
-            duration: 0.42,
-            width: 13,
+            duration: 0.44,
+            width: 14,
           });
           emitBossArc(b, {
             dx: 26,
             dy: 6,
-            radius: 86,
+            radius: 90,
             startAng: 1.45,
             endAng: -1.35,
             color: '#9fffd0',
             glowColor: '#3ef08e',
-            duration: 0.38,
-            width: 10,
+            duration: 0.4,
+            width: 11,
           });
           ctx.audio.playSaberSlashSfx(true, false);
-          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.48);
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.5);
           ctx.burstParticles(bcx + b.facing * 58, b.y + 44, 16, '#e6f5ed', 235, 130, 'spark');
-          const r = { x: bcx + (b.facing === 1 ? -16 : -124), y: b.y, w: 140, h: b.h + 8 };
+          const r = { x: bcx + (b.facing === 1 ? -16 : -130), y: b.y, w: 146, h: b.h + 8 };
           if (rectsOverlap(r, p)) {
-            hitPlayerFromFlea(ctx, b, 1, 400, 0.52);
+            hitPlayerFromFlea(ctx, b, 1, 410, 0.54);
           }
           b.moveStage = 'recover';
-          b.moveTimer = 0.54;
+          b.moveTimer = p2 ? 0.42 : 0.5;
         }
       } else {
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
-        b.motherAngle = 0.3;
-        b.sonAngle = -0.6;
+        setTargetBlades(b, 0.3, -0.6);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
           b.moveStage = 'active';
-          b.moveTimer = p2 ? 0.24 : 0.4;
+          b.moveTimer = p2 ? 0.2 : 0.34;
         }
       }
       break;
     }
 
-    // 5) ATAQUE RÁPIDO: quickly spins forward executing 1 or 2 crisp slashes
+    // 5) ATAQUE RÁPIDO: quickly spins forward executing 1 or 2 crisp slashes (up to 3 in Phase 2)
     case 'mfFastAttack': {
       if (b.moveStage === 'windup') {
         b.facing = pcx >= bcx ? 1 : -1;
-        b.crouch = 0.62;
-        b.motherAngle = -1.9;
-        b.sonAngle = 1.1;
+        b.crouch = 0.65;
+        setTargetBlades(b, -1.95, 1.15);
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
-          b.comboCount = Math.random() < 0.62 ? 2 : 1;
-          b.vx = b.facing * 580 * spd;
+          b.comboCount = p2 ? (Math.random() < 0.5 ? 3 : 2) : Math.random() < 0.72 ? 2 : 1;
+          b.vx = b.facing * 640 * spd;
           b.spinAngle = 1;
           b.spinPhase = 0;
-          b.danceLean = 0.32;
-          b.motherAngle = 0.45;
-          b.sonAngle = -0.9;
-          b.moveTimer = 0.2 / spd;
+          setSquash(b, 1.24, 0.8);
+          b.danceLean = 0.34;
+          snapBlades(b, 0.5, -0.95);
+          b.moveTimer = 0.18 / spd;
           addMistGhost(b);
           emitBossArc(b, {
             dx: 22,
             dy: -4,
-            radius: 72,
+            radius: 76,
             startAng: -1.35,
             endAng: 1.0,
             color: '#a8ffd0',
@@ -991,26 +1164,27 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           ctx.audio.playSaberSlashSfx(true, false);
         }
       } else if (b.moveStage === 'active') {
-        b.spinPhase = (b.spinPhase ?? 0) + dt * 26;
-        const r = { x: bcx + (b.facing === 1 ? -14 : -96), y: b.y + 6, w: 110, h: b.h - 2 };
+        b.spinPhase = (b.spinPhase ?? 0) + dt * 28;
+        const r = { x: bcx + (b.facing === 1 ? -14 : -102), y: b.y + 6, w: 116, h: b.h - 2 };
         if (rectsOverlap(r, p)) {
-          hitPlayerFromFlea(ctx, b, 1, 310, 0.34);
+          hitPlayerFromFlea(ctx, b, 1, 320, 0.36);
         }
         if (b.moveTimer <= 0) {
           b.comboCount = (b.comboCount ?? 1) - 1;
           if ((b.comboCount ?? 0) > 0) {
             b.facing = pcx >= bcx ? 1 : -1;
-            b.vx = b.facing * 540 * spd;
-            b.motherAngle = -0.55;
-            b.sonAngle = 0.72;
-            b.moveTimer = 0.19 / spd;
+            b.vx = b.facing * 590 * spd;
+            setSquash(b, 1.22, 0.82);
+            const flip = (b.comboCount ?? 0) % 2 === 1;
+            snapBlades(b, flip ? -0.6 : 0.65, flip ? 0.78 : -0.82);
+            b.moveTimer = 0.17 / spd;
             addMistGhost(b);
             emitBossArc(b, {
               dx: 22,
-              dy: 4,
-              radius: 74,
-              startAng: 1.15,
-              endAng: -1.25,
+              dy: flip ? 4 : -4,
+              radius: 78,
+              startAng: flip ? 1.15 : -1.25,
+              endAng: flip ? -1.25 : 1.15,
               color: '#e8fff2',
               glowColor: '#3ef08e',
               duration: 0.26,
@@ -1019,63 +1193,59 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             ctx.audio.playSaberSlashSfx(true, false);
           } else {
             b.moveStage = 'recover';
-            b.moveTimer = 0.34;
+            b.moveTimer = p2 ? 0.26 : 0.32;
             b.spinAngle = 0;
           }
         }
       } else {
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
-        b.motherAngle = 0.25;
-        b.sonAngle = -0.55;
+        setTargetBlades(b, 0.25, -0.55);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
           b.moveStage = 'active';
-          b.moveTimer = p2 ? 0.2 : 0.34;
+          b.moveTimer = p2 ? 0.16 : 0.28;
         }
       }
       break;
     }
 
     // 6) ATAQUE LENTO:
-    //    YELLOW PROTECTION active! 2 deliberate wide slashes with optional spinning sword flourish in between.
+    //    YELLOW PROTECTION active! 2 deliberate wide slashes with spinning sword flourish in between.
     case 'mfSlowAttack': {
       b.yellowPhase = true;
       b.invulnerable = true;
       if (b.moveStage === 'windup') {
-        b.poseBlend = 0.9;
+        b.poseBlend = 0.92;
         b.facing = pcx >= bcx ? 1 : -1;
         b.vx = 0;
-        b.motherAngle = -2.35;
-        b.sonAngle = -1.65;
+        setTargetBlades(b, -2.35, -1.65);
         b.danceLean = -0.18;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
-          b.flourishPending = Math.random() < (p2 ? 0.85 : 0.72);
+          b.flourishPending = Math.random() < (p2 ? 0.9 : 0.78);
           b.moveTimer = 0.04;
         }
       } else if (b.moveStage === 'active') {
         b.vx *= Math.pow(0.08, dt);
         if ((b.comboCount ?? 0) === 1 && !b.flourishPending && b.spinAngle) {
-          b.spinPhase = (b.spinPhase ?? 0) + dt * 32;
-          b.motherAngle = Math.sin(b.spinPhase) * 2.4;
-          b.sonAngle = -Math.sin(b.spinPhase) * 2.4;
+          b.spinPhase = (b.spinPhase ?? 0) + dt * 34;
+          setTargetBlades(b, Math.sin(b.spinPhase) * 2.4, -Math.sin(b.spinPhase) * 2.4);
         }
         if (b.moveTimer <= 0) {
           const step = b.comboCount ?? 0;
           b.facing = pcx >= bcx ? 1 : -1;
           if (step === 0) {
-            // 1st heavy slow cleave
             b.comboCount = 1;
-            b.vx = b.facing * 350 * spd;
-            b.danceLean = 0.28;
-            b.motherAngle = 0.75;
-            b.sonAngle = -0.45;
+            b.vx = b.facing * 390 * spd;
+            setSquash(b, 1.2, 0.84);
+            b.danceLean = 0.3;
+            snapBlades(b, 0.78, -0.48);
             emitBossArc(b, {
               dx: 24,
               dy: -4,
-              radius: 86,
+              radius: 90,
               startAng: -1.65,
               endAng: 1.15,
               color: '#f4d86c',
@@ -1084,21 +1254,20 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
               width: 12,
             });
             ctx.audio.playSaberSlashSfx(false, false);
-            const r = { x: bcx + (b.facing === 1 ? -14 : -112), y: b.y + 2, w: 126, h: b.h + 4 };
-            if (rectsOverlap(r, p)) hitPlayerFromFlea(ctx, b, 1, 330, 0.42);
-            b.moveTimer = b.flourishPending ? 0.3 / spd : 0.42 / spd;
+            const r = { x: bcx + (b.facing === 1 ? -14 : -116), y: b.y + 2, w: 130, h: b.h + 4 };
+            if (rectsOverlap(r, p)) hitPlayerFromFlea(ctx, b, 1, 340, 0.44);
+            b.moveTimer = b.flourishPending ? 0.28 / spd : 0.38 / spd;
           } else if (step === 1 && b.flourishPending) {
-            // Optional chained swirling 360° sword flourish (floreo) between the 2 slow slashes!
             b.flourishPending = false;
             b.spinAngle = 1;
             b.spinPhase = 0;
-            b.vx = b.facing * 270 * spd;
-            b.danceLean = 0.14;
+            b.vx = b.facing * 300 * spd;
+            b.danceLean = 0.16;
             addMistGhost(b);
             emitBossArc(b, {
               dx: 4,
               dy: 0,
-              radius: 76,
+              radius: 80,
               startAng: 0,
               endAng: Math.PI * 1.85,
               color: '#f7e182',
@@ -1109,7 +1278,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             emitBossArc(b, {
               dx: 4,
               dy: 0,
-              radius: 58,
+              radius: 60,
               startAng: Math.PI,
               endAng: Math.PI * 2.85,
               color: '#9fffca',
@@ -1119,20 +1288,19 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             });
             ctx.audio.playSaberSlashSfx(true, false);
             ctx.burstParticles(bcx + b.facing * 24, b.y + 42, 12, '#f2d36b', 200, 95, 'spark');
-            const r = { x: bcx - 66, y: b.y + 6, w: 132, h: b.h };
-            if (rectsOverlap(r, p)) hitPlayerFromFlea(ctx, b, 1, 295, 0.38);
-            b.moveTimer = 0.38 / spd;
+            const r = { x: bcx - 68, y: b.y + 6, w: 136, h: b.h };
+            if (rectsOverlap(r, p)) hitPlayerFromFlea(ctx, b, 1, 310, 0.4);
+            b.moveTimer = 0.36 / spd;
           } else {
-            // 2nd heavy yellow-protected cleave
-            b.vx = b.facing * 390 * spd;
+            b.vx = b.facing * 430 * spd;
             b.spinAngle = 0;
-            b.danceLean = 0.34;
-            b.motherAngle = -0.35;
-            b.sonAngle = 0.85;
+            setSquash(b, 1.24, 0.8);
+            b.danceLean = 0.36;
+            snapBlades(b, -0.35, 0.88);
             emitBossArc(b, {
               dx: 26,
               dy: 2,
-              radius: 92,
+              radius: 96,
               startAng: 1.55,
               endAng: -1.35,
               color: '#f4d86c',
@@ -1141,10 +1309,10 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
               width: 13,
             });
             ctx.audio.playSaberSlashSfx(false, false);
-            const r = { x: bcx + (b.facing === 1 ? -16 : -118), y: b.y, w: 134, h: b.h + 6 };
-            if (rectsOverlap(r, p)) hitPlayerFromFlea(ctx, b, 1, 370, 0.48);
+            const r = { x: bcx + (b.facing === 1 ? -16 : -124), y: b.y, w: 140, h: b.h + 6 };
+            if (rectsOverlap(r, p)) hitPlayerFromFlea(ctx, b, 1, 380, 0.5);
             b.moveStage = 'recover';
-            b.moveTimer = 0.5;
+            b.moveTimer = p2 ? 0.4 : 0.48;
           }
         }
       } else {
@@ -1152,12 +1320,67 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.invulnerable = false;
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
-        b.motherAngle = 0.28;
-        b.sonAngle = -0.58;
+        setTargetBlades(b, 0.28, -0.58);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
           b.moveStage = 'active';
-          b.moveTimer = p2 ? 0.26 : 0.42;
+          b.moveTimer = p2 ? 0.2 : 0.34;
+        }
+      }
+      break;
+    }
+
+    // 7) CORTES IRROMPIBLES (NEW!):
+    //    Stands completely motionless with Irrompibilidad (invulnerable) → manifests spatial blade cuts
+    //    that expand rapidly across the arena — player must time Dash right as each cut approaches!
+    case 'mfUnbreakableCuts': {
+      if (b.moveStage === 'windup') {
+        b.invulnerable = true;
+        b.yellowPhase = true;
+        b.poseBlend = 1.0;
+        b.vx = 0;
+        b.facing = pcx >= bcx ? 1 : -1;
+        b.crouch = 0.34 + Math.sin(b.animTime * 12) * 0.04;
+        setTargetBlades(b, -2.18, -0.92);
+        b.danceLean = -0.06;
+        if (b.moveTimer <= 0) {
+          b.moveStage = 'active';
+          b.comboCount = 0;
+          b.moveTimer = 0.02;
+        }
+      } else if (b.moveStage === 'active') {
+        b.invulnerable = true;
+        b.yellowPhase = true;
+        b.vx = 0;
+        b.poseBlend = 0.9;
+        b.crouch = 0.3 + Math.sin(b.animTime * 15) * 0.05;
+        b.danceLean = Math.sin(b.animTime * 9) * 0.05;
+        setTargetBlades(b, -2.12 + Math.sin(b.animTime * 11) * 0.14, -0.95 - Math.sin(b.animTime * 11) * 0.14);
+
+        const maxWaves = p2 ? 3 : 2;
+        if (b.moveTimer <= 0) {
+          const fired = b.comboCount ?? 0;
+          if (fired < maxWaves) {
+            b.comboCount = fired + 1;
+            setSquash(b, 0.9, 1.12);
+            spawnExpandingCutWave(ctx, b, p2);
+            // Spaced > dashCooldown (0.48s) so player can always dash cleanly through every wave!
+            b.moveTimer = fired + 1 < maxWaves ? (p2 ? 0.72 : 0.82) : 0.56;
+          } else {
+            b.moveStage = 'recover';
+            b.moveTimer = p2 ? 0.34 : 0.42;
+            setSquash(b, 1.14, 0.88);
+          }
+        }
+      } else {
+        b.invulnerable = false;
+        b.yellowPhase = false;
+        b.vx *= Math.pow(0.08, dt);
+        setTargetBlades(b, 0.48, -0.78);
+        if (b.moveTimer <= 0) {
+          b.move = 'mfStalk';
+          b.moveStage = 'active';
+          b.moveTimer = p2 ? 0.2 : 0.34;
         }
       }
       break;
@@ -1165,9 +1388,17 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
 
     default:
       b.move = 'mfStalk';
-      b.moveTimer = 0.35;
+      b.moveTimer = 0.3;
       break;
   }
+
+  // Smooth blade & pose spring interpolation for liquid animation flow
+  const tMother = b.targetMotherAngle ?? b.motherAngle ?? 0.25;
+  const tSon = b.targetSonAngle ?? b.sonAngle ?? -0.55;
+  const bladeRate = b.spinAngle ? 36 : 22;
+  const blend = 1 - Math.exp(-bladeRate * dt);
+  b.motherAngle = (b.motherAngle ?? tMother) + (tMother - (b.motherAngle ?? tMother)) * blend;
+  b.sonAngle = (b.sonAngle ?? tSon) + (tSon - (b.sonAngle ?? tSon)) * blend;
 
   // Gravity & arena bounds (skip while pinned in midair grab)
   if (!b.grabHitDone) {

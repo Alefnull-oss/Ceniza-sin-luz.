@@ -577,6 +577,76 @@ export class SoundEngine {
     }
   }
 
+  public playFleaUnbreakableCueSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const [freq, type, amp, dur] of [
+      [293.66, 'triangle', 0.22, 0.55],
+      [587.33, 'sine', 0.16, 0.52],
+      [1174.66, 'sine', 0.1, 0.45],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq * 0.92, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(amp, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+  }
+
+  public playExpandingCutSnapSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.28;
+    const bufLen = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(3400, now);
+    filt.frequency.exponentialRampToValueAtTime(640, now + dur);
+    filt.Q.value = 3.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filt).connect(g).connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + dur + 0.01);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1480, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + dur);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.11, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(og).connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  public playDashThroughCutSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(1760, now + 0.14);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g).connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
   public setWindLevel(level: number, timeConstant = 0.9): void {
     if (!this.ctx || !this.windGain) return;
     this.smoothParamTarget(this.windGain.gain, Math.max(0.01, Math.min(0.45, level)), timeConstant);

@@ -202,6 +202,7 @@ export type BossMove =
   | 'mfSwordBlossom'
   | 'mfFastAttack'
   | 'mfSlowAttack'
+  | 'mfUnbreakableCuts'
   | 'mfStunned'
   | 'mfPhaseShift'
   | 'mfRespect'
@@ -311,6 +312,13 @@ export interface BossState {
   /** Independent Mother (mǔ dāo) & Son (zǐ dāo) arm/blade angles for fluid blade-dance */
   motherAngle?: number;
   sonAngle?: number;
+  targetMotherAngle?: number;
+  targetSonAngle?: number;
+  /** Smooth squash-and-stretch multipliers for fluid acrobatic leaps & strikes */
+  squashX?: number;
+  squashY?: number;
+  /** True when Agarre Peligroso missed the player and chains into a spinning recovery slash */
+  grabMissSpin?: boolean;
   /** Torso pitch/lean for fluid dancer choreography */
   danceLean?: number;
   /** Continuous whirlwind phase for spinning sword wheels & cape swirl */
@@ -330,6 +338,21 @@ export interface BossState {
     maxLife: number;
     width: number;
     flip?: boolean;
+  }[];
+  /** Expanding spatial blade-cut waves emitted during unbreakable stationary stance */
+  expandingCuts?: {
+    id: string;
+    x: number;
+    y: number;
+    radius: number;
+    maxRadius: number;
+    speed: number;
+    telegraphTimer: number;
+    maxTelegraph: number;
+    seedAngle: number;
+    bandHalfWidth: number;
+    hitPlayer?: boolean;
+    dodgedByDash?: boolean;
   }[];
 }
 

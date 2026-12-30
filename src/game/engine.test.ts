@@ -2022,4 +2022,114 @@ test('mistFlea 6-attack dance choreography matches exact behavior specs', async 
   }
 });
 
+test('mistFlea missed grab executes recovery spin (no ground freeze) and mfUnbreakableCuts rewards dash timing', async () => {
+  const { updateMistFleaBoss } = await import('./controller/mistFleaBossSystem');
+  const arena = WORLD_ROOMS.camara_niebla_venenosa;
+
+  const makeCtx = (playerX: number, bossX = 1100) => {
+    const b = createBossState(arena, false)!;
+    b.active = true;
+    b.x = bossX;
+    const ctx = waterTestContext('camara_niebla_venenosa', playerX, b.floorY - PHYSICS.playerHeight, {
+      boss: b,
+      fleaBossIntroSeen: true,
+      activeMistFleaIntro: false,
+      mistClouds: [],
+    });
+    return { ctx, b };
+  };
+
+  const setPhase = (
+    boss: NonNullable<ReturnType<typeof createBossState>>,
+    move: NonNullable<ReturnType<typeof createBossState>>['move'],
+    moveStage: NonNullable<ReturnType<typeof createBossState>>['moveStage']
+  ) => {
+    boss.move = move;
+    boss.moveStage = moveStage;
+  };
+
+  // 1) Missed Agarre Peligroso lands -> triggers spin recovery -> exits cleanly to mfStalk (never freezes!)
+  {
+    const { ctx, b } = makeCtx(240, 1100);
+    setPhase(b, 'mfGrabLeap', 'windup');
+    b.moveTimer = 0.02;
+
+    let sawMissSpin = false;
+    let exitedToStalk = false;
+    for (let i = 0; i < 200; i++) {
+      updateMistFleaBoss(ctx, b, 1 / 60);
+      if (b.move === 'mfGrabLeap' && b.moveStage === 'recover' && b.grabMissSpin) {
+        if ((b.spinAngle ?? 0) > 0 && (b.slashRibbons?.length ?? 0) > 0) {
+          sawMissSpin = true;
+        }
+      }
+      if (b.move === 'mfStalk') {
+        exitedToStalk = true;
+        break;
+      }
+    }
+    assert.ok(sawMissSpin, 'Missed Agarre Peligroso transitions into a spinning slash recovery');
+    assert.ok(exitedToStalk, 'Missed Agarre Peligroso never freezes on the ground and returns to mfStalk');
+  }
+
+  // 2) Cortes Irrompibles: stationary + invulnerable, cuts appear & expand; hit standing player, dodged by dashing!
+  {
+    const { ctx, b } = makeCtx(880, 1100);
+    setPhase(b, 'mfUnbreakableCuts', 'windup');
+    b.moveTimer = 0.02;
+    const startHp = ctx.player.hp;
+
+    let stayedStillAndInvuln = true;
+    let sawApparition = false;
+    let sawExpansion = false;
+    let hitStandingPlayer = false;
+
+    for (let i = 0; i < 160; i++) {
+      updateMistFleaBoss(ctx, b, 1 / 60);
+      if (b.move === 'mfUnbreakableCuts' && b.moveStage !== 'recover') {
+        if (!b.invulnerable || Math.abs(b.vx) > 0.01) stayedStillAndInvuln = false;
+      }
+      const cut = b.expandingCuts?.[0];
+      if (cut) {
+        if (cut.telegraphTimer > 0) sawApparition = true;
+        if (cut.telegraphTimer === 0 && cut.radius > 80) sawExpansion = true;
+      }
+      if (ctx.player.hp < startHp) {
+        hitStandingPlayer = true;
+        break;
+      }
+    }
+    assert.ok(stayedStillAndInvuln, 'Flea remains stationary and unbreakable during Cortes Irrompibles');
+    assert.ok(sawApparition && sawExpansion, 'Cuts appear in place before expanding outward');
+    assert.ok(hitStandingPlayer, 'Expanding cut damages player who does not dash');
+
+    // Now test Dash counterplay against an approaching expanding cut!
+    const { ctx: dashCtx, b: dashBoss } = makeCtx(900, 1100);
+    const dashHp = dashCtx.player.hp;
+    setPhase(dashBoss, 'mfUnbreakableCuts', 'active');
+    dashBoss.moveTimer = 0.6;
+    dashBoss.invulnerable = true;
+    dashBoss.yellowPhase = true;
+    dashBoss.expandingCuts = [
+      {
+        id: 'test_cut',
+        x: dashBoss.x + dashBoss.w * 0.5,
+        y: dashBoss.y + dashBoss.h * 0.46,
+        radius: 175,
+        maxRadius: 1200,
+        speed: 520,
+        telegraphTimer: 0,
+        maxTelegraph: 0.25,
+        seedAngle: 0,
+        bandHalfWidth: 26,
+      },
+    ];
+    dashCtx.player.dashTimer = 0.18;
+    updateMistFleaBoss(dashCtx, dashBoss, 1 / 60);
+    assert.equal(dashCtx.player.hp, dashHp, 'Dashing when cut approaches takes 0 damage');
+    assert.equal(dashBoss.expandingCuts[0].dodgedByDash, true, 'Dash marks the expanding cut cleanly dodged');
+  }
+});
+
+
 
