@@ -6,6 +6,7 @@ import {
   serializeSaveData,
 } from '../physics';
 import type { HudSnapshot, SaveData } from '../types';
+import { countAct2Echoes } from '../act2Progress';
 import { TOTAL_RELICS, TOTAL_ROOMS, TOTAL_TABLETS, WORLD_ROOMS } from '../world';
 import type { ControllerContext } from './types';
 
@@ -61,6 +62,17 @@ export function persistGameSave(ctx: ControllerContext): boolean {
       fleaBossDefeated: ctx.fleaBossDefeated,
       fleaBossIntroSeen: ctx.fleaBossIntroSeen,
       hasPoisonSabers: ctx.hasPoisonSabers,
+      act2Beat0Seen: ctx.act2Beat0Seen,
+      echoVoice: ctx.echoVoice,
+      echoStep: ctx.echoStep,
+      echoSilence: ctx.echoSilence,
+      moonChoirDefeated: ctx.moonChoirDefeated,
+      moonChoirIntroSeen: ctx.moonChoirIntroSeen,
+      laNotaFound: ctx.laNotaFound,
+      boatRecovered: ctx.boatRecovered,
+      tideReaderReady: ctx.tideReaderReady,
+      aqueductGateOpened: ctx.aqueductGateOpened,
+      saltSeaReady: ctx.saltSeaReady,
     };
     window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveData(data));
     return true;
@@ -160,5 +172,17 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
       (ctx.player.poisonRechargeTimer ?? 0) > 0
         ? Math.max(0, Math.min(1, 1 - (ctx.player.poisonRechargeTimer ?? 0) / 5.5))
         : 1,
+    act2Beat0Seen: ctx.act2Beat0Seen,
+    echoVoice: ctx.echoVoice,
+    echoStep: ctx.echoStep,
+    echoSilence: ctx.echoSilence,
+    echoCount: countAct2Echoes(ctx),
+    moonChoirDefeated: ctx.moonChoirDefeated,
+    laNotaFound: ctx.laNotaFound,
+    boatRecovered: ctx.boatRecovered,
+    tideReaderReady: ctx.tideReaderReady,
+    aqueductGateOpened: ctx.aqueductGateOpened,
+    saltSeaReady: ctx.saltSeaReady,
+    activeEchoBanner: ctx.activeEchoBanner,
   };
 }

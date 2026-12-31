@@ -183,6 +183,86 @@ export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossSt
       mistGhosts: [],
     };
   }
+  if (room.bossKind === 'moonChoir') {
+    const cx = s.x;
+    const cy = s.floorY - 195;
+    const nodes = Array.from({ length: 5 }, (_, i) => {
+      const angle = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      return {
+        id: `choir_ring_${i}`,
+        angle,
+        orbitRadius: 152,
+        x: cx + Math.cos(angle) * 152,
+        y: cy + Math.sin(angle) * 152 * 0.72,
+        radius: 26,
+        hitFlash: 0,
+        wobble: i * 1.1,
+        kind: (i % 2 === 0 ? 'silver' : 'chord') as 'silver' | 'chord',
+        shatteredTimer: alreadyDefeated ? 10 : 0,
+      };
+    });
+    return {
+      active: false,
+      defeated: alreadyDefeated,
+      kind: 'moonChoir',
+      name: 'El Coro de Plata',
+      title: 'La Mitad sin Cantar · Ocular Mayor',
+      x: s.x - 42,
+      y: s.floorY - 245,
+      vx: 0,
+      vy: 0,
+      w: 84,
+      h: 96,
+      facing: -1,
+      hp: alreadyDefeated ? 0 : 420,
+      maxHp: 420,
+      displayHp: alreadyDefeated ? 0 : 420,
+      phase: 1,
+      move: alreadyDefeated ? 'mcBroken' : 'mcIdle',
+      moveStage: 'windup',
+      moveTimer: 0.85,
+      moveTargetX: s.x,
+      arenaMinX: s.arenaMinX,
+      arenaMaxX: s.arenaMaxX,
+      floorY: s.floorY,
+      hitFlashTimer: 0,
+      animTime: 0,
+      legPhase: 0,
+      eyeGlow: 0.7,
+      mouthOpen: 0,
+      crackLevel: alreadyDefeated ? 2 : 0,
+      lastMove: 'mcIdle',
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+      poisonTimer: 0,
+      poisonTickTimer: 0,
+      invulnerable: false,
+      choirBeatTimer: 0,
+      choirBeatPhase: 0,
+      choirBeatCount: 0,
+      choirNodes: nodes,
+      choirFrostPools: [],
+      choirMelchor: {
+        x: s.arenaMinX + 190,
+        y: s.floorY,
+        targetY: s.floorY,
+        cutting: false,
+        cutTimer: 0,
+        cutsDone: 0,
+        vulnTimer: 0,
+      },
+      choirBerceuseActive: false,
+      choirBerceuseProgress: 0,
+      choirBerceuseHits: 0,
+      choirShieldOpen: false,
+      choirWaveIndex: 0,
+      choirCradleY: cy,
+      choirBrokenFlash: 0,
+      choirEnded: alreadyDefeated,
+      expandingCuts: [],
+    };
+  }
   return {
     active: false,
     defeated: alreadyDefeated,
@@ -224,7 +304,7 @@ export function damageBoss(boss: BossState, damage: number): {
   phaseChanged: boolean;
   defeatedNow: boolean;
 } {
-  if (boss.defeated || boss.move === 'ko' || boss.move === 'kbYield') {
+  if (boss.defeated || boss.move === 'ko' || boss.move === 'kbYield' || boss.move === 'mcBroken') {
     return { phaseChanged: false, defeatedNow: false };
   }
   if (boss.invulnerable) {
@@ -264,6 +344,13 @@ export function damageBoss(boss: BossState, damage: number): {
       boss.vx = 0;
       boss.vy = 0;
       boss.respectTimer = 0;
+    } else if (boss.kind === 'moonChoir') {
+      boss.move = 'mcBroken';
+      boss.moveStage = 'active';
+      boss.koTimer = 2.6;
+      boss.choirBrokenFlash = 1.0;
+      boss.crackLevel = 2;
+      boss.invulnerable = true;
     } else {
       boss.move = 'ko';
       boss.moveStage = 'active';
@@ -343,6 +430,17 @@ export function parseSaveData(raw: string | null): SaveData | null {
       bambooBossDefeated: Boolean(parsed.bambooBossDefeated),
       fleaBossDefeated: Boolean(parsed.fleaBossDefeated),
       fleaBossIntroSeen: Boolean(parsed.fleaBossIntroSeen),
+      act2Beat0Seen: Boolean(parsed.act2Beat0Seen),
+      echoVoice: Boolean(parsed.echoVoice),
+      echoStep: Boolean(parsed.echoStep),
+      echoSilence: Boolean(parsed.echoSilence),
+      moonChoirDefeated: Boolean(parsed.moonChoirDefeated),
+      moonChoirIntroSeen: Boolean(parsed.moonChoirIntroSeen),
+      laNotaFound: Boolean(parsed.laNotaFound),
+      boatRecovered: Boolean(parsed.boatRecovered),
+      tideReaderReady: Boolean(parsed.tideReaderReady),
+      aqueductGateOpened: Boolean(parsed.aqueductGateOpened),
+      saltSeaReady: Boolean(parsed.saltSeaReady),
     };
   } catch {
     return null;

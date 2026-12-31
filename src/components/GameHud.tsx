@@ -263,19 +263,54 @@ export function GameHud({
         </div>
       </div>
 
-      {/* Transient Zone Arrival Title Card */}
-      <div
-        key={hud.zoneBannerKey}
-        className="animate-zone-banner pointer-events-none flex flex-col items-center text-center self-center -mt-20"
-      >
-        <p className="font-display text-lg sm:text-2xl font-semibold text-[#efe7d6] hud-text-shadow uppercase">
-          {hud.roomName}
-        </p>
-        <div className="my-1 h-px w-24 bg-[#b92635]/65" />
-        <p className="font-body italic text-xs sm:text-sm text-[#a8c7d8]/88 hud-text-shadow">
-          {hud.roomSubtitle}
-        </p>
-      </div>
+      {/* Transient Zone Arrival Title Card / Act 2 Echo Milestone Banner */}
+      {hud.activeEchoBanner ? (
+        <div
+          key={`echo-${hud.activeEchoBanner.key}`}
+          className="animate-zone-banner pointer-events-none flex flex-col items-center text-center self-center -mt-20"
+          data-testid="echo-banner"
+        >
+          <p
+            className={`font-display text-[11px] tracking-[0.22em] uppercase hud-text-shadow ${
+              hud.activeEchoBanner.tone === 'crimson'
+                ? 'text-[#ff9aa2]'
+                : hud.activeEchoBanner.tone === 'jade'
+                  ? 'text-[#89ecc2]'
+                  : 'text-[#d8e8ff]'
+            }`}
+          >
+            {hud.activeEchoBanner.kicker}
+          </p>
+          <p className="font-display text-xl sm:text-3xl font-semibold text-[#f3f6fc] hud-text-shadow uppercase mt-0.5">
+            {hud.activeEchoBanner.title}
+          </p>
+          <div
+            className={`my-1 h-px w-32 ${
+              hud.activeEchoBanner.tone === 'crimson'
+                ? 'bg-[#d94655]/80'
+                : hud.activeEchoBanner.tone === 'jade'
+                  ? 'bg-[#56d69f]/80'
+                  : 'bg-[#b9d4f7]/80'
+            }`}
+          />
+          <p className="font-body italic text-xs sm:text-sm text-[#e4ecf8]/90 hud-text-shadow max-w-md">
+            {hud.activeEchoBanner.subtitle}
+          </p>
+        </div>
+      ) : (
+        <div
+          key={hud.zoneBannerKey}
+          className="animate-zone-banner pointer-events-none flex flex-col items-center text-center self-center -mt-20"
+        >
+          <p className="font-display text-lg sm:text-2xl font-semibold text-[#efe7d6] hud-text-shadow uppercase">
+            {hud.roomName}
+          </p>
+          <div className="my-1 h-px w-24 bg-[#b92635]/65" />
+          <p className="font-body italic text-xs sm:text-sm text-[#a8c7d8]/88 hud-text-shadow">
+            {hud.roomSubtitle}
+          </p>
+        </div>
+      )}
 
       {/* Bottom Area: Boss HP Bar + Mobile Touch Controls */}
       <div className="flex flex-col gap-3 items-center w-full">

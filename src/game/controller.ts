@@ -9,8 +9,10 @@ import {
   updateEnemies,
   updateProjectiles,
 } from './controller/enemySystem';
+import { getEchoBanner, isSaltSeaCrossingReady } from './act2Progress';
 import { triggerKabutoDuel } from './controller/kabutoBossSystem';
 import { startMistFleaFight } from './controller/mistFleaBossSystem';
+import { startMoonChoirFight } from './controller/moonChoirBossSystem';
 import { InputManager, type TouchAction } from './controller/inputManager';
 import { ParticlePool } from './controller/particlePool';
 import { updateCloak, updatePlayerState } from './controller/playerSystem';
@@ -109,6 +111,20 @@ export class GameController implements ControllerContext {
   public activeMistFleaIntro = false;
   public hasPoisonSabers = false;
   public mistClouds: MistCloudState[] = [];
+  public act2Beat0Seen = false;
+  public echoVoice = false;
+  public echoStep = false;
+  public echoSilence = false;
+  public moonChoirDefeated = false;
+  public moonChoirIntroSeen = false;
+  public laNotaFound = false;
+  public boatRecovered = false;
+  public tideReaderReady = false;
+  public aqueductGateOpened = false;
+  public saltSeaReady = false;
+  public activeEchoBanner: HudSnapshot['activeEchoBanner'] = null;
+  public echoBannerKey = 0;
+  private echoBannerTimer = 0;
   public gateSceneMode: 'enter' | 'exit' = 'enter';
   public domeNpcMet = false;
   public domeWatcherKilled = false;
@@ -311,6 +327,19 @@ export class GameController implements ControllerContext {
     this.activeMistFleaIntro = false;
     this.hasPoisonSabers = false;
     this.mistClouds = [];
+    this.act2Beat0Seen = false;
+    this.echoVoice = false;
+    this.echoStep = false;
+    this.echoSilence = false;
+    this.moonChoirDefeated = false;
+    this.moonChoirIntroSeen = false;
+    this.laNotaFound = false;
+    this.boatRecovered = false;
+    this.tideReaderReady = false;
+    this.aqueductGateOpened = false;
+    this.saltSeaReady = false;
+    this.activeEchoBanner = null;
+    this.echoBannerTimer = 0;
     this.gateSceneMode = 'enter';
     this.domeNpcMet = false;
     this.domeWatcherKilled = false;
@@ -424,6 +453,19 @@ export class GameController implements ControllerContext {
     this.activeMistFleaIntro = false;
     this.hasPoisonSabers = Boolean(save.hasPoisonSabers);
     this.mistClouds = [];
+    this.act2Beat0Seen = Boolean(save.act2Beat0Seen);
+    this.echoVoice = Boolean(save.echoVoice);
+    this.echoStep = Boolean(save.echoStep);
+    this.echoSilence = Boolean(save.echoSilence);
+    this.moonChoirDefeated = Boolean(save.moonChoirDefeated);
+    this.moonChoirIntroSeen = Boolean(save.moonChoirIntroSeen);
+    this.laNotaFound = Boolean(save.laNotaFound);
+    this.boatRecovered = Boolean(save.boatRecovered);
+    this.tideReaderReady = Boolean(save.tideReaderReady);
+    this.aqueductGateOpened = Boolean(save.aqueductGateOpened);
+    this.saltSeaReady = Boolean(save.saltSeaReady);
+    this.activeEchoBanner = null;
+    this.echoBannerTimer = 0;
     this.gateSceneMode = 'enter';
     this.domeNpcMet = Boolean(save.domeNpcMet);
     this.domeWatcherKilled = Boolean(save.domeWatcherKilled);
@@ -693,6 +735,15 @@ export class GameController implements ControllerContext {
       return;
     }
 
+    if (chosen.startsMoonChoir) {
+      this.npcAnims[this.activeDialogue.npcId] = { kind: 'talking', timer: 0, triggeredSurprise: true };
+      this.audio.playNpcVoice(this.activeDialogue.visual, 'normal');
+      this.activeDialogue = null;
+      this.audio.setDialogueDuck(false);
+      startMoonChoirFight(this);
+      return;
+    }
+
     if (chosen.setsStarmakerChoice) {
       this.starmakerChoice = chosen.setsStarmakerChoice;
     }
@@ -709,6 +760,11 @@ export class GameController implements ControllerContext {
       this.relicsFound += 1;
       this.audio.playDiscovery();
       this.burstParticles(this.player.x + this.player.w * 0.5, this.player.y + 12, 24, '#ff7a84', 200, -50, 'soul');
+      this.triggerAct2Event('echoVoice');
+    }
+
+    if (chosen.act2Event) {
+      this.triggerAct2Event(chosen.act2Event);
     }
 
     if (chosen.recruitsExplorer && !this.explorerRecruited && this.relicsFound - this.relicsSpent >= 1) {
@@ -852,7 +908,9 @@ export class GameController implements ControllerContext {
           ? this.bambooBossDefeated
           : this.room.bossKind === 'mistFlea'
             ? this.fleaBossDefeated
-            : this.bossDefeated;
+            : this.room.bossKind === 'moonChoir'
+              ? this.moonChoirDefeated
+              : this.bossDefeated;
     this.boss = createBossState(this.room, bossAlreadyDefeated);
     syncCompanionForRoom(this);
     this.audio.setBossPhase(1);
@@ -869,10 +927,19 @@ export class GameController implements ControllerContext {
                 ? 'bambooForest'
                 : this.room.music === 'mistFleaBoss' && this.fleaBossDefeated
                   ? 'cenote'
-                  : this.room.music;
+                  : this.room.music === 'moonChoirBoss' && this.moonChoirDefeated
+                    ? 'moonStrings'
+                    : this.room.music;
     this.audio.setMood(resolvedMood);
     if (this.room.biome === 'fungal' && this.phase !== 'title') {
       this.audio.playWatchfulGaze(1.0);
+    }
+    if (this.room.id === 'umbral_escarlata' && !this.act2Beat0Seen && this.phase === 'playing') {
+      this.act2Beat0Seen = true;
+      this.audio.playLullabyMotif(1);
+      this.burstParticles(spawnX + 18, spawnY + 12, 16, '#84e5be', 120, -24, 'soul');
+      this.triggerEchoBanner('beat0');
+      this.persistSave();
     }
 
     if (snapCamera) {
@@ -911,7 +978,9 @@ export class GameController implements ControllerContext {
             ? 'Kurokabu bajó su lanza. «Descansa e inténtalo de nuevo.»'
             : this.boss.kind === 'mistFlea'
               ? 'La niebla de 毒雾子母刀 te envolvió.'
-              : 'Su canción de cuna apagó tu paso.'
+              : this.boss.kind === 'moonChoir'
+                ? 'La mitad sin cantar te durmió antes del último aro.'
+                : 'Su canción de cuna apagó tu paso.'
           : 'Tu capucha roja se tiñó de sal negra.';
       this.burstParticles(this.player.x + 14, this.player.y + 24, 28, '#efe7d6', 250, 220, 'crack');
     }
@@ -937,6 +1006,13 @@ export class GameController implements ControllerContext {
     }
 
     this.particlePool.update(dt);
+    if (this.echoBannerTimer > 0) {
+      this.echoBannerTimer = Math.max(0, this.echoBannerTimer - dt);
+      if (this.echoBannerTimer <= 0 && this.activeEchoBanner) {
+        this.activeEchoBanner = null;
+        this.emitHud();
+      }
+    }
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -1052,6 +1128,7 @@ export class GameController implements ControllerContext {
       domeWatcherKilled: this.domeWatcherKilled,
       crimsonGateExploded: this.crimsonGateExploded,
       bambooBossDefeated: this.bambooBossDefeated,
+      moonChoirDefeated: this.moonChoirDefeated,
       questMarkAccepted: this.talkedNpcs.has('quest_mark_accepted'),
       bellStates: this.bellStates,
       crumbleStates: this.crumbleStates,
@@ -1321,6 +1398,10 @@ export class GameController implements ControllerContext {
     this.audio.setMood('cenote');
     this.audio.playPoisonMistSfx();
     this.audio.playSacredBell(1.08, 0.72);
+    if (!this.echoStep) {
+      this.echoStep = true;
+      this.triggerEchoBanner('echoStep');
+    }
     const discovery: NonNullable<HudSnapshot['activeDiscovery']> = {
       title: '毒雾子母刀 (Dú wù zǐ mǔ dāo)',
       subtitle: 'Arma y Reliquia · Sables madre-hijo de niebla venenosa',
@@ -1337,6 +1418,81 @@ export class GameController implements ControllerContext {
       this.queuedDiscovery = discovery;
     } else {
       this.activeDiscovery = discovery;
+    }
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public triggerEchoBanner = (
+    event: 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady'
+  ): void => {
+    const payload = getEchoBanner(event);
+    this.echoBannerKey += 1;
+    this.activeEchoBanner = {
+      key: this.echoBannerKey,
+      ...payload,
+    };
+    this.echoBannerTimer = 4.6;
+  };
+
+  public onMoonChoirDefeated = (): void => {
+    this.moonChoirDefeated = true;
+    this.moonChoirIntroSeen = true;
+    this.laNotaFound = true;
+    this.collectedPickups.add('pickup_la_nota');
+    this.audio.setMood('moonStrings');
+    this.audio.playFrostCrackSfx();
+    this.audio.playLullabyMotif(2);
+    this.triggerEchoBanner('laNota');
+    this.activeDiscovery = {
+      title: 'La Nota',
+      subtitle: 'Objeto clave del Acto 2 · La mitad sin cantar',
+      description:
+        'El espejo de Melchor se ha quebrado, pero la Luna sigue arriba.\n• El niño despierta en silencio, sin daño.\n• Conservas la nota faltante de la nana: solo con ella los salineros del Mar de Sal dejarán zarpar una barca.\n• Regresa ante el Custodio Ahau, el Peregrino de Cobre y la Botera Zazil para preparar el Acto 2.5.',
+      kind: 'relic',
+    };
+    this.persistSave();
+    this.emitHud();
+  };
+
+  public triggerAct2Event = (
+    event:
+      | 'echoVoice'
+      | 'echoStep'
+      | 'echoSilence'
+      | 'tideReaderReady'
+      | 'aqueductGateOpened'
+      | 'saltSeaReady'
+      | 'melchorBeat3'
+  ): void => {
+    if (event === 'echoVoice' && !this.echoVoice) {
+      this.echoVoice = true;
+      this.audio.playLullabyMotif(1);
+      this.triggerEchoBanner('echoVoice');
+    } else if (event === 'echoStep' && !this.echoStep) {
+      this.echoStep = true;
+      this.audio.playLullabyMotif(2);
+      this.triggerEchoBanner('echoStep');
+    } else if (event === 'echoSilence' && !this.echoSilence) {
+      this.echoSilence = true;
+      this.audio.playLullabyMotif(3);
+      this.triggerEchoBanner('echoSilence');
+    } else if (event === 'melchorBeat3') {
+      this.talkedNpcs.add('act2_melchor_beat3');
+      this.audio.playLullabyMotif(2);
+    } else if (event === 'aqueductGateOpened' && !this.aqueductGateOpened) {
+      this.aqueductGateOpened = true;
+      this.audio.playSacredBell(0.84, 0.8);
+      this.triggerEchoBanner('feverHalted');
+    } else if (event === 'tideReaderReady' && !this.tideReaderReady) {
+      this.tideReaderReady = true;
+      this.audio.playSilverChordSfx(1.1);
+    } else if (event === 'saltSeaReady') {
+      if (isSaltSeaCrossingReady(this) && !this.saltSeaReady) {
+        this.saltSeaReady = true;
+        this.audio.playLullabyMotif(3);
+        this.triggerEchoBanner('saltSeaReady');
+      }
     }
     this.persistSave();
     this.emitHud();

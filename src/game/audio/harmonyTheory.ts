@@ -523,6 +523,57 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         metalPulse: getPattern(3, 16),
       };
 
+    case 'moonStrings':
+      // Barrio de las Cuerdas, Taller de Hilos, Escalera de Vigilia & Celda de Oyentes:
+      // Dreamy 90s Chilean post-punk nocturnal exploration inspired by Lucybell's "Viajar" (Am).
+      // Delayed chorus guitar arpeggios, hypnotic driving bass pulse, shimmering silver mist.
+      return {
+        bpm: 118,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'A aeolian',
+        droneMidis: [33, 40, 45],
+        windLevel: 0.024,
+        droneLevel: 0.046,
+        reverbWet: 0.72,
+        delayWet: 0.44,
+        progressionA: ['Am9', 'E7sus4', 'Dsus2', 'Am'],
+        progressionB: ['Am9', 'G6', 'Cmaj7', 'E7'],
+        melodyA: [4, null, 2, null, 0, null, null, 2, 4, null, 5, 4, 2, null, null, null],
+        melodyB: [7, null, 6, 4, null, 2, 4, null, 5, null, 4, 2, 1, null, null, null],
+        chimePattern: [null, 7, null, null, 11, null, null, 9, null, null, 12, null, null, 9, null, null],
+        harpPulse: getPattern(9, 16),
+        drumPulse: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+        metalPulse: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      };
+
+    case 'moonChoirBoss':
+      // El Coro de Plata — instrumental homage to Lucybell's "Viajar" (1996, Am, ~148 -> 168 BPM).
+      // Phase 1: tight melancholic post-punk verse (driving 8th-note bass, crisp snare 2 & 4, chorus guitar).
+      // Phase 2 ("Coda"): full chorus explosion (168 BPM, wall-of-sound power chords, open crash hats).
+      // Intentional null gaps in melodyA/melodyB remain as the haunting breath before each telegraph!
+      return {
+        bpm: 148,
+        bpmPhase2: 168,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'A aeolian',
+        droneMidis: [33, 40, 45],
+        windLevel: 0.022,
+        droneLevel: 0.072,
+        reverbWet: 0.62,
+        delayWet: 0.36,
+        progressionA: ['Am', 'Em7', 'Dsus2', 'Am'],
+        progressionB: ['Am', 'G', 'C', 'E7'],
+        melodyA: [4, 2, 0, null, 4, 5, null, null, 7, 5, 4, null, 2, 4, null, null],
+        melodyB: [7, null, 6, 4, 5, 4, null, null, 4, 2, 0, null, 1, null, null, null],
+        chimePattern: [7, null, null, 11, null, null, 12, null, null, 10, null, 11, null, null, 9, null],
+        harpPulse: getPattern(11, 16),
+        drumPulse: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0],
+        drumPulsePhase2: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0],
+        metalPulse: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      };
+
     case 'cenoteParkour':
       // Energetic emerald cascade parkour (120 BPM C Lydian + crystalline koto/suikinkutsu drive)
       return {

@@ -2,6 +2,7 @@ import { ArtTextureLibrary, fbm } from '../artTextures';
 import type { PickupItem, PropDeco, ShortcutGate } from '../types';
 import { drawFungalWatcherEyes, drawSeedOfLife, drawSpecialProp, type WatchTarget } from './fungalRenderer';
 import { drawAct2Prop } from './act2Renderer';
+import { drawLunarEastProp } from './lunarEastRenderer';
 import { drawAct2Platform } from './act2Surfaces';
 import { drawBambooPlatform, drawBambooProp } from './bambooRenderer';
 import { drawTowerProp } from './towerRenderer';
@@ -18,7 +19,8 @@ export function drawProp(
   art: ArtTextureLibrary,
   drawGlow: DrawGlowFn,
   playerLook?: WatchTarget,
-  crimsonGateExploded = false
+  crimsonGateExploded = false,
+  moonChoirDefeated = false
 ): void {
   const s = prop.scale ?? 1;
   ctx.save();
@@ -159,6 +161,8 @@ export function drawProp(
     // rendered by towerRenderer
   } else if (drawAct2Prop(ctx, prop, time, drawGlow, crimsonGateExploded)) {
     // rendered by act2Renderer
+  } else if (drawLunarEastProp(ctx, prop, time, { moonChoirDefeated })) {
+    // rendered by lunarEastRenderer
   } else if (drawBambooProp(ctx, prop, time, drawGlow)) {
     // rendered by bambooRenderer
   } else {
@@ -299,7 +303,7 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
             ? '75,227,143'
             : biome === 'bathhouse'
               ? '226,184,128'
-              : biome === 'moonCommune'
+              : biome === 'moonCommune' || biome === 'moonObservatory'
                 ? '226,236,248'
                 : '182,208,228';
     const isAct2 =
@@ -308,6 +312,7 @@ export function drawExitHints(ctx: CanvasRenderingContext2D, state: RenderState)
       biome === 'cenote' ||
       biome === 'mistSanctuary' ||
       biome === 'moonCommune' ||
+      biome === 'moonObservatory' ||
       biome === 'bathhouse';
     const pulse = (isAct2 ? 0.15 : 0.24) + Math.sin(state.time * 2.1 + exit.x) * (isAct2 ? 0.05 : 0.09);
     let g: CanvasGradient;

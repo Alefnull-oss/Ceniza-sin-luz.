@@ -44,6 +44,18 @@ export interface SaveData {
   fleaBossDefeated?: boolean;
   fleaBossIntroSeen?: boolean;
   hasPoisonSabers?: boolean;
+  // Act 2 main quest spine ("La nana que nadie canta") + El Coro de Plata + Beat 4 toll for Act 2.5
+  act2Beat0Seen?: boolean;
+  echoVoice?: boolean;
+  echoStep?: boolean;
+  echoSilence?: boolean;
+  moonChoirDefeated?: boolean;
+  moonChoirIntroSeen?: boolean;
+  laNotaFound?: boolean;
+  boatRecovered?: boolean;
+  tideReaderReady?: boolean;
+  aqueductGateOpened?: boolean;
+  saltSeaReady?: boolean;
 }
 
 export interface HudSnapshot {
@@ -140,4 +152,23 @@ export interface HudSnapshot {
   poisonMaxCharge: number;
   poisonRechargePct: number;
   bossYellowPhase?: boolean;
+  // Act 2 main quest & lunar choir progression
+  act2Beat0Seen: boolean;
+  echoVoice: boolean;
+  echoStep: boolean;
+  echoSilence: boolean;
+  echoCount: number;
+  moonChoirDefeated: boolean;
+  laNotaFound: boolean;
+  boatRecovered: boolean;
+  tideReaderReady: boolean;
+  aqueductGateOpened: boolean;
+  saltSeaReady: boolean;
+  activeEchoBanner: {
+    key: number;
+    kicker: string;
+    title: string;
+    subtitle: string;
+    tone: 'silver' | 'crimson' | 'jade';
+  } | null;
 }

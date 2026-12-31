@@ -1,3 +1,4 @@
+import { countSaltSeaToll, isMelchorBeat3Ready, isSaltSeaCrossingReady } from '../act2Progress';
 import { rectsOverlap } from '../physics';
 import type { CompanionState, DialogueOption, NpcDef, PickupItem, RoomId } from '../types';
 import { restoreCompanion } from './companionSystem';
@@ -607,7 +608,23 @@ export function buildNpcDialoguePayload(
         lines: [
           'No te culpo por haber dicho que no… quizá tenga que bajar yo mismo aunque me tiemblen las rodillas.',
           'El Explorador tenía razón en dudar. Aun así, ojalá nunca tengáis que elegir entre el frío y el ardor.',
+          'Lo que más me asusta no es la fiebre: es cómo todos los marcados empiezan a susurrar la misma frase dormidos.',
         ],
+        options: !ctx.echoVoice
+          ? [
+              {
+                id: 'opt_echo_voice_refused',
+                label: 'Escuchar esa frase que repiten',
+                tone: 'curious',
+                act2Event: 'echoVoice',
+                nextSubtitle: 'Primer Eco · La Voz',
+                nextLines: [
+                  '«No es calor lo que piden… repiten la primera mitad de una nana, siempre cortada en el mismo punto.»',
+                  '«Como si la fiebre no nos consumiera, sino que guardara voces esperando una respuesta.»',
+                ],
+              },
+            ]
+          : undefined,
       };
     }
 
@@ -712,6 +729,139 @@ export function buildNpcDialoguePayload(
     };
   }
 
+  // Act 2 — Orador Rojo fallback for Echo 1 ("La Voz") + subtle Avatar rumor (no softlock if Ixbal skipped)
+  if (npc.id === 'npc_ant_fanatico_plaza') {
+    const waitingForMoonReaction =
+      ctx.talkedNpcs.has('moon_melchor_met') &&
+      Boolean(npc.moonLines?.length) &&
+      !ctx.talkedNpcs.has(`moon_${npc.id}`);
+    const feverLine = 'Aun en las noches más altas nos llega un rumor de un danzante sin rostro allá al este de los bambúes… pero el este del Mar de Sal es otra agua distinta.';
+    if (!ctx.echoVoice && !waitingForMoonReaction) {
+      return {
+        title: 'Tos de la Vigilia',
+        lines: [
+          ...(alreadyTalked ? npc.repeatLines : npc.introLines),
+          '*(Una tos roja le corta el sermón. Antes de callar, tararea tres notas idénticas a la grieta del Umbral.)*',
+          feverLine,
+        ],
+        options: [
+          {
+            id: 'opt_echo_voice_orador',
+            label: 'Reconocer esas notas',
+            tone: 'curious',
+            act2Event: 'echoVoice',
+            nextSubtitle: 'Primer Eco · La Voz',
+            nextLines: [
+              '«¿Que si canto una nana? ¡No! Es… la voz de la veta cuando dormimos.»',
+              '*(Se aprieta la garganta y no añade más. Sabes ya que la fiebre recoge voces para una canción incompleta.)*',
+            ],
+          },
+        ],
+      };
+    }
+  }
+
+  // Act 2 — Custodio Ahau: Beat 4 aqueduct gate opens BY DEBT, NOT BY FAITH
+  if (npc.id === 'npc_sacerdote_rojo') {
+    if (ctx.laNotaFound && !ctx.aqueductGateOpened) {
+      return {
+        title: 'Deuda de la Veta',
+        lines: [
+          'La fiebre se detuvo. Una estación.',
+          'Ni una plegaria nuestra hizo eso. Ve al este antes de que vuelva.',
+          '*(No te habla de fe ni de reconciliación: simplemente aparta el cerrojo de hierro que guarda las compuertas del acueducto.)*',
+        ],
+        options: [
+          {
+            id: 'opt_ahau_open_gate',
+            label: 'Cruzar la deuda en silencio',
+            tone: 'curious',
+            act2Event: 'aqueductGateOpened',
+            nextSubtitle: 'Compuertas del Acueducto Abiertas',
+            nextLines: [
+              'Que no se diga que la colmena no paga lo que debe. El paso hacia el muelle queda franco.',
+              'Y cuidado con los rumores de otro este: los viajeros que siguieron a un filo verde cruzaron un mar distinto al nuestro.',
+            ],
+          },
+        ],
+      };
+    }
+    if (ctx.aqueductGateOpened) {
+      return {
+        title: 'Deuda Saldada',
+        lines: [
+          'La fogata seguirá ardiendo aquí mientras dure la estación prestada.',
+          'Las compuertas siguen abiertas para ti. No me pidas que rece a tu espejo.',
+        ],
+      };
+    }
+  }
+
+  // Act 2 — Peregrino de Cobre: Beat 4 Tide Reader (marks tideReaderReady)
+  if (npc.id === 'npc_peregrino_cobre') {
+    const canReadTide = ctx.laNotaFound || ctx.fleaBossDefeated;
+    if (canReadTide && !ctx.tideReaderReady) {
+      return {
+        title: 'Lector de Mareas',
+        lines: [
+          ...(alreadyTalked ? npc.repeatLines : npc.introLines),
+          ctx.laNotaFound
+            ? 'Siento esa vibración en tu capa… traes la mitad que faltaba de la nana. Con ella puedo leer cuándo cede la marea de sal.'
+            : 'Traes el olor de la niebla verde de la pulga. Los viejos marinos decían que ese mismo compás anuncia la bajamar de sal.',
+        ],
+        options: [
+          {
+            id: 'opt_peregrino_tide',
+            label: 'Pedir la carta de mareas del Mar de Sal',
+            tone: 'curious',
+            act2Event: 'tideReaderReady',
+            nextSubtitle: 'Carta de Mareas Lista',
+            nextLines: [
+              'Aquí tienes: tres marcas de tiza para esquivar los bajos blancos. El este del Mar de Sal no es el este de la danza; no confundas los puertos.',
+              'Habla con la Botera Zazil cuando tengas la barca y las compuertas abiertas.',
+            ],
+          },
+        ],
+      };
+    }
+  }
+
+  // Act 2 — Botera Zazil: Beat 4 Salt Sea Crossing preparation (Act 2.5 handoff)
+  if (npc.id === 'npc_ant_botera') {
+    const toll = countSaltSeaToll(ctx);
+    const ready = isSaltSeaCrossingReady(ctx);
+    if (ready) {
+      return {
+        title: 'La Barca del Mar de Sal',
+        lines: [
+          'Tienes La Nota, la barca del Embarcadero Hundido, la carta de mareas y las compuertas de Ahau abiertas.',
+          'El este del Mar de Sal aguarda tras la niebla blanca. No es el mismo este del que hablan los danzantes de bambú: al otro lado te esperan las salinas.',
+        ],
+        options: [
+          {
+            id: 'opt_zazil_ready',
+            label: 'Preparar el embarque al Acto 2.5',
+            tone: 'curious',
+            act2Event: 'saltSeaReady',
+            nextSubtitle: 'Mar de Sal · Barca Lista',
+            nextLines: [
+              'Amarré el remo con brea fresca. Cuando quieras cruzar hacia el Mar de Sal, la barca estará lista en el canal.',
+            ],
+          },
+        ],
+      };
+    }
+    if (ctx.laNotaFound || ctx.boatRecovered || toll > 0) {
+      return {
+        title: 'Peaje del Mar de Sal',
+        lines: [
+          `Llevas ${toll}/3 deudas listas para cruzar hacia el Mar de Sal.`,
+          `La Nota: ${ctx.laNotaFound ? 'Sí' : 'Pendiente (Ocular Mayor)'} · Barca: ${ctx.boatRecovered ? 'Sí' : 'Pendiente (Embarcadero Hundido, aquí junto al canal)'} · Mareas: ${ctx.tideReaderReady ? 'Sí' : 'Pendiente (Peregrino de Cobre)'} · Compuertas: ${ctx.aqueductGateOpened ? 'Sí' : 'Pendiente (Custodio Ahau)'}.`,
+        ],
+      };
+    }
+  }
+
   if (ctx.bossDefeated && npc.postBossLines && npc.postBossLines.length > 0 && !ctx.talkedNpcs.has(`postboss_${npc.id}`)) {
     ctx.talkedNpcs.add(`postboss_${npc.id}`);
     return {
@@ -802,6 +952,44 @@ export function buildNpcDialoguePayload(
               nextSubtitle: 'Lo que los cuadernos dejaron a medias',
               nextLines: MELCHOR_STAR_LINES,
             },
+          ],
+        };
+      }
+      // Beat 3: unlocked after 2 echoes OR entering the Lunar East — connects Ciclo n.º 30 & points to Ocular Mayor
+      const visitedEast =
+        Boolean(ctx.visitedRooms?.has('barrio_cuerdas')) ||
+        Boolean(ctx.visitedRooms?.has('escalera_vigilia')) ||
+        Boolean(ctx.visitedRooms?.has('ocular_mayor'));
+      if (isMelchorBeat3Ready(ctx, visitedEast) && !ctx.moonChoirDefeated && !ctx.talkedNpcs.has('act2_melchor_beat3')) {
+        return {
+          title: 'Ciclo n.º 30',
+          lines: [
+            'Volviste con los ecos… entonces ya oíste lo que yo no quise anotar en la pizarra.',
+            'La noche en que encendí el proyector nació una larva aquí abajo. Tiene un oído extraño: sueña la mitad que nadie canta de la nana.',
+            'Cruza al este por el Barrio de las Cuerdas y sube los veintisiete peldaños hasta el Ocular Mayor. Si el coro termina la canción, nos oirán hasta desde el cielo muerto.',
+          ],
+          options: [
+            {
+              id: 'opt_melchor_beat3',
+              label: 'Ir al Ocular Mayor a romper los aros',
+              tone: 'warning',
+              act2Event: 'melchorBeat3',
+              nextSubtitle: 'Rumbo al Ocular Mayor',
+              nextLines: [
+                'Recuerda esto por encima de cualquier miedo: jamás golpees al niño. Él solo duerme. Golpea los aros de plata al compás.',
+                'Nos vemos en la cúpula.',
+              ],
+            },
+          ],
+        };
+      }
+      if (ctx.moonChoirDefeated) {
+        return {
+          title: 'El Espejo Roto',
+          lines: [
+            'La lente está partida… y no pienso repararla.',
+            'La Luna sigue arriba; el espejo era solo para aprender a mirarla.',
+            'Lleva La Nota hacia la ciudad y el canal. En cuanto a los salineros… no confundas el Mar de Sal con el este del que hablan los viajeros de bambú.',
           ],
         };
       }
@@ -929,6 +1117,11 @@ export function collectItem(ctx: ControllerContext, item: PickupItem): void {
     ctx.player.nailDamage += 6;
   } else if (item.kind === 'relic') {
     ctx.relicsFound += 1;
+  } else if (item.kind === 'boatKey') {
+    ctx.boatRecovered = true;
+    ctx.audio.playLullabyMotif(2);
+  } else if (item.kind === 'laNota') {
+    ctx.laNotaFound = true;
   }
 
   const qcFound =
@@ -947,7 +1140,9 @@ export function collectItem(ctx: ControllerContext, item: PickupItem): void {
           ? 'Reliquia del Desierto'
           : item.kind === 'questCrystal'
             ? 'Encargo de Marcador Ixbal'
-            : 'Bendición de Sal',
+            : item.kind === 'boatKey'
+              ? 'Peaje del Mar de Sal · Acto 2.5'
+              : 'Bendición de Sal',
     description: item.description,
     kind: item.kind,
   };
@@ -983,6 +1178,9 @@ export function updateInteractables(ctx: ControllerContext): void {
         label,
         action: () => {
           ctx.readTablets.add(tab.id);
+          if (tab.id === 'lore_cenote_agua' && !ctx.echoSilence) {
+            ctx.triggerAct2Event('echoSilence');
+          }
           ctx.activeLore = tab;
           ctx.clearInputs();
           ctx.audio.playTabletOpen();

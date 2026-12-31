@@ -490,6 +490,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       { x: 1020, y: 690, kind: 'cenoteLily', scale: 1.1 },
       { x: 1460, y: 690, kind: 'cenoteLily', scale: 1.2 },
       { x: 2580, y: 650, kind: 'cenoteReed', scale: 1.3 },
+      { x: 340, y: 650, kind: 'silenceBowl', scale: 1.05 },
     ],
   },
 
@@ -1046,6 +1047,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     music: 'antCity',
     houses: [
       { id: 'h_can_rot_w', x: 260, y: 940, w: 380, h: 360, variant: 'antCircular', hasWarmLight: true },
+      { id: 'h_can_dock', x: 565, y: 780, w: 230, h: 175, variant: 'dockShack', hasWarmLight: true, doorX: 680 },
       { id: 'h_can_pyr', x: 960, y: 590, w: 460, h: 320, variant: 'mesoPyramid', hasWarmLight: true },
       { id: 'h_can_rot_e', x: 1780, y: 940, w: 440, h: 380, variant: 'antCircular', hasWarmLight: true },
       { id: 'h_can_arch', x: 2280, y: 940, w: 420, h: 260, variant: 'aqueductArch', hasWarmLight: true },
@@ -1115,6 +1117,19 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         targetX: 90,
         targetY: 555,
         direction: 'right',
+      },
+    ],
+    doors: [
+      {
+        id: 'door_canales_to_embarcadero',
+        x: 638,
+        y: 650,
+        w: 84,
+        h: 130,
+        label: 'Entrar · Embarcadero Hundido',
+        targetRoom: 'embarcadero_hundido',
+        targetX: 222,
+        targetY: 605,
       },
     ],
     loreTablets: [
@@ -1370,7 +1385,9 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       // Left wall opening y=415..615 back to the Barrio de los Canales
       { x: -40, y: 0, w: 60, h: 415, kind: 'moonashlar' },
       { x: -40, y: 615, w: 60, h: 345, kind: 'moonashlar' },
-      { x: 3140, y: 0, w: 100, h: 960, kind: 'moonashlar' },
+      // Right wall opening y=560..760 east to Barrio de las Cuerdas
+      { x: 3140, y: 0, w: 100, h: 560, kind: 'moonashlar' },
+      { x: 3140, y: 760, w: 100, h: 200, kind: 'moonashlar' },
       // Ceiling
       { x: -40, y: -40, w: 3280, h: 100, kind: 'crimsonbrick' },
       // Main plaza floor
@@ -1400,6 +1417,17 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         targetX: 2740,
         targetY: 555,
         direction: 'left',
+      },
+      {
+        id: 'exit_comun_to_cuerdas',
+        x: 3125,
+        y: 560,
+        w: 45,
+        h: 200,
+        targetRoom: 'barrio_cuerdas',
+        targetX: 90,
+        targetY: 705,
+        direction: 'right',
       },
     ],
     loreTablets: [

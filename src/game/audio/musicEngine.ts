@@ -416,12 +416,29 @@ export function tickAtmosphericMusic(
     if (step % 2 === 1 || (isFight && bossPhase === 2)) {
       playCelloPulse(ctx, musicGain, q, 0.09, 0.5);
     }
-  } else if (mood === 'moonCommune') {
-    // Fallback lunar nocturne (same F Lydian moonrise figure)
-    const motif = [77, null, null, 81, null, 84, null, 88, null, 89, null, null, 88, null, 84, null];
+  } else if (mood === 'moonCommune' || mood === 'moonStrings') {
+    // Lunar nocturne / Lucybell-inspired A-minor nocturnal post-punk groove
+    const motif =
+      mood === 'moonStrings'
+        ? [76, null, 72, null, 69, null, null, 72, 76, null, 77, 76, 72, null, null, null]
+        : [77, null, null, 81, null, 84, null, 88, null, 89, null, null, 88, null, 84, null];
+    const idx = step % motif.length;
+    if (motif[idx] !== null) playMusicBoxNote(ctx, musicGain, motif[idx] as number, 0.1, 3.2);
+    if (mood === 'moonStrings') {
+      if (idx % 2 === 0) playCelloPulse(ctx, musicGain, idx >= 8 ? 43 : 45, 0.11, 0.32);
+    } else if (idx % 6 === 0) {
+      playPianoNote(ctx, musicGain, idx === 0 ? 41 : 36, 0.1, 3.4);
+    }
+  } else if (mood === 'moonChoirBoss') {
+    // El Coro de Plata — fallback A-minor Viajar-inspired pulse with deliberate silence gaps
+    const motif = [76, 72, 69, null, 76, 77, null, null, 81, 77, 76, null, 72, 76, null, null];
+    const bass = [45, 45, 45, 45, 40, 40, 40, 40, 38, 38, 38, 38, 45, 45, 40, 40];
     const idx = step % 16;
-    if (motif[idx] !== null) playMusicBoxNote(ctx, musicGain, motif[idx] as number, 0.1, 4.2);
-    if (idx % 8 === 0) playPianoNote(ctx, musicGain, idx === 0 ? 41 : 36, 0.1, 3.4);
+    const n = motif[idx];
+    const b = bass[idx];
+    if (n !== null) playMusicBoxNote(ctx, musicGain, n, bossPhase === 2 ? 0.15 : 0.12, 1.3);
+    playCelloPulse(ctx, musicGain, b, bossPhase === 2 ? 0.17 : 0.13, 0.28);
+    if (bossPhase === 2 && (idx === 0 || idx === 8)) playPianoNote(ctx, musicGain, 69, 0.14, 1.1);
   } else if (mood === 'crimsonCaves') {
     // Deep echoing Hungarian-minor cavern tension with low wood-drum pulse & clay ocarina echoes
     const motif = [62, null, 65, 68, null, 69, null, 68, 62, null, 69, 70, 68, null, 65, null];
@@ -584,7 +601,11 @@ export class AtmosphericMusicDirector {
     this.profile = getMoodScoreProfile(mood);
 
     this.targetBpm =
-      (mood === 'boss' || mood === 'towerBoss' || mood === 'beetleBoss' || mood === 'mistFleaBoss') &&
+      (mood === 'boss' ||
+        mood === 'towerBoss' ||
+        mood === 'beetleBoss' ||
+        mood === 'mistFleaBoss' ||
+        mood === 'moonChoirBoss') &&
       this.bossPhase === 2 &&
       this.profile.bpmPhase2
         ? this.profile.bpmPhase2
@@ -602,7 +623,11 @@ export class AtmosphericMusicDirector {
     const stringsCutoff =
       mood === 'silence'
         ? 220
-        : mood === 'boss' || mood === 'towerBoss' || mood === 'beetleBoss' || mood === 'mistFleaBoss'
+        : mood === 'boss' ||
+            mood === 'towerBoss' ||
+            mood === 'beetleBoss' ||
+            mood === 'mistFleaBoss' ||
+            mood === 'moonChoirBoss'
           ? this.bossPhase === 2
             ? 2080
             : 1460
@@ -620,8 +645,8 @@ export class AtmosphericMusicDirector {
                       ? 1520
                       : mood === 'antCity'
                         ? 1420
-                        : mood === 'moonCommune'
-                          ? 1740
+                        : mood === 'moonCommune' || mood === 'moonStrings'
+                          ? 1780
                           : mood === 'dome' || mood === 'crimsonCaves'
                             ? 1120
                             : 1020;
@@ -642,7 +667,8 @@ export class AtmosphericMusicDirector {
       this.mood === 'boss' ||
       this.mood === 'towerBoss' ||
       this.mood === 'beetleBoss' ||
-      this.mood === 'mistFleaBoss'
+      this.mood === 'mistFleaBoss' ||
+      this.mood === 'moonChoirBoss'
     ) {
       this.setMood(this.mood, true);
     }
@@ -666,6 +692,22 @@ export class AtmosphericMusicDirector {
     this.rack.playPiano('D4', 1.4, now, 0.68);
     this.rack.playPiano('A4', 1.4, now + 0.12, 0.58);
     this.rack.playHarp('E5', 1.3, now + 0.24, 0.5);
+  }
+
+  /** Plays the haunting 3-note Act 2 lullaby motif; each collected echo reveals one more note. */
+  public playLullabyMotif(noteCount = 3): void {
+    if (this.disposed || this.isMuted() || this.rawCtx.state !== 'running') return;
+    const now = this.rawCtx.currentTime + 0.02;
+    const notes = ['C5', 'Ab4', 'F4'];
+    const count = Math.max(1, Math.min(3, Math.floor(noteCount)));
+    for (let i = 0; i < count; i++) {
+      const t = now + i * 0.42;
+      this.rack.playMusicBox(notes[i], 2.2, t, 0.56);
+      this.rack.playShimmerBell(notes[i], 1.8, t + 0.02, 0.32);
+    }
+    if (count >= 3) {
+      this.rack.playChoirChord(['F4', 'C5', 'Ab4'], 2.6, now + 0.85, 0.48);
+    }
   }
 
   private pumpLookahead(): void {
@@ -727,7 +769,8 @@ export class AtmosphericMusicDirector {
       this.mood === 'boss' ||
       this.mood === 'towerBoss' ||
       this.mood === 'beetleBoss' ||
-      this.mood === 'mistFleaBoss';
+      this.mood === 'mistFleaBoss' ||
+      this.mood === 'moonChoirBoss';
     const isPhase2 = isBoss && this.bossPhase === 2;
     const sectionB = Math.floor(bar / 4) % 2 === 1;
     const barDurSec = stepSec * profile.stepsPerBar * 0.92;
@@ -767,6 +810,8 @@ export class AtmosphericMusicDirector {
           this.mood === 'bambooForest' ||
           this.mood === 'antCity' ||
           this.mood === 'moonCommune' ||
+          this.mood === 'moonStrings' ||
+          this.mood === 'moonChoirBoss' ||
           this.mood === 'victory' ||
           this.mood === 'depths') &&
         (bar % 2 === 0 ||
@@ -775,7 +820,8 @@ export class AtmosphericMusicDirector {
           this.mood === 'cenote' ||
           this.mood === 'cenoteParkour' ||
           this.mood === 'tower' ||
-          this.mood === 'towerBoss')
+          this.mood === 'towerBoss' ||
+          this.mood === 'moonChoirBoss')
       ) {
         const choirVoicing = harmony.padVoicing.slice(1, 4);
         this.rack.playChoirChord(
@@ -851,6 +897,29 @@ export class AtmosphericMusicDirector {
           time + stepSec * 0.25,
           humanizeVelocity(isPhase2 ? 0.84 : 0.7, step, bar, 0.09)
         );
+      } else if (this.mood === 'moonChoirBoss') {
+        // Lucybell "Viajar"-inspired driving 8th-note bass motor (runs EVERY step in Phase 2, punchy groove in Phase 1)
+        const bassFill =
+          step === 14
+            ? Note.transpose(harmony.bassNote, '5P') || harmony.bassNote
+            : step === 15
+              ? Note.transpose(harmony.bassNote, '7m') || harmony.bassNote
+              : harmony.bassNote;
+        this.rack.playPostPunkBass(
+          bassFill,
+          stepSec * 1.45,
+          time,
+          humanizeVelocity(isPhase2 ? 0.94 : 0.82, step, bar, 0.06)
+        );
+        // Wall-of-sound overdrive power chord bursting on the chorus downbeats & half-bar pushes
+        if ((isPhase2 || sectionB) && (step === 0 || step === 6 || step === 12)) {
+          this.rack.playOverdriveChord(
+            harmony.padVoicing.slice(0, 3),
+            stepSec * (step === 0 ? 5.2 : 3.2),
+            time,
+            humanizeVelocity(isPhase2 ? 0.86 : 0.54, step, bar, 0.06)
+          );
+        }
       } else {
         this.rack.playBossOstinato(
           lowerCell,
@@ -859,6 +928,30 @@ export class AtmosphericMusicDirector {
           humanizeVelocity(isPhase2 ? 0.8 : 0.64, step, bar, 0.08)
         );
       }
+    } else if (this.mood === 'moonChoirBoss' && step % 2 === 1) {
+      // Relentless off-beat picked bassline for the authentic 170 BPM post-punk pulse
+      const offNote =
+        step === 15
+          ? Note.transpose(harmony.bassNote, '8P') || harmony.bassNote
+          : harmony.bassNote;
+      this.rack.playPostPunkBass(
+        offNote,
+        stepSec * 0.92,
+        time,
+        humanizeVelocity(isPhase2 ? 0.84 : 0.68, step, bar, 0.07)
+      );
+    } else if (this.mood === 'moonStrings' && step % 2 === 0) {
+      // Dreamy hypnotic pulsing bassline weaving through the lunar tech district
+      const walkNote =
+        step === 12
+          ? Note.transpose(harmony.bassNote, '5P') || harmony.bassNote
+          : harmony.bassNote;
+      this.rack.playPostPunkBass(
+        walkNote,
+        stepSec * 1.85,
+        time,
+        humanizeVelocity(sectionB ? 0.62 : 0.52, step, bar, 0.06)
+      );
     } else if (this.mood === 'fungal') {
       if (step % 2 === 0) {
         const reedPool = harmony.padVoicing;
@@ -1001,6 +1094,23 @@ export class AtmosphericMusicDirector {
         // Accompaniment sits an octave below the lead and to its left: same timbre, no masking
         const lowArp = Note.transpose(arpNote, '-8P') ?? arpNote;
         this.rack.playKoto(lowArp, stepSec * 1.6, time + 0.006, harpVel * 0.86, -0.22);
+      } else if (this.mood === 'moonStrings' || this.mood === 'moonChoirBoss') {
+        // Shimmering 90s chorus-and-delay clean electric guitar arpeggios
+        const isChoir = this.mood === 'moonChoirBoss';
+        this.rack.playChorusGuitar(
+          arpNote,
+          stepSec * (isChoir ? 1.8 : 3.1),
+          time + 0.005,
+          harpVel * (isChoir ? (isPhase2 ? 0.96 : 0.82) : 0.78),
+          step % 4 < 2 ? -0.34 : 0.34
+        );
+        if (isChoir && step % 4 === 2) {
+          // Subtle answering jangle harmonic on the opposite side
+          const upper = Note.transpose(arpNote, '8P');
+          if (upper) {
+            this.rack.playChorusGuitar(upper, stepSec * 1.4, time + 0.014, harpVel * 0.5, 0.42);
+          }
+        }
       } else {
         this.rack.playHarp(arpNote, stepSec * 2.4, time + 0.008, harpVel);
       }
@@ -1077,17 +1187,53 @@ export class AtmosphericMusicDirector {
         if (step === 12 && bar % 2 === 0) {
           this.rack.playHyoshigi(time, humanizeVelocity(0.24, step, bar, 0.04));
         }
+      } else if (this.mood === 'moonChoirBoss') {
+        // Driving 90s post-punk drum groove: crisp snare on beats 2 & 4, open/closed hi-hat drive, crash shimmer
+        this.rack.playHiHat(
+          time,
+          humanizeVelocity(isPhase2 ? 0.78 : 0.58, step, bar, 0.07),
+          isPhase2 && (step === 0 || step === 8)
+        );
+        if (step === 4 || step === 12 || (isPhase2 && step === 15)) {
+          this.rack.playPostPunkSnare(time, humanizeVelocity(isPhase2 ? 0.92 : 0.78, step, bar, 0.06));
+        }
+        if (step === 0 && (isPhase2 || bar % 2 === 0)) {
+          this.rack.playShimmerBell(
+            sectionB ? 'E6' : 'A5',
+            stepSec * 3.4,
+            time,
+            humanizeVelocity(isPhase2 ? 0.52 : 0.34, step, bar, 0.05)
+          );
+        }
+      } else if (this.mood === 'moonStrings') {
+        // Spacious nocturnal hi-hat whisper + occasional distant lunar chime
+        this.rack.playHiHat(time, humanizeVelocity(0.32, step, bar, 0.06), step === 8 && bar % 2 === 1);
+        if (step === 12 && bar % 2 === 0) {
+          this.rack.playPostPunkSnare(time, humanizeVelocity(0.24, step, bar, 0.05));
+        }
+        if (step === 0 && bar % 2 === 0) {
+          this.rack.playShimmerBell(
+            sectionB ? 'E5' : 'A5',
+            stepSec * 3.2,
+            time,
+            humanizeVelocity(0.34, step, bar, 0.05)
+          );
+        }
+      } else if (this.mood === 'moonCommune') {
+        if (step === 0 && bar % 2 === 0) {
+          this.rack.playShimmerBell(
+            bar % 4 === 0 ? 'F5' : 'C6',
+            stepSec * 2.4,
+            time,
+            humanizeVelocity(0.3, step, bar, 0.05)
+          );
+        }
       } else if (isBoss) {
         this.rack.playSandBrush(
           0.12,
           time,
           humanizeVelocity(isPhase2 ? 0.6 : 0.4, step, bar, 0.07)
         );
-      } else if (this.mood === 'moonCommune') {
-        // A single high glass bell at the turn of every other bar: the moon's slow pulse
-        if (step === 0 && bar % 2 === 0) {
-          this.rack.playShimmerBell(bar % 4 === 0 ? 'F5' : 'C6', stepSec * 2.6, time, humanizeVelocity(0.3, step, bar, 0.05));
-        }
       } else if (this.mood === 'fungal') {
         // Close-mic saxophone valve key-click percussion + eerie bell harmonic
         this.rack.playSandBrush(0.055, time, humanizeVelocity(0.32, step, bar, 0.05));

@@ -23,9 +23,9 @@ import {
   serializeSaveData,
 } from './physics';
 
-test('world graph has 36 interconnected rooms all reachable from aldea_ceniza', () => {
+test('world graph has 42 interconnected rooms all reachable from aldea_ceniza', () => {
   const roomIds = Object.keys(WORLD_ROOMS) as RoomId[];
-  assert.equal(roomIds.length, 36);
+  assert.equal(roomIds.length, 42);
 
   const visited = new Set<RoomId>(['aldea_ceniza']);
   const queue: RoomId[] = ['aldea_ceniza'];
@@ -1528,7 +1528,7 @@ test('Naureis: coins are picked up on touch, Act 2 kills drop them, and the purs
   assert.ok(coins.length >= 30, 'coins are scattered through the Act 2 rooms');
   assert.equal(new Set(coins.map((c) => c.id)).size, coins.length, 'unique coin ids');
   assert.ok(coins.every((c) => (c.amount ?? 0) > 0), 'every coin carries Naureis');
-  assert.equal(TOTAL_RELICS, 14, 'coins are not relics (13 pickups + 毒雾子母刀 weapon relic)');
+  assert.equal(TOTAL_RELICS, 15, 'coins are not relics (14 pickups including Diapasón de Plata + 毒雾子母刀 weapon relic)');
 
   const coin = WORLD_ROOMS.cenote_escarlata.pickups.find((c) => c.id === 'coin_cenote_bank')!;
   const ctx = waterTestContext('cenote_escarlata', coin.x - 10, coin.y - 20, { naureis: 7 });

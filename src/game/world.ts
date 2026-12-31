@@ -3,6 +3,7 @@ import { ACT2_ROOMS } from './world/act2Rooms';
 import { BAMBOO_ROOMS } from './world/bambooRooms';
 import { DESERT_ROOMS } from './world/desertRooms';
 import { FUNGAL_ROOMS } from './world/fungalRooms';
+import { LUNAR_EAST_ROOMS } from './world/lunarEastRooms';
 import { MIST_GROTTO_ROOMS } from './world/mistGrottoRooms';
 import { NEST_ROOMS } from './world/nestRooms';
 import { TOWN_ROOMS } from './world/townRooms';
@@ -17,6 +18,7 @@ export const WORLD_ROOMS: Record<RoomId, RoomDef> = {
   ...FUNGAL_ROOMS,
   ...TOWER_ROOMS,
   ...ACT2_ROOMS,
+  ...LUNAR_EAST_ROOMS,
   ...BAMBOO_ROOMS,
   ...MIST_GROTTO_ROOMS,
 };

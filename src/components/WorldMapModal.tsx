@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import rough from 'roughjs';
+import { getSaltSeaMapLabel } from '../game/act2Progress';
 import { WORLD_ROOMS } from '../game/world';
 import type { HudSnapshot } from '../game/types';
 
@@ -129,7 +130,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
       const hasLitBrazier = r.braziers.some((b) => hud.litBraziers.includes(b.id));
       const isAct2Crimson = r.biome === 'crimsonCaves' || r.biome === 'antCity';
       const isCenote = r.biome === 'cenote';
-      const isMoon = r.biome === 'moonCommune';
+      const isMoon = r.biome === 'moonCommune' || r.biome === 'moonObservatory';
       const isBathhouse = r.biome === 'bathhouse';
       const isBambooForest = r.biome === 'bambooForest';
       const isBambooCity = r.biome === 'bambooCity';
@@ -202,14 +203,17 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
           const isTowerBoss = r.bossKind === 'bellKnight';
           const isKabutoBoss = r.bossKind === 'kabutoWarden';
           const isFleaBoss = r.bossKind === 'mistFlea';
+          const isMoonChoirBoss = r.bossKind === 'moonChoir';
           const defeated = isTowerBoss
             ? hud.towerBossDefeated
             : isKabutoBoss
               ? hud.bambooBossDefeated
               : isFleaBoss
                 ? hud.fleaBossDefeated
-                : hud.bossDefeated;
-          ctx.fillStyle = defeated ? '#a8c7d8' : isFleaBoss ? '#4be38f' : '#e09a52';
+                : isMoonChoirBoss
+                  ? hud.moonChoirDefeated
+                  : hud.bossDefeated;
+          ctx.fillStyle = defeated ? '#a8c7d8' : isFleaBoss ? '#4be38f' : isMoonChoirBoss ? '#d7e7fc' : '#e09a52';
           ctx.font = 'italic 8.5px "Lora", Georgia, serif';
           ctx.fillText(
             defeated
@@ -217,14 +221,18 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
                 ? 'Paso abierto'
                 : isFleaBoss
                   ? 'Sables obtenidos'
-                  : 'Liberada'
+                  : isMoonChoirBoss
+                    ? 'Nana rota'
+                    : 'Liberada'
               : isTowerBoss
                 ? 'Jefe · Campanario'
                 : isKabutoBoss
                   ? 'Jefe · Kurokabu'
                   : isFleaBoss
                     ? 'Opcional · Pulga'
-                    : 'Jefe · Nana',
+                    : isMoonChoirBoss
+                      ? 'Jefe · Coro'
+                      : 'Jefe · Nana',
             x + w / 2,
             y + h / 2 + 10
           );
@@ -248,7 +256,45 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
         ctx.stroke();
       }
     }
-  }, [hud.bambooBossDefeated, hud.bossDefeated, hud.towerBossDefeated, hud.litBraziers, hud.roomId, hud.visitedRooms, mapH, mapW, minMapX, minMapY, rooms, visited]);
+
+    // Eastern frontier marker for Act 2.5 (Mar de Sal)
+    const saltLabel = getSaltSeaMapLabel(hud);
+    const frontierX = mapW - padX - 8;
+    const frontierY = padY + (2 - minMapY) * cellH + cellH * 0.5;
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.font = '600 10px "Cinzel", Georgia, serif';
+    ctx.fillStyle = saltLabel.ready ? '#dceeff' : 'rgba(218, 232, 250, 0.72)';
+    ctx.fillText(saltLabel.title, frontierX, frontierY - 7);
+    ctx.font = 'italic 9px "Lora", Georgia, serif';
+    ctx.fillStyle = saltLabel.ready ? '#90e8c6' : '#a8bdd8';
+    ctx.fillText(saltLabel.subtitle, frontierX, frontierY + 8);
+    ctx.restore();
+  }, [
+    hud.act2Beat0Seen,
+    hud.aqueductGateOpened,
+    hud.bambooBossDefeated,
+    hud.boatRecovered,
+    hud.bossDefeated,
+    hud.echoSilence,
+    hud.echoStep,
+    hud.echoVoice,
+    hud.fleaBossDefeated,
+    hud.laNotaFound,
+    hud.litBraziers,
+    hud.moonChoirDefeated,
+    hud.roomId,
+    hud.saltSeaReady,
+    hud.tideReaderReady,
+    hud.towerBossDefeated,
+    hud.visitedRooms,
+    mapH,
+    mapW,
+    minMapX,
+    minMapY,
+    rooms,
+    visited,
+  ]);
 
   return (
     <motion.div

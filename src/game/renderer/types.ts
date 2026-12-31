@@ -92,6 +92,7 @@ export interface RenderState {
   domeWatcherKilled?: boolean;
   crimsonGateExploded?: boolean;
   bambooBossDefeated?: boolean;
+  moonChoirDefeated?: boolean;
   questMarkAccepted?: boolean;
   bellStates?: Record<string, BellRuntimeState>;
   crumbleStates?: Record<string, CrumbleRuntimeState>;

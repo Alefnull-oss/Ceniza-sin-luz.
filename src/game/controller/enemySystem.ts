@@ -3,6 +3,7 @@ import type { BossMove, EnemyState, RoomDef } from '../types';
 import { damageCompanion } from './companionSystem';
 import { updateKabutoBoss } from './kabutoBossSystem';
 import { updateMistClouds, updateMistFleaBoss } from './mistFleaBossSystem';
+import { damageMoonChoirNode, updateMoonChoirBoss } from './moonChoirBossSystem';
 import { applyHarkenbellFactionEffect, awardNaureisForKill, spawnEnemyDeathBurst } from './playerSystem';
 import type { ControllerContext } from './types';
 
@@ -754,6 +755,10 @@ export function updateBoss(ctx: ControllerContext, dt: number): void {
     updateMistFleaBoss(ctx, b, dt);
     return;
   }
+  if (b.kind === 'moonChoir') {
+    updateMoonChoirBoss(ctx, b, dt);
+    return;
+  }
   if (b.defeated) return;
   if (b.kind === 'bellKnight') {
     updateBellKnightBoss(ctx, b, dt);
@@ -1329,6 +1334,28 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
             applyHarkenbellFactionEffect(ctx, e, false);
           }
         }
+      }
+      if (
+        ctx.boss &&
+        ctx.boss.kind === 'moonChoir' &&
+        ctx.boss.active &&
+        !ctx.boss.defeated &&
+        ctx.boss.move !== 'mcBroken' &&
+        ctx.boss.choirNodes
+      ) {
+        for (const node of ctx.boss.choirNodes) {
+          if (node.shatteredTimer > 0 || hits.includes(node.id)) continue;
+          const nodeRect = { x: node.x - node.radius, y: node.y - node.radius, w: node.radius * 2, h: node.radius * 2 };
+          if (rectsOverlap(prRect, nodeRect)) {
+            hits.push(node.id);
+            const res = damageMoonChoirNode(ctx, ctx.boss, node.id, dmg, { isBell: true });
+            if (res.hit) {
+              ctx.audio.playHit(res.defeatedNow || res.phaseChanged);
+              ctx.emitHud();
+            }
+          }
+        }
+        continue;
       }
       if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && ctx.boss.move !== 'kbYield' && !hits.includes('boss')) {
         if (rectsOverlap(prRect, ctx.boss)) {

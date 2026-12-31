@@ -24,6 +24,11 @@ export interface MusicInstrumentRack {
   playTaiko(note: string, duration: number, time: number, velocity: number): void;
   playHyoshigi(time: number, velocity: number): void;
   playSuikinkutsu(note: string, duration: number, time: number, velocity: number): void;
+  playPostPunkBass(note: string, duration: number, time: number, velocity: number): void;
+  playChorusGuitar(note: string, duration: number, time: number, velocity: number, panBias?: number): void;
+  playOverdriveChord(notes: string[], duration: number, time: number, velocity: number): void;
+  playPostPunkSnare(time: number, velocity: number): void;
+  playHiHat(time: number, velocity: number, open?: boolean): void;
 
   dispose(): void;
 }
@@ -1249,6 +1254,244 @@ export function createMusicInstrumentRack(
       osc2.start(t0);
       osc1.stop(t0 + dur + 0.05);
       osc2.stop(t0 + dur + 0.05);
+    },
+
+    playPostPunkBass(note, duration, time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.008);
+      const dur = Math.max(0.12, Math.min(1.4, duration));
+      const freq = Math.max(41, Math.min(220, resolveNoteFreq(note, 55)));
+      const vel = Math.max(0.08, Math.min(1, velocity));
+      const peak = 0.28 * vel;
+
+      // Picked/fingerstyle driving bass: punchy triangle body + sawtooth edge
+      const tri = rawCtx.createOscillator();
+      tri.type = 'triangle';
+      tri.frequency.value = freq;
+      tri.frequency.setValueAtTime(freq, t0);
+
+      const saw = rawCtx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.value = freq;
+      saw.frequency.setValueAtTime(freq, t0);
+
+      const sawGain = rawCtx.createGain();
+      sawGain.gain.value = 0.36;
+      sawGain.gain.setValueAtTime(0.36, t0);
+
+      const lp = rawCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(Math.min(1400, 760 + vel * 540), t0);
+      lp.frequency.exponentialRampToValueAtTime(210, t0 + Math.min(0.24, dur));
+
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.007);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0008, peak * 0.52), t0 + Math.min(0.11, dur * 0.5));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.05);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.07);
+
+      tri.connect(lp);
+      saw.connect(sawGain);
+      sawGain.connect(lp);
+      lp.connect(env);
+      env.connect(musicBus);
+
+      trackVoice(tri, [tri, saw, sawGain, lp, env]);
+      tri.start(t0);
+      saw.start(t0);
+      tri.stop(t0 + dur + 0.09);
+      saw.stop(t0 + dur + 0.09);
+    },
+
+    playChorusGuitar(note, duration, time, velocity, panBias = 0.18) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.01);
+      const dur = Math.max(0.18, Math.min(2.6, duration));
+      const freq = Math.max(110, Math.min(1320, resolveNoteFreq(note, 220)));
+      const vel = Math.max(0.06, Math.min(1, velocity));
+      const peak = 0.145 * vel;
+
+      // 90s Chilean post-punk clean guitar: slightly detuned twin oscillators into chorus + ping-pong delay
+      const oscA = rawCtx.createOscillator();
+      oscA.type = 'sawtooth';
+      oscA.frequency.setValueAtTime(freq, t0);
+      oscA.detune.setValueAtTime(-5.5, t0);
+
+      const oscB = rawCtx.createOscillator();
+      oscB.type = 'triangle';
+      oscB.frequency.setValueAtTime(freq, t0);
+      oscB.detune.setValueAtTime(5.5, t0);
+
+      const bp = rawCtx.createBiquadFilter();
+      bp.type = 'lowpass';
+      bp.Q.value = 1.1;
+      bp.frequency.setValueAtTime(Math.min(4200, freq * 6.5), t0);
+      bp.frequency.exponentialRampToValueAtTime(Math.max(580, freq * 2.2), t0 + Math.min(0.65, dur));
+
+      const hp = rawCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 190;
+
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.008);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0005, peak * 0.34), t0 + Math.min(0.22, dur * 0.45));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.08);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.1);
+
+      const pan = createPanNode(rawCtx, panBias);
+      oscA.connect(hp);
+      oscB.connect(hp);
+      hp.connect(bp);
+      bp.connect(env);
+      env.connect(pan);
+      pan.connect(chorusInput);
+      pan.connect(delaySend);
+      pan.connect(reverbSend);
+
+      trackVoice(oscA, [oscA, oscB, hp, bp, env, pan]);
+      oscA.start(t0);
+      oscB.start(t0);
+      oscA.stop(t0 + dur + 0.12);
+      oscB.stop(t0 + dur + 0.12);
+    },
+
+    playOverdriveChord(notes, duration, time, velocity) {
+      if (disposed || notes.length === 0 || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.01);
+      const dur = Math.max(0.22, Math.min(2.2, duration));
+      const vel = Math.max(0.06, Math.min(1, velocity));
+      const perVoice = (0.11 * vel) / Math.sqrt(Math.max(1, notes.length));
+
+      // Warm tube-style soft saturation curve for wall-of-sound chorus lift
+      const shaper = rawCtx.createWaveShaper();
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = (i / 127.5) - 1;
+        curve[i] = Math.tanh(x * 2.6);
+      }
+      shaper.curve = curve;
+      shaper.oversample = 'none';
+
+      const cab = rawCtx.createBiquadFilter();
+      cab.type = 'lowpass';
+      cab.frequency.setValueAtTime(2400, t0);
+      cab.frequency.exponentialRampToValueAtTime(1250, t0 + dur);
+      cab.Q.value = 0.7;
+
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(perVoice * notes.length * 0.7, t0 + 0.014);
+      env.gain.linearRampToValueAtTime(perVoice * notes.length * 0.56, t0 + dur * 0.7);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.18);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.2);
+
+      const pan = createPanNode(rawCtx, -0.18);
+      shaper.connect(cab);
+      cab.connect(env);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
+
+      const cleanup: AudioNode[] = [shaper, cab, env, pan];
+      const oscs: OscillatorNode[] = [];
+      notes.slice(0, 3).forEach((n, idx) => {
+        const f = resolveNoteFreq(n, 220);
+        const osc = rawCtx.createOscillator();
+        osc.type = idx === 0 ? 'sawtooth' : 'square';
+        osc.frequency.setValueAtTime(f, t0);
+        osc.detune.setValueAtTime((idx - 1) * 6, t0);
+        const g = rawCtx.createGain();
+        g.gain.value = idx === 0 ? 0.48 : 0.28;
+        osc.connect(g);
+        g.connect(shaper);
+        cleanup.push(osc, g);
+        oscs.push(osc);
+      });
+
+      if (oscs.length === 0) return;
+      trackVoice(oscs[0], cleanup);
+      oscs.forEach((o) => {
+        o.start(t0);
+        o.stop(t0 + dur + 0.22);
+      });
+    },
+
+    playPostPunkSnare(time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.006);
+      const vel = Math.max(0.06, Math.min(1, velocity));
+      const peak = 0.24 * vel;
+
+      // Crisp noise snap
+      const src = rawCtx.createBufferSource();
+      src.buffer = sandBuffer;
+      const hp = rawCtx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.value = 1850;
+      hp.Q.value = 0.85;
+      const nEnv = rawCtx.createGain();
+      anchorZeroGain(nEnv.gain, rawCtx.currentTime, t0);
+      nEnv.gain.linearRampToValueAtTime(peak, t0 + 0.004);
+      nEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.145);
+      nEnv.gain.linearRampToValueAtTime(0, t0 + 0.16);
+
+      // Tight body punch around 195 Hz
+      const body = rawCtx.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(240, t0);
+      body.frequency.exponentialRampToValueAtTime(162, t0 + 0.06);
+      const bEnv = rawCtx.createGain();
+      anchorZeroGain(bEnv.gain, rawCtx.currentTime, t0);
+      bEnv.gain.linearRampToValueAtTime(peak * 0.72, t0 + 0.003);
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.085);
+      bEnv.gain.linearRampToValueAtTime(0, t0 + 0.1);
+
+      src.connect(hp);
+      hp.connect(nEnv);
+      nEnv.connect(musicBus);
+      nEnv.connect(reverbSend);
+      body.connect(bEnv);
+      bEnv.connect(musicBus);
+
+      trackVoice(src, [src, hp, nEnv, body, bEnv]);
+      src.start(t0);
+      body.start(t0);
+      src.stop(t0 + 0.18);
+      body.stop(t0 + 0.12);
+    },
+
+    playHiHat(time, velocity, open = false) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.005);
+      const vel = Math.max(0.04, Math.min(1, velocity));
+      const peak = (open ? 0.082 : 0.062) * vel;
+      const dur = open ? 0.22 : 0.052;
+
+      const src = rawCtx.createBufferSource();
+      src.buffer = sandBuffer;
+      const hp = rawCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = open ? 5600 : 6800;
+
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.02);
+
+      const pan = createPanNode(rawCtx, 0.22);
+      src.connect(hp);
+      hp.connect(env);
+      env.connect(pan);
+      pan.connect(musicBus);
+      if (open) pan.connect(reverbSend);
+
+      trackVoice(src, [src, hp, env, pan]);
+      src.start(t0);
+      src.stop(t0 + dur + 0.04);
     },
 
     dispose() {

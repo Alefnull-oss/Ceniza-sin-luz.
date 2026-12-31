@@ -65,6 +65,19 @@ export interface ControllerContext {
   activeMistFleaIntro: boolean;
   hasPoisonSabers: boolean;
   mistClouds: MistCloudState[];
+  act2Beat0Seen: boolean;
+  echoVoice: boolean;
+  echoStep: boolean;
+  echoSilence: boolean;
+  moonChoirDefeated: boolean;
+  moonChoirIntroSeen: boolean;
+  laNotaFound: boolean;
+  boatRecovered: boolean;
+  tideReaderReady: boolean;
+  aqueductGateOpened: boolean;
+  saltSeaReady: boolean;
+  activeEchoBanner: HudSnapshot['activeEchoBanner'];
+  echoBannerKey: number;
   gateSceneMode: 'enter' | 'exit';
   activeBossIntro: boolean;
   activeBossOutro: boolean;
@@ -159,5 +172,10 @@ export interface ControllerContext {
   triggerMistFleaIntro: () => void;
   finishMistFleaIntro: () => void;
   grantPoisonSabersRelic: () => void;
+  onMoonChoirDefeated: () => void;
+  triggerAct2Event: (
+    event: 'echoVoice' | 'echoStep' | 'echoSilence' | 'tideReaderReady' | 'aqueductGateOpened' | 'saltSeaReady' | 'melchorBeat3'
+  ) => void;
+  triggerEchoBanner: (event: 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady') => void;
   enterActTwo: () => void;
 }

@@ -206,12 +206,20 @@ export type BossMove =
   | 'mfStunned'
   | 'mfPhaseShift'
   | 'mfRespect'
+  // Ocular Mayor — El Coro de Plata (mandatory rhythm boss of Act 2)
+  | 'mcIdle'
+  | 'mcHalfLullaby'
+  | 'mcChordPillars'
+  | 'mcBerceuse'
+  | 'mcCodaTransition'
+  | 'mcCodaRings'
+  | 'mcBroken'
   | 'ko';
 
 export interface BossState {
   active: boolean;
   defeated: boolean;
-  kind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea';
+  kind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir';
   name: string;
   title: string;
   x: number;
@@ -382,6 +390,75 @@ export interface BossState {
     hitPlayer?: boolean;
     dodgedByDash?: boolean;
   }[];
+  // ── El Coro de Plata (moonChoir) rhythm boss state ──
+  /** Beat interval counter synced to the lullaby tempo */
+  choirBeatTimer?: number;
+  /** 0..1 continuous beat pulse for diegetic rhythm halo */
+  choirBeatPhase?: number;
+  /** Total beats elapsed inside the fight */
+  choirBeatCount?: number;
+  /** Orbiting Song Rings / Aros de Canción that the player strikes instead of the sleeping boy */
+  choirNodes?: {
+    id: string;
+    angle: number;
+    orbitRadius: number;
+    x: number;
+    y: number;
+    radius: number;
+    hitFlash: number;
+    wobble: number;
+    kind: 'silver' | 'chord';
+    shatteredTimer: number;
+  }[];
+  /** Frost puddles spawned in Phase 2 ("Coda") as the false stars look toward the silver */
+  choirFrostPools?: {
+    id: string;
+    x: number;
+    w: number;
+    life: number;
+    maxLife: number;
+    windup: number;
+  }[];
+  /** Melchor climbing the rope scaffold to cut cables between Phase 2 waves */
+  choirMelchor?: {
+    x: number;
+    y: number;
+    targetY: number;
+    cutting: boolean;
+    cutTimer: number;
+    cutsDone: number;
+    vulnTimer: number;
+  };
+  /** Active Berceuse (lullaby grab) pulling the player toward sleep until they slash free */
+  choirBerceuseActive?: boolean;
+  choirBerceuseProgress?: number;
+  choirBerceuseHits?: number;
+  /** True while Melchor has cut a cable opening a vulnerability window */
+  choirShieldOpen?: boolean;
+  /** Wave index inside the current phase */
+  choirWaveIndex?: number;
+  /** Vertical cradle floating offset */
+  choirCradleY?: number;
+  /** Brief shatter flash when breaking the final note */
+  choirBrokenFlash?: number;
+  /** True when the player has completed the encounter and La Nota has dropped */
+  choirEnded?: boolean;
+  /** Glass-barrier ripple flash when player accidentally swings near the sleeping boy */
+  choirChildGuardFlash?: number;
+  /** Brief in-world diegetic hint above the cradle ("El niño duerme · Golpea los aros") */
+  choirHintTimer?: number;
+  /** Deterministic alternating pillar lane pattern counter (never random spam) */
+  choirPillarPattern?: number;
+  /** 0..1 anticipation ring charging around the projector before launching a shockwave */
+  choirChargeRing?: number;
+  /** Brief pulsing boss cue shown directly above the arena (e.g. Melchor cable cut) */
+  choirStatusBanner?: { text: string; timer: number };
+  /** Reachable golden ring anchor spawned during Berceuse lullaby snare */
+  choirBerceuseRing?: { x: number; y: number } | null;
+  /** Telegraph floor pillar lanes rendered clearly before firing */
+  choirTelegraphLanes?: { x: number; w: number; timer: number; maxTimer: number }[];
+  /** Warm safe-zone floor gap highlight during Lanzas de Frecuencia */
+  choirSafeZones?: { x: number; w: number; timer: number }[];
 }
 
 export interface MistCloudState {

@@ -38,7 +38,7 @@ export class DynamicLightingPass {
             ? 0.28
             : state.room.biome === 'tower' || state.room.biome === 'cenote'
               ? 0.22
-              : state.room.biome === 'antCity' || state.room.biome === 'moonCommune'
+              : state.room.biome === 'antCity' || state.room.biome === 'moonCommune' || state.room.biome === 'moonObservatory'
                 ? 0.2
                 : state.room.biome === 'bathhouse'
                   ? 0.14
@@ -130,6 +130,7 @@ export class DynamicLightingPass {
       state.room.biome === 'cenote' ||
       state.room.biome === 'antCity' ||
       state.room.biome === 'moonCommune' ||
+      state.room.biome === 'moonObservatory' ||
       state.room.biome === 'bathhouse'
     ) {
       const isBath = state.room.biome === 'bathhouse';
@@ -160,6 +161,32 @@ export class DynamicLightingPass {
           addLight(prop.x, prop.y - 20, 200, 'rgba(200,216,236,0.3)');
         } else if (prop.kind === 'moonBanner') {
           addLight(prop.x, prop.y - 86, 120, 'rgba(226,236,248,0.3)');
+        } else if (prop.kind === 'brokenMoonProjector' && !state.moonChoirDefeated && !(state.boss?.kind === 'moonChoir' && state.boss.defeated)) {
+          addLight(prop.x, prop.y - 128, 360, 'rgba(182,226,255,0.58)');
+          addLight(prop.x, prop.y - 48, 220, 'rgba(255,176,98,0.28)');
+        } else if (prop.kind === 'condenserColumn') {
+          const pulse = 0.92 + Math.sin(state.time * 2.4 + prop.x * 0.03) * 0.08;
+          addLight(prop.x, prop.y - 110, 260 * pulse, 'rgba(138,214,255,0.52)');
+          addLight(prop.x, prop.y - 52, 160, 'rgba(255,174,104,0.26)');
+        } else if (prop.kind === 'draftingTable') {
+          addLight(prop.x, prop.y - 68, 250, 'rgba(255,204,132,0.52)');
+          addLight(prop.x + 18, prop.y - 52, 150, 'rgba(142,216,255,0.3)');
+        } else if (prop.kind === 'brassAstrolabe') {
+          addLight(prop.x, prop.y - 98, 240, 'rgba(232,188,118,0.44)');
+          addLight(prop.x, prop.y - 98, 145, 'rgba(148,210,246,0.36)');
+        } else if (prop.kind === 'relayDish') {
+          const pulse = 0.9 + Math.sin(state.time * 1.9 + prop.x * 0.02) * 0.1;
+          addLight(prop.x, prop.y - 92, 230 * pulse, 'rgba(148,218,255,0.42)');
+        } else if (prop.kind === 'tubeLamp') {
+          addLight(prop.x, prop.y - 96, 225, 'rgba(148,220,255,0.46)');
+          addLight(prop.x, prop.y - 96, 120, 'rgba(255,196,126,0.24)');
+        } else if (prop.kind === 'controlConsole') {
+          addLight(prop.x, prop.y - 58, 230, 'rgba(142,214,255,0.48)');
+          addLight(prop.x + 22, prop.y - 48, 130, 'rgba(255,96,112,0.28)');
+        } else if (prop.kind === 'silenceBowl') {
+          addLight(prop.x, prop.y - 18, 175, 'rgba(130,224,228,0.48)');
+        } else if (prop.kind === 'sunkenBoat') {
+          addLight(prop.x + 68, prop.y - 36, 180, 'rgba(170,228,232,0.52)');
         }
       }
       for (const e of state.enemies) {
@@ -211,6 +238,13 @@ export class DynamicLightingPass {
           state.boss.y + 42,
           state.boss.yellowPhase ? 350 : 320,
           state.boss.yellowPhase ? 'rgba(245, 214, 114, 0.64)' : 'rgba(75, 227, 143, 0.56)'
+        );
+      } else if (state.boss.kind === 'moonChoir') {
+        addLight(
+          state.boss.x + state.boss.w / 2,
+          state.boss.choirCradleY ?? state.boss.floorY - 195,
+          state.boss.choirShieldOpen ? 460 : 390,
+          state.boss.choirShieldOpen ? 'rgba(225, 245, 255, 0.72)' : 'rgba(196, 224, 252, 0.54)'
         );
       } else {
         addLight(state.boss.x + state.boss.w / 2, state.boss.y + 44, 300, 'rgba(255,232,208,0.48)');

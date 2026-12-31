@@ -647,6 +647,70 @@ export class SoundEngine {
     osc.stop(now + 0.2);
   }
 
+  /** Plays the haunting 3-note Act 2 lullaby motif (1..3 notes depending on echoes collected). */
+  public playLullabyMotif(noteCount = 3): void {
+    if (!this.ctx || !this.musicGain || this.muted) return;
+    if (this.director) {
+      this.director.playLullabyMotif(noteCount);
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const freqs = [523.25, 415.3, 349.23]; // C5 -> Ab4 -> F4
+    const count = Math.max(1, Math.min(3, Math.floor(noteCount)));
+    for (let i = 0; i < count; i++) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[i], now + i * 0.4);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.setValueAtTime(0.18, now + i * 0.4 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.4 + 1.4);
+      osc.connect(g).connect(this.musicGain);
+      osc.start(now + i * 0.4);
+      osc.stop(now + i * 0.4 + 1.45);
+    }
+  }
+
+  public playSilverChordSfx(pitchMult = 1.0): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const freqs = [349.23, 523.25, 698.46, 830.61];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = this.ctx.createOscillator();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freqs[i] * pitchMult, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.12 / (i + 1), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+      osc.connect(g).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.76);
+    }
+  }
+
+  public playFrostCrackSfx(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.24;
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'highpass';
+    bp.frequency.setValueAtTime(2200, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp).connect(g).connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+  }
+
   public setWindLevel(level: number, timeConstant = 0.9): void {
     if (!this.ctx || !this.windGain) return;
     this.smoothParamTarget(this.windGain.gain, Math.max(0.01, Math.min(0.45, level)), timeConstant);

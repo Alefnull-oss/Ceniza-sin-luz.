@@ -1,5 +1,6 @@
 import type { CompanionAction, CompanionState, HouseDeco, NpcAnimState, NpcDef, StarmakerChoice } from '../types';
 import { drawAct2House, drawAct2Npc } from './act2Renderer';
+import { drawLunarEastHouse, drawMoonChildNpc } from './lunarEastRenderer';
 import { drawJapaneseHouse, drawJapaneseNpc } from './bambooRenderer';
 import { drawTowerMadmanNpc } from './towerRenderer';
 import { drawSoakingExplorer, drawSwimmingExplorer } from './swimRenderer';
@@ -20,7 +21,11 @@ export function drawRuinedHouse(
 
   ctx.save();
 
-  if (drawAct2House(ctx, house, time, drawGlow) || drawJapaneseHouse(ctx, house, time, drawGlow)) {
+  if (
+    drawAct2House(ctx, house, time, drawGlow) ||
+    drawLunarEastHouse(ctx, house, time) ||
+    drawJapaneseHouse(ctx, house, time, drawGlow)
+  ) {
     ctx.restore();
     return;
   }
@@ -1017,6 +1022,8 @@ export function drawNpc(
     );
   } else if (npc.visual === 'towerMadman') {
     drawTowerMadmanNpc(ctx, 0, 0, effectiveFacing, time, drawGlow, isDeadMadman);
+  } else if (npc.visual === 'moonChild') {
+    drawMoonChildNpc(ctx, npc, time, 0, true);
   } else if (
     drawAct2Npc(
       ctx,

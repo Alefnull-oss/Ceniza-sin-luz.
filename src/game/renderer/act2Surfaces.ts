@@ -1,5 +1,6 @@
 import type { Platform } from '../types';
 import { drawCircularRingMotif, drawGrecaBand } from './act2Renderer';
+import { drawLunarEastBackdrop } from './lunarBackdrops';
 import type { RenderState } from './types';
 
 /**
@@ -639,6 +640,7 @@ function archPath(ctx: Ctx, x: number, baseY: number, w: number, h: number): voi
 }
 
 export function drawAct2Backdrop(ctx: Ctx, width: number, height: number, state: RenderState): void {
+  if (drawLunarEastBackdrop(ctx, width, height, state)) return;
   const room = state.room;
   const biome = room.biome;
   const camX = state.cameraX;
@@ -919,8 +921,8 @@ export function drawAct2Backdrop(ctx: Ctx, width: number, height: number, state:
       ctx.arc(mx, my, 1.5 + (i % 2) * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (biome === 'antCity' || biome === 'moonCommune') {
-    const isMoon = biome === 'moonCommune';
+  } else if (biome === 'antCity' || biome === 'moonCommune' || biome === 'moonObservatory') {
+    const isMoon = biome === 'moonCommune' || biome === 'moonObservatory';
     const bg = ctx.createLinearGradient(0, 0, 0, height);
     if (isMoon) {
       bg.addColorStop(0, '#070a12');

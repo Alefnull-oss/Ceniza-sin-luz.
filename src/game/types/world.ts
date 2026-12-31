@@ -20,6 +20,8 @@ export type MusicMood =
   | 'cenote'
   | 'antCity'
   | 'moonCommune'
+  | 'moonStrings'
+  | 'moonChoirBoss'
   | 'cenoteParkour'
   | 'bambooForest'
   | 'bambooCity'
@@ -41,6 +43,7 @@ export type Biome =
   | 'cenote'
   | 'antCity'
   | 'moonCommune'
+  | 'moonObservatory'
   | 'bathhouse'
   | 'bambooForest'
   | 'bambooCity'
@@ -74,6 +77,12 @@ export type RoomId =
   | 'barrio_canales'
   | 'santuario_hormiguero'
   | 'comun_lunar'
+  | 'barrio_cuerdas'
+  | 'taller_hilos'
+  | 'escalera_vigilia'
+  | 'celda_oyentes'
+  | 'ocular_mayor'
+  | 'embarcadero_hundido'
   | 'casa_termas'
   | 'cenote_canales_altos'
   | 'cenote_gruta_verde'
@@ -116,6 +125,10 @@ export type PickupKind =
   | 'harkenbell'
   | 'poisonSabers'
   | 'questCrystal'
+  /** Act 2 key item — the unsung half of the lullaby, left in the Moon Child */
+  | 'laNota'
+  /** Act 2 Beat 4 key item — boat recovered from Embarcadero Hundido */
+  | 'boatKey'
   /** Ant-minted copper coin — the game's currency (amount is carried in `amount`) */
   | 'naurei';
 
@@ -303,6 +316,7 @@ export type NpcVisualKind =
   | 'antZealot'
   | 'moonEngineer'
   | 'moonConvert'
+  | 'moonChild'
   | 'antMerchant'
   | 'stagBeetle'
   | 'kabutoGuard'
@@ -328,6 +342,17 @@ export interface DialogueOption {
   opensShop?: boolean;
   /** Starts the non-lethal honor duel against Kurokabu outside the Bamboo City gate */
   startsKabutoDuel?: boolean;
+  /** Starts the mandatory El Coro de Plata boss fight in Ocular Mayor */
+  startsMoonChoir?: boolean;
+  /** Grants an Act 2 Echo (voice | step | silence) or toll step */
+  act2Event?:
+    | 'echoVoice'
+    | 'echoStep'
+    | 'echoSilence'
+    | 'tideReaderReady'
+    | 'aqueductGateOpened'
+    | 'saltSeaReady'
+    | 'melchorBeat3';
 }
 
 /** Cosmetic accessory sold by the merchants; drawn on the pilgrim, equipped from the inventory */
@@ -456,6 +481,9 @@ export interface HouseDeco {
     | 'mesoPyramid'
     | 'aqueductArch'
     | 'bathhouse'
+    | 'moonWorkshop'
+    | 'moonCell'
+    | 'dockShack'
     | 'jpGatehouse'
     | 'jpTeahouse'
     | 'jpMachiya'
@@ -556,7 +584,20 @@ export interface PropDeco {
     | 'koiBridge'
     | 'hangingMossCurtain'
     | 'bonsaiStand'
-    | 'woodenArchBridge';
+    | 'woodenArchBridge'
+    | 'silverWireReel'
+    | 'silverSpool'
+    | 'watchStepChime'
+    | 'sunkenBoat'
+    | 'silenceBowl'
+    | 'brokenMoonProjector'
+    | 'silverRopeScaffold'
+    | 'condenserColumn'
+    | 'draftingTable'
+    | 'brassAstrolabe'
+    | 'relayDish'
+    | 'tubeLamp'
+    | 'controlConsole';
   scale?: number;
   flip?: boolean;
   /** Optional extra height for lanternPole / hangingMossCurtain / woodenArchBridge span width */
@@ -602,6 +643,6 @@ export interface RoomDef {
   hotSprings?: HotSpringDef[];
   /** Elastic bamboo drum bounce pads for Act 2 parkour */
   bouncePads?: BouncePad[];
-  bossKind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea';
+  bossKind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir';
   bossSpawn?: { x: number; y: number; arenaMinX: number; arenaMaxX: number; floorY: number };
 }

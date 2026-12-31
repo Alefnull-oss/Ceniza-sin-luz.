@@ -14,6 +14,7 @@ import {
 import type { BossState, EnemyState, LoreTablet, PlayerState, WaterZone } from '../types';
 import { naureisDroppedFor } from '../world/accessories';
 import { interruptFleaGrab } from './mistFleaBossSystem';
+import { damageMoonChoirNode, interruptBerceuse, triggerChildWard } from './moonChoirBossSystem';
 import type { ControllerContext } from './types';
 
 export const POISON_RECHARGE_DURATION = 5.5;
@@ -1415,6 +1416,55 @@ export function resolveSlashHits(ctx: ControllerContext): void {
 
   if (
     ctx.boss &&
+    !ctx.boss.defeated &&
+    ctx.boss.move !== 'ko' &&
+    ctx.boss.move !== 'kbYield' &&
+    ctx.boss.move !== 'mfRespect' &&
+    ctx.boss.move !== 'mcBroken' &&
+    ctx.boss.kind === 'moonChoir'
+  ) {
+    // Canon rule: the sleeping Moon Child in the center is NEVER damaged — strike the orbiting Song Rings!
+    if (ctx.boss.choirBerceuseActive) {
+      interruptBerceuse(ctx, ctx.boss);
+      p.lucidez = Math.min(p.maxLucidez, p.lucidez + 6);
+    }
+    let hitAnyRing = false;
+    if (ctx.boss.choirNodes) {
+      for (const node of ctx.boss.choirNodes) {
+        if (node.shatteredTimer > 0 || p.slashHitIds.has(node.id)) continue;
+        const nodeRect = { x: node.x - node.radius - 10, y: node.y - node.radius - 10, w: (node.radius + 10) * 2, h: (node.radius + 10) * 2 };
+        if (rectsOverlap(box, nodeRect)) {
+          hitAnyRing = true;
+          p.slashHitIds.add(node.id);
+          const res = damageMoonChoirNode(ctx, ctx.boss, node.id, slashDmg, { poisoned: saberPoisoned, isBell });
+          if (res.hit) {
+            p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10);
+            if (p.slashDir === 'down') {
+              p.vy = pogoVel;
+              p.doubleJumpUsed = false;
+              p.airDashesUsed = 0;
+            }
+            ctx.hitstopTimer = res.defeatedNow ? 0.14 : res.phaseChanged ? 0.1 : 0.036;
+            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, res.defeatedNow ? 0.92 : res.phaseChanged ? 0.68 : 0.28);
+            ctx.emitHud();
+          }
+        }
+      }
+    }
+    if (!hitAnyRing && !p.slashHitIds.has('choir_child_ward')) {
+      const cx = ctx.boss.x + ctx.boss.w * 0.5;
+      const cy = ctx.boss.choirCradleY ?? ctx.boss.floorY - 195;
+      const cradleRect = { x: cx - 44, y: cy - 42, w: 88, h: 84 };
+      if (rectsOverlap(box, cradleRect)) {
+        p.slashHitIds.add('choir_child_ward');
+        triggerChildWard(ctx, ctx.boss);
+      }
+    }
+    return;
+  }
+  if (
+    ctx.boss &&
+    ctx.boss.active &&
     !ctx.boss.defeated &&
     ctx.boss.move !== 'ko' &&
     ctx.boss.move !== 'kbYield' &&

@@ -12,6 +12,7 @@ import {
   drawCenoteCrimsonRays,
 } from './renderer/bambooRenderer';
 import { drawKabutoWardenBoss } from './renderer/kabutoRenderer';
+import { drawMoonChoirBoss } from './renderer/lunarEastRenderer';
 import { drawMistClouds, drawMistFleaBoss } from './renderer/mistFleaRenderer';
 import { drawDashGhost, drawPlayer } from './renderer/playerRenderer';
 import {
@@ -121,6 +122,7 @@ export class GameRenderer {
       state.room.biome === 'cenote' ||
       state.room.biome === 'antCity' ||
       state.room.biome === 'moonCommune' ||
+      state.room.biome === 'moonObservatory' ||
       state.room.biome === 'bathhouse' ||
       isMistSanctuary;
 
@@ -165,7 +167,17 @@ export class GameRenderer {
       drawRuinedHouse(ctx, house, state.time, this.drawGlow);
     }
     for (const prop of state.room.props) {
-      drawProp(ctx, prop, state.time, state.starTruthLevel, this.art, this.drawGlow, playerLook, state.crimsonGateExploded);
+      drawProp(
+        ctx,
+        prop,
+        state.time,
+        state.starTruthLevel,
+        this.art,
+        this.drawGlow,
+        playerLook,
+        state.crimsonGateExploded,
+        Boolean(state.moonChoirDefeated || (state.boss?.kind === 'moonChoir' && state.boss.defeated))
+      );
     }
 
     // 6. Room Exit Glow Hints
@@ -223,6 +235,8 @@ export class GameRenderer {
         drawKabutoWardenBoss(ctx, state.boss, state.time, this.drawGlow);
       } else if (state.boss.kind === 'mistFlea' && !state.boss.defeated) {
         drawMistFleaBoss(ctx, state.boss, state.time, this.drawGlow);
+      } else if (state.boss.kind === 'moonChoir') {
+        drawMoonChoirBoss(ctx, state.boss, state.time, state.player.x, state.player.y);
       } else if (!state.boss.defeated) {
         if (state.boss.kind === 'bellKnight') {
           drawBellKnightBoss(ctx, state.boss, state.time, this.drawGlow);
