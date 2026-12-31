@@ -39,6 +39,7 @@ import type { BellRuntimeState } from './renderer/types';
 import type {
   AccessoryId,
   ActiveDialogue,
+  ShopKeeper,
   BossState,
   BouncePadRuntimeState,
   CompanionState,
@@ -60,7 +61,8 @@ import type {
 import { WORLD_ROOMS, getRoom } from './world';
 
 export type { HudListener } from './controller/types';
-import { ACCESSORIES, FOOD, type FoodDef } from './world/accessories';
+import { ACCESSORIES, FOOD, accessorySoldBy, foodSoldBy, type FoodDef } from './world/accessories';
+import { FLEA_AVATAR_RESPECT_FLAG, FLEA_AVATAR_RESPECT_LORE } from './world/fleaLore';
 import { endHotSpring } from './controller/services';
 
 export class GameController implements ControllerContext {
@@ -132,6 +134,7 @@ export class GameController implements ControllerContext {
   public accessories = new Set<AccessoryId>();
   public equippedAccessory: AccessoryId | null = null;
   public shopOpen = false;
+  public shopKeeper: ShopKeeper = 'kan';
   public hotSpringReturn: ControllerContext['hotSpringReturn'] = null;
   private hotSpringSteamTimer = 0;
   public damageTaken = 0;
@@ -141,6 +144,8 @@ export class GameController implements ControllerContext {
   public activeLore: LoreTablet | null = null;
   public activeDialogue: ActiveDialogue | null = null;
   public activeDiscovery: HudSnapshot['activeDiscovery'] = null;
+  /** Card waiting for the Avatar's speech to be dismissed */
+  public queuedDiscovery: HudSnapshot['activeDiscovery'] = null;
   public mapOpen = false;
   public inventoryOpen = false;
   public nearbyInteractable: { x: number; y: number; label: string; action: () => void } | null = null;
@@ -332,6 +337,7 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    this.queuedDiscovery = null;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -465,6 +471,7 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    this.queuedDiscovery = null;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -483,6 +490,7 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    this.queuedDiscovery = null;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -525,6 +533,7 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    this.queuedDiscovery = null;
     this.activeBossIntro = false;
     this.activeBossOutro = false;
     this.activeDomeScene = false;
@@ -768,6 +777,14 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    if (this.queuedDiscovery) {
+      // The Avatar's speech gives way to the weapon card it preceded
+      this.activeDiscovery = this.queuedDiscovery;
+      this.queuedDiscovery = null;
+      this.audio.setDialogueDuck(false);
+      this.emitHud();
+      return;
+    }
     if (wasFinalMonument && !this.endingReached) {
       this.endingReached = true;
       this.persistSave();
@@ -1304,13 +1321,23 @@ export class GameController implements ControllerContext {
     this.audio.setMood('cenote');
     this.audio.playPoisonMistSfx();
     this.audio.playSacredBell(1.08, 0.72);
-    this.activeDiscovery = {
+    const discovery: NonNullable<HudSnapshot['activeDiscovery']> = {
       title: '毒雾子母刀 (Dú wù zǐ mǔ dāo)',
       subtitle: 'Arma y Reliquia · Sables madre-hijo de niebla venenosa',
       description:
         'Tras ceder el espíritu de la pulga, los sables perforados reconocen tu temple.\n• Cortes feroces con niebla verde venenosa (daño continuo).\n• El veneno se agota tras 6 cortes y regresa automáticamente.\n• Desventaja: menor alcance, pogo más corto y daño reducido sin veneno.',
       kind: 'poisonSabers',
     };
+    if (!this.talkedNpcs.has(FLEA_AVATAR_RESPECT_FLAG)) {
+      // First time in the journey: the Avatar speaks before the weapon card
+      this.talkedNpcs.add(FLEA_AVATAR_RESPECT_FLAG);
+      this.clearInputs();
+      this.audio.setDialogueDuck(true);
+      this.activeLore = FLEA_AVATAR_RESPECT_LORE;
+      this.queuedDiscovery = discovery;
+    } else {
+      this.activeDiscovery = discovery;
+    }
     this.persistSave();
     this.emitHud();
   };
@@ -1344,6 +1371,8 @@ export class GameController implements ControllerContext {
     this.clearInputs();
     this.player.vx = 0;
     this.player.drinkTimer = 0;
+    // Kan keeps the Hormiguero (and its Aldea) stalls; Kenji sells in the Ciudad del Bambú
+    this.shopKeeper = this.room.id === 'ciudad_bambu' ? 'kenji' : 'kan';
     this.shopOpen = true;
     this.emitHud();
   };
@@ -1357,7 +1386,7 @@ export class GameController implements ControllerContext {
 
   public buyAccessory = (id: AccessoryId): void => {
     const item = ACCESSORIES.find((a) => a.id === id);
-    if (!item || this.accessories.has(id) || this.naureis < item.price) return;
+    if (!item || !accessorySoldBy(item, this.shopKeeper) || this.accessories.has(id) || this.naureis < item.price) return;
     this.naureis -= item.price;
     this.accessories.add(id);
     this.equippedAccessory = id;
@@ -1370,7 +1399,7 @@ export class GameController implements ControllerContext {
 
   public buyFood = (id: FoodDef['id']): void => {
     const food = FOOD.find((f) => f.id === id);
-    if (!food || this.naureis < food.price) return;
+    if (!food || !foodSoldBy(food, this.shopKeeper) || this.naureis < food.price) return;
     if (food.restores === 'hp' && this.player.hp >= this.player.maxHp) return;
     if (food.restores === 'lucidez' && this.player.lucidez >= this.player.maxLucidez) return;
     if (food.restores === 'both' && this.player.hp >= this.player.maxHp && this.player.lucidez >= this.player.maxLucidez) return;
@@ -1439,6 +1468,7 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    this.queuedDiscovery = null;
     this.player.hasDash = true;
     this.player.hasDoubleJump = true;
     this.player.hp = this.player.maxHp;

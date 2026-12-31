@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import type { AccessoryId, HudSnapshot } from '../game/types';
 import type { FoodDef } from '../game/world/accessories';
-import { ACCESSORIES, FOOD } from '../game/world/accessories';
+import { ACCESSORIES, FOOD, SHOP_INFO, accessorySoldBy, foodSoldBy } from '../game/world/accessories';
 
 interface ShopModalProps {
   hud: HudSnapshot;
@@ -53,6 +53,58 @@ function AccessoryEmblem({ id }: { id: AccessoryId }) {
           <circle cx="20" cy="24" r="4" fill="#ffe89c" />
         </svg>
       );
+    case 'bambooKasa':
+      return (
+        <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+          <ellipse cx="20" cy="25" rx="15" ry="3" fill="#4d7237" stroke="#2b3d1e" strokeWidth="1" />
+          <path d="M6 25 Q10 12 20 8 Q30 12 34 25 Z" fill="#8fb563" stroke="#2b3d1e" strokeWidth="1.1" />
+          <path d="M11 22.5 L29 22.5" stroke="#3d5a28" strokeWidth="2" />
+          <path d="M20 8.5 L20 24 M14 11 L12.5 23 M26 11 L27.5 23" stroke="rgba(43,61,30,0.45)" strokeWidth="0.8" />
+        </svg>
+      );
+    case 'omamoriCharm':
+      return (
+        <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+          <path d="M20 6 L20 13" stroke="#b92635" strokeWidth="1.6" />
+          <path d="M14 13 L26 13 L27.5 30 L12.5 30 Z" fill="#b08a3e" stroke="#4a3512" strokeWidth="1.1" />
+          <rect x="14.5" y="18" width="11" height="4" fill="#4f7a3c" />
+          <path d="M19 30 L18.5 35 M21 30 L21.5 34.5" stroke="#b92635" strokeWidth="0.9" />
+        </svg>
+      );
+    case 'koiSash':
+      return (
+        <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+          <path d="M8 12 L32 27" stroke="#f2ece0" strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M13 14 a2.2 2.2 0 0 1 0 4 M18 17 a2.2 2.2 0 0 1 0 4 M23 20 a2.2 2.2 0 0 1 0 4 M28 23 a2.2 2.2 0 0 1 0 4" stroke="#b92635" strokeWidth="1.3" fill="none" />
+          <circle cx="32" cy="27" r="3" fill="#b92635" />
+          <path d="M31 29 Q25 33 20 31 M33 30 Q29 35 25 35" stroke="#f2ece0" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'chochinLantern':
+      return (
+        <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+          <path d="M32 8 L18 18" stroke="#5f8a3e" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M18 18 L18 21" stroke="#3a2a1c" strokeWidth="1" />
+          <rect x="14" y="20" width="8" height="2" fill="#221914" />
+          <path d="M15 22 Q11.5 27 15 32 L25 32 Q28.5 27 25 22 Z" fill="#f39a5c" stroke="#3a1c14" strokeWidth="1" />
+          <path d="M12.5 24.5 Q20 25.5 27.5 24.5 M12 27.3 Q20 28.3 28 27.3 M12.5 30 Q20 31 27.5 30" stroke="rgba(60,28,20,0.6)" strokeWidth="0.7" fill="none" />
+          <rect x="16" y="32" width="8" height="2" fill="#221914" />
+          <path d="M20 34 L20 37" stroke="#b92635" strokeWidth="1" />
+        </svg>
+      );
+    case 'kitsuneMask':
+      return (
+        <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+          <path d="M10 17 L8.5 6 L16 12.5 Z M24 12.5 L31.5 6 L30 17 Z" fill="#f2ece0" stroke="#2a2622" strokeWidth="1" />
+          <ellipse cx="19.5" cy="21" rx="10" ry="12" fill="#f7f3ea" stroke="#2a2622" strokeWidth="1.1" />
+          <path d="M9.5 24 Q14 27 19.5 31.5 Q24 26.5 29.5 24" stroke="#e9e1d2" strokeWidth="1" fill="none" />
+          <path d="M12 18 L16.5 19.5 M23 19.5 L27.5 18" stroke="#b92635" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="14.5" cy="18.6" r="1.2" fill="#1c1a1a" />
+          <circle cx="24.5" cy="18.6" r="1.2" fill="#1c1a1a" />
+          <path d="M17.5 27 L19.5 29 L21.5 27" stroke="#b92635" strokeWidth="1.3" fill="none" />
+          <circle cx="19.5" cy="30" r="1.4" fill="#1c1a1a" />
+        </svg>
+      );
     case 'ashCloak':
       return (
         <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
@@ -70,16 +122,13 @@ function AccessoryEmblem({ id }: { id: AccessoryId }) {
   }
 }
 
-const KAN_QUOTES = [
-  '«Yo no pregunto de dónde vienes. Yo pregunto si pagas en Naureis.»',
-  '«Toca todo lo que quieras. Lo que se rompe, se cuenta.»',
-  '«Comida hecha aquí, accesorios de muy lejos. Todo sale de la misma bolsa.»',
-  '«Si no tienes Naureis, la fauna de la veta los traga. Digo yo.»',
-];
-
 export function ShopModal({ hud, onClose, onBuyAccessory, onBuyFood, onEquipAccessory }: ShopModalProps) {
-  const [quote] = useState(() => KAN_QUOTES[Math.floor(Math.random() * KAN_QUOTES.length)]);
+  const keeper = hud.shopKeeper ?? 'kan';
+  const stall = SHOP_INFO[keeper];
+  const [quote] = useState(() => stall.quotes[Math.floor(Math.random() * stall.quotes.length)]);
   const naureis = hud.naureis;
+  const foods = FOOD.filter((food) => foodSoldBy(food, keeper));
+  const wares = ACCESSORIES.filter((item) => accessorySoldBy(item, keeper));
   const fullHp = hud.hp >= hud.maxHp;
   const fullLucidez = hud.lucidez >= hud.maxLucidez;
 
@@ -104,7 +153,7 @@ export function ShopModal({ hud, onClose, onBuyAccessory, onBuyFood, onEquipAcce
         <div className="flex items-start justify-between gap-4 border-b border-[#efe7d6]/14 pb-4">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-[0.14em] text-[#efe7d6] uppercase">
-              Tienda del Mercader Kan
+              {stall.title}
             </h2>
             <p className="mt-1 font-body italic text-sm text-[#c8bca6]/80">{quote}</p>
           </div>
@@ -133,10 +182,10 @@ export function ShopModal({ hud, onClose, onBuyAccessory, onBuyFood, onEquipAcce
           {/* Food: eaten on the spot */}
           <section aria-labelledby="shop-food">
             <p id="shop-food" className="font-display text-[11px] tracking-[0.18em] uppercase text-[#a8c7d8] mb-2.5">
-              Comida del Hormiguero
+              {stall.foodLabel}
             </p>
             <div className="grid grid-cols-1 gap-3">
-              {FOOD.map((food) => {
+              {foods.map((food) => {
                 const blocked =
                   (food.restores === 'hp' && fullHp) ||
                   (food.restores === 'lucidez' && fullLucidez) ||
@@ -185,10 +234,10 @@ export function ShopModal({ hud, onClose, onBuyAccessory, onBuyFood, onEquipAcce
           {/* Accessories: cosmetic, drawn on the pilgrim */}
           <section aria-labelledby="shop-accessories">
             <p id="shop-accessories" className="font-display text-[11px] tracking-[0.18em] uppercase text-[#a8c7d8] mb-2.5">
-              Accesorios · se equipan desde el inventario
+              {stall.accessoryLabel}
             </p>
             <div className="grid grid-cols-1 gap-3">
-              {ACCESSORIES.map((item) => {
+              {wares.map((item) => {
                 const owned = hud.accessories.includes(item.id);
                 const equipped = hud.equippedAccessory === item.id;
                 const afford = naureis >= item.price;

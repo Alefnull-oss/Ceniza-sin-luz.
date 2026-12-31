@@ -422,7 +422,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         h: 210,
         targetRoom: 'cenote_gruta_verde',
         targetX: 90,
-        targetY: 785,
+        targetY: 690,
         direction: 'right',
       },
     ],

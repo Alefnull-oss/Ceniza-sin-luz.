@@ -89,6 +89,11 @@ export function MistFleaIntro3D({
           <h2 className="font-display mt-2 text-2xl sm:text-4xl font-semibold tracking-[0.14em] text-[#effff6]">
             {caption.title}
           </h2>
+          {caption.line && (
+            <p className="font-body mt-4 max-w-3xl text-base sm:text-lg italic leading-relaxed text-[#cfe9d8]">
+              {caption.line}
+            </p>
+          )}
         </div>
       )}
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { updateEnemies, updateProjectiles } from './controller/enemySystem';
 import type { ControllerContext } from './controller/types';
 import { WORLD_ROOMS, TOTAL_RELICS, TOTAL_TABLETS } from './world';
-import type { AccessoryId, EnemyState, RoomId } from './types';
+import type { AccessoryId, EnemyState, RoomDef, RoomId } from './types';
 import {
   PHYSICS,
   applyDamageToPlayer,
@@ -1579,7 +1579,12 @@ test('Naureis: coins are picked up on touch, Act 2 kills drop them, and the purs
     serializeSaveData({ ...(base as object), equippedAccessory: 'ashCloak' } as never)
   );
   assert.equal(unequipped?.equippedAccessory, null, 'cannot wear what you do not own');
-  assert.ok(ALL_ACCESSORY_IDS.length === 5);
+  assert.equal(ALL_ACCESSORY_IDS.length, 10, 'five Hormiguero accessories + five from the Ciudad del Bambú');
+  const bamboo = parseSaveData(
+    serializeSaveData({ ...(base as object), accessories: ['bambooKasa', 'koiSash'], equippedAccessory: 'koiSash' } as never)
+  );
+  assert.deepEqual(bamboo?.accessories, ['bambooKasa', 'koiSash'], 'Kenji wares survive the save');
+  assert.equal(bamboo?.equippedAccessory, 'koiSash');
 });
 
 test('Mercader Kan: shop option, the bored line that opens the Aldea stall, and gating by flag', async () => {
@@ -1799,8 +1804,8 @@ test('Bamboo polish: distinct bambooScroll lore, no parkour bambooPlanter, groun
     }
   }
 
-  // Floating koi water rectangle replaced with grounded koiBridge prop
-  assert.equal(ciudad.waterZones?.length ?? 0, 0, 'floating water rectangle removed from ciudad_bambu');
+  // No floating water rectangle: the koi pond is recessed into the carved street, flush with the pavement
+  assert.ok(ciudad.waterZones?.every((w) => w.y === 760), 'koi pond surface is flush with the street, never floating above it');
   assert.ok(ciudad.props.some((p) => p.kind === 'koiBridge'), 'grounded koiBridge added to ciudad_bambu');
   assert.ok(bosque.props.some((p) => p.kind === 'woodenArchBridge'), 'full-span woodenArchBridge spans stream in bosque_bambu');
 });
@@ -2133,3 +2138,303 @@ test('mistFlea missed grab executes recovery spin (no ground freeze) and mfUnbre
 
 
 
+
+test('Grounding audit of the new zones: drums on stone, water in carved beds, stilts on ground, landable exits, props on ground', () => {
+  const ids = [
+    'cenote_canales_altos',
+    'cenote_gruta_verde',
+    'bosque_bambu',
+    'puertas_bambu',
+    'ciudad_bambu',
+    'foso_esmeralda',
+    'galeria_raices_verdes',
+    'camara_niebla_venenosa',
+  ] as const;
+  const covers = (r: RoomDef, x: number, y: number, oneWayOk = true): boolean =>
+    r.platforms.some((p) => (!p.oneWay || oneWayOk) && !p.crumble && x >= p.x && x <= p.x + p.w && p.y === y);
+  const topBelow = (r: RoomDef, x: number, y: number, maxDrop: number): number | null => {
+    const tops = r.platforms
+      .filter((p) => !p.crumble && x >= p.x && x <= p.x + p.w && p.y >= y - 2 && p.y <= y + maxDrop)
+      .map((p) => p.y);
+    return tops.length ? Math.min(...tops) : null;
+  };
+
+  // 1) Bounce drums stand on a platform (their plinth is 22px tall), never on water alone
+  for (const id of ids) {
+    const r = WORLD_ROOMS[id];
+    for (const pad of r.bouncePads ?? []) {
+      assert.ok(covers(r, pad.x + pad.w / 2, pad.y + 22), `${pad.id} in ${id} must stand on a platform at y=${pad.y + 22}`);
+    }
+  }
+
+  // 2) Every pool and stream rests on a bed, and no bank sits lower than its water surface
+  for (const id of ids) {
+    const r = WORLD_ROOMS[id];
+    for (const wz of r.waterZones ?? []) {
+      const cx = wz.x + wz.w / 2;
+      assert.ok(topBelow(r, cx, wz.y + wz.h - 1, 2) !== null, `${wz.id} in ${id} needs a bed right under the water`);
+      for (const edgeX of [wz.x - 6, wz.x + wz.w + 6]) {
+        const ground = r.platforms
+          .filter((p) => !p.oneWay && edgeX >= p.x && edgeX <= p.x + p.w)
+          .sort((a, b) => a.y - b.y)[0];
+        if (!ground) continue; // open shaft next to the water (sinkhole): nothing to bank against
+        assert.ok(ground.y <= wz.y + 2, `${wz.id} in ${id}: bank at x=${edgeX} (y=${ground.y}) is below the surface (y=${wz.y})`);
+      }
+    }
+  }
+
+  // 3) Stilt posts of elevated walkways end on real ground (never in the air, never on a water surface)
+  for (const id of ids) {
+    const r = WORLD_ROOMS[id];
+    for (const p of r.platforms) {
+      if (typeof p.supportsToY !== 'number') continue;
+      const inset = p.w <= 150 ? 18 : 22;
+      const posts = p.w <= 150 ? [p.x + inset, p.x + p.w - inset] : [p.x + inset, p.x + p.w * 0.5, p.x + p.w - inset];
+      for (const px of posts) {
+        assert.ok(covers(r, px, p.supportsToY), `${p.kind} at x=${p.x} in ${id}: stilt at x=${px} ends at y=${p.supportsToY} with no ground there`);
+      }
+    }
+  }
+
+  // 4) Walking out of an exit lands you on something: a surface within reach below your feet
+  const exitsToCheck: { room: RoomDef; exit: RoomDef['exits'][number] }[] = [];
+  for (const id of ids) {
+    for (const exit of WORLD_ROOMS[id].exits) exitsToCheck.push({ room: WORLD_ROOMS[exit.targetRoom], exit });
+  }
+  for (const exit of WORLD_ROOMS.cenote_escarlata.exits) {
+    if ((ids as readonly string[]).includes(exit.targetRoom as string)) exitsToCheck.push({ room: WORLD_ROOMS[exit.targetRoom as (typeof ids)[number]], exit });
+  }
+  for (const { room, exit } of exitsToCheck) {
+    const feet = exit.targetY + PHYSICS.playerHeight;
+    const verticalShaft = exit.direction === 'up' || exit.direction === 'down';
+    const landed = topBelow(room, exit.targetX, feet, verticalShaft ? 900 : 140);
+    assert.notEqual(landed, null, `${exit.id} drops into the void in ${exit.targetRoom} at x=${exit.targetX}`);
+    if (!verticalShaft) {
+      assert.ok((landed as number) - feet <= 140, `${exit.id} lands too far below its target in ${exit.targetRoom}`);
+    }
+  }
+
+  // 5) Everything that stands on the ground stands ON the ground
+  const hanging = new Set(['hangingMossCurtain', 'hangingRoots', 'cenoteWaterfall', 'chochinString', 'carpBanner']);
+  for (const id of ids) {
+    const r = WORLD_ROOMS[id];
+    const groundAt = (x: number, y: number): boolean =>
+      covers(r, x, y) || (r.waterZones ?? []).some((wz) => x >= wz.x && x <= wz.x + wz.w && wz.y === y);
+    for (const prop of r.props) {
+      if (hanging.has(prop.kind)) continue;
+      assert.ok(groundAt(prop.x, prop.y), `prop ${prop.kind} at x=${prop.x} in ${id} floats (y=${prop.y})`);
+    }
+    for (const tab of r.loreTablets) assert.ok(groundAt(tab.x, tab.y), `tablet ${tab.id} floats`);
+    for (const b of r.braziers) assert.ok(groundAt(b.x, b.y), `brazier ${b.id} floats`);
+    for (const npc of r.npcs ?? []) assert.ok(groundAt(npc.x, npc.y), `npc ${npc.id} floats`);
+    for (const house of r.houses ?? []) assert.ok(groundAt(house.x, house.y), `house ${house.id} floats`);
+  }
+
+  // 6) The specific eyesores that prompted this audit
+  const altos = WORLD_ROOMS.cenote_canales_altos;
+  assert.ok(!altos.spikes.some((s) => s.x === 1126), 'spikes no longer sit embedded in the chimney-top bridge');
+  const gruta = WORLD_ROOMS.cenote_gruta_verde;
+  const fosoExit = WORLD_ROOMS.foso_esmeralda.exits.find((e) => e.targetRoom === 'cenote_gruta_verde')!;
+  assert.ok(!fosoExit || topBelow(gruta, fosoExit.targetX, fosoExit.targetY + PHYSICS.playerHeight, 140) !== null);
+  assert.ok(gruta.platforms.some((p) => p.x === -40 && p.y === 740 && p.w === 320), 'Gruta west bank is raised above the pool surface');
+  const stream = WORLD_ROOMS.bosque_bambu.waterZones?.[0];
+  assert.ok(stream && stream.y === 740 && stream.h === 56, 'Bosque stream sits flush with its banks inside a carved bed');
+});
+
+test('Kenji sells the Ciudad del Bambú wares (and only there): stock per merchant, save-safe ids, grounded stall', async () => {
+  const { ACCESSORIES, FOOD, accessorySoldBy, foodSoldBy, SHOP_INFO } = await import('./world/accessories');
+  const { buildNpcDialoguePayload } = await import('./controller/worldInteractions');
+
+  const kenjiWares = ACCESSORIES.filter((a) => accessorySoldBy(a, 'kenji')).map((a) => a.id);
+  const kanWares = ACCESSORIES.filter((a) => accessorySoldBy(a, 'kan')).map((a) => a.id);
+  for (const id of ['omamoriCharm', 'bambooKasa', 'koiSash', 'chochinLantern', 'kitsuneMask']) {
+    assert.ok(kenjiWares.includes(id as never), `${id} is sold by Kenji`);
+    assert.ok(!kanWares.includes(id as never), `${id} is not sold by Kan`);
+  }
+  assert.ok(kenjiWares.includes('jadeMask'), 'Kenji also stocks the caravan jade mask');
+  assert.ok(ACCESSORIES.every((a) => typeof a.soldBy === 'string'), 'every accessory lists its seller');
+  assert.ok(FOOD.every((f) => typeof f.soldBy === 'string'), 'every food lists its seller');
+  assert.equal(new Set(ACCESSORIES.map((a) => a.id)).size, ACCESSORIES.length, 'no duplicate accessory ids');
+  assert.equal(new Set(FOOD.map((f) => f.id)).size, FOOD.length, 'no duplicate food ids');
+  for (const keeper of ['kan', 'kenji'] as const) {
+    assert.ok(ACCESSORIES.some((a) => accessorySoldBy(a, keeper)), `${keeper} sells at least one accessory`);
+    assert.ok(FOOD.some((f) => foodSoldBy(f, keeper)), `${keeper} sells at least one food`);
+    assert.ok(FOOD.filter((f) => foodSoldBy(f, keeper)).some((f) => f.restores === 'hp'), `${keeper} has a Vitalidad dish`);
+  }
+  assert.ok(SHOP_INFO.kenji.title.includes('Kenji') && SHOP_INFO.kan.title.includes('Kan'));
+
+  // No fourth wall: Kenji's stall lines and wares never name the player or the game
+  for (const text of [...SHOP_INFO.kenji.quotes, ...ACCESSORIES.flatMap((a) => [a.description, a.lore]), ...FOOD.map((f) => f.description)]) {
+    assert.ok(!/jugador|videojuego|pantalla|mandos|contrase[ñn]a/i.test(text), `shop text breaks the fourth wall: ${text}`);
+  }
+
+  // Kenji in the Ciudad del Bambú opens his stall and recommends the local crafts
+  const ciudad = WORLD_ROOMS.ciudad_bambu;
+  const kenji = ciudad.npcs!.find((n) => n.id === 'npc_cb_merchant')!;
+  assert.ok(kenji.isMerchant && kenji.x >= 2880 && kenji.x <= 3220, 'Kenji keeps his stall at the east end of the street');
+  const ctx = {
+    room: ciudad,
+    naureis: 150,
+    talkedNpcs: new Set<string>(),
+    npcFlags: new Set<string>(),
+    companion: null,
+    explorerRecruited: false,
+    starmakerChoice: 'none',
+    player: createInitialPlayer(kenji.x - 40, 712),
+    audio: new Proxy({}, { get: () => () => undefined }),
+  } as unknown as ControllerContext;
+  const dlg = buildNpcDialoguePayload(ctx, kenji, false);
+  const open = dlg.options?.find((o) => o.opensShop);
+  assert.ok(open && open.id === 'opt_shop_open', 'Kenji offers to open his shop');
+  const rec = dlg.options?.find((o) => o.id === 'opt_kenji_wares');
+  assert.ok(rec && rec.nextLines.some((l) => l.includes('Sora') && l.includes('Haru')), 'Kenji recommends Sora and Haru crafts');
+});
+
+test('The Avatar of the Flea speaks: far-away followers in the intro, a stele before the sanctuary, a one-time speech on yielding', async () => {
+  const { mistFleaIntroCaption, FLEA_AVATAR_RESPECT_LORE, FLEA_AVATAR_RESPECT_FLAG } = await import('./world/fleaLore');
+  const galeria = WORLD_ROOMS.galeria_raices_verdes;
+
+  // Intro: the Avatar addresses the pilgrim between the "mist" and "blades" beats
+  assert.equal(mistFleaIntroCaption(1)?.key, 'mist');
+  assert.equal(mistFleaIntroCaption(7.4), null, 'captions end before the curtain');
+  const avatarCaption = mistFleaIntroCaption(3)!;
+  assert.equal(avatarCaption.key, 'avatar');
+  assert.ok(avatarCaption.line?.includes('mar') && avatarCaption.line.includes('mis pasos'), 'the Avatar speaks during the intro');
+  assert.ok(mistFleaIntroCaption(5.5)?.line?.includes('baile'), 'the blades beat closes with a command, not a prayer');
+
+  // Stele in the Galería: followers in a far land, rehearsing without an answer
+  const stele = galeria.loreTablets.find((t) => t.id === 'lore_gal_discipulos')!;
+  assert.ok(stele, 'the followers stele stands in the Galería');
+  assert.ok(stele.x > 2120 && stele.x < 2310, 'between the brazier and the torii');
+  const steleText = stele.lines.join(' ');
+  for (const w of ['seguidores', 'tierra', 'escuelas', 'Avatar']) assert.ok(steleText.includes(w), `stele mentions ${w}`);
+
+  // On yielding: the pilgrim is no follower, and is recognised all the same
+  const speech = FLEA_AVATAR_RESPECT_LORE.lines.join(' ');
+  assert.ok(speech.includes('seguidores') && speech.includes('muy, muy lejana'), 'the Avatar tells of followers in a very far land');
+  assert.ok(speech.includes('Tú no me sigues'), 'the pilgrim is not one of them');
+  assert.ok(speech.includes('reconoce') && speech.includes('sables'), 'respect earned, blades handed over');
+  assert.equal(FLEA_AVATAR_RESPECT_LORE.kind, 'echo');
+  assert.equal(FLEA_AVATAR_RESPECT_FLAG, 'flea_avatar_respect');
+
+  // Canon and tone: a blade's memory, never a divine; no forbidden names, no fourth wall
+  for (const text of [speech, steleText, avatarCaption.line ?? '', mistFleaIntroCaption(5.5)?.line ?? '']) {
+    assert.ok(!/Eärendel|Earendel|星路/i.test(text), 'the distant name stays out of it');
+    assert.ok(!/jugador|videojuego|pantalla|mandos|contrase[ñn]a/i.test(text), 'no fourth wall');
+  }
+  assert.ok(!/dios|divinidad|reza|ador/i.test(steleText + speech), 'the Avatar neither asks for nor is a faith');
+});
+
+test('Arrangement: koto lead and plucks are separated in register and stereo, festival/parkour bass walks mid-bar, bamboo moods breathe (ma) and lean into B', async () => {
+  const { AtmosphericMusicDirector } = await import('./audio/musicEngine');
+  type Call = { note?: string; vel: number; pan?: number; step: number; bar: number };
+
+  // Minimal Web Audio stand-in: params accept ramps, sources fire onended on stop (voices free up)
+  const makeParam = () => ({
+    value: 0,
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    cancelScheduledValues() {},
+    setTargetAtTime() {},
+  });
+  const makeSource = () => ({
+    connect() { return this; },
+    disconnect() {},
+    start() {},
+    stop() { if (typeof this.onended === 'function') this.onended(); },
+    onended: null as (() => void) | null,
+  });
+  const node = () => ({ connect() { return this; }, disconnect() {}, gain: makeParam(), frequency: makeParam(), Q: makeParam(), pan: makeParam(), delayTime: makeParam(), type: '' });
+  const mockCtx = {
+    sampleRate: 44100,
+    currentTime: 0,
+    state: 'running',
+    createGain: node,
+    createBiquadFilter: node,
+    createStereoPanner: node,
+    createDelay: node,
+    createConvolver: () => node(),
+    createOscillator: () => ({ ...makeSource(), type: 'sine', frequency: makeParam(), detune: makeParam() }),
+    createBufferSource: () => ({ ...makeSource(), buffer: null, loop: false }),
+    createBuffer: () => ({ duration: 2, length: 88200, numberOfChannels: 1, getChannelData: () => new Float32Array(88200) }),
+    createDynamicsCompressor: () => ({ ...node(), threshold: makeParam(), knee: makeParam(), ratio: makeParam(), attack: makeParam(), release: makeParam() }),
+  } as unknown as BaseAudioContext;
+  const target = mockCtx.createGain();
+
+  interface Rig { director: InstanceType<typeof AtmosphericMusicDirector>; calls: Record<string, Call[]>; bars: Set<number> }
+  const rig = (mood: string): Rig => {
+    const director = new AtmosphericMusicDirector(mockCtx, target, () => false);
+    const d = director as unknown as Record<string, (...a: unknown[]) => void> & { rack: Record<string, (...a: unknown[]) => void> };
+    let step = 0;
+    let bar = 0;
+    const trigger = d.triggerStepInstruments.bind(director);
+    d.triggerStepInstruments = (...a: unknown[]) => {
+      step = a[3] as number;
+      bar = a[4] as number;
+      trigger(...a);
+    };
+    const calls: Record<string, Call[]> = {};
+    const bars = new Set<number>();
+    d.triggerStepInstruments = ((...a: unknown[]) => {
+      step = a[3] as number;
+      bar = a[4] as number;
+      bars.add(bar);
+      trigger(...a);
+    }) as (...a: unknown[]) => void;
+    for (const name of ['playKoto', 'playShakuhachi', 'playSubBass', 'playTaiko', 'playSuikinkutsu', 'playHyoshigi']) {
+      const orig = d.rack[name].bind(d.rack);
+      d.rack[name] = (...a: unknown[]) => {
+        const koto = name === 'playKoto';
+        const vel = (a[koto ? 3 : name === 'playHyoshigi' ? 1 : 3] as number | undefined) ?? 0;
+        (calls[name] ??= []).push({ note: a[0] as string | undefined, vel, pan: koto ? (a[4] as number | undefined) : undefined, step, bar });
+        orig(...a);
+      };
+    }
+    director.setMood(mood as never, true);
+    return { director, calls, bars };
+  };
+  const octave = (n: string): number => Number.parseInt(n.match(/\d+$/)?.[0] ?? '4', 10);
+
+  // ── Ciudad del Bambú (festival): 8 bars
+  const city = rig('bambooCity');
+  city.director.renderOfflineWindow(0.05, 8 * 16 * (60 / 112 / 2) + 0.5);
+  city.director.dispose();
+  const cityKoto = city.calls.playKoto ?? [];
+  const cityLead = cityKoto.filter((c) => c.pan === 0.2);
+  const cityArps = cityKoto.filter((c) => c.pan === -0.22);
+  assert.ok(city.bars.size >= 7, `rendered ${city.bars.size} bars`);
+  assert.ok(cityLead.length > 20 && cityArps.length > 20, 'both koto layers sound');
+  assert.ok(cityKoto.every((c) => c.pan === 0.2 || c.pan === -0.22), 'every koto call is placed in the stereo field');
+  assert.ok(cityArps.every((c) => octave(c.note!) <= 4), 'plucked accompaniment sits an octave under the lead');
+  assert.ok(cityLead.every((c) => octave(c.note!) >= 4), 'lead keeps its own register');
+  for (const b of city.bars) {
+    if (b % 8 === 3) assert.ok(!cityLead.some((c) => c.bar === b), `bar ${b} is a ma breath: no lead`);
+    else assert.ok(cityLead.some((c) => c.bar === b), `bar ${b} has a lead`);
+  }
+  assert.ok((city.calls.playSubBass ?? []).length >= 3 * city.bars.size - 2, 'bass walks twice more per bar');
+  const meanVel = (rows: Call[]): number => rows.reduce((s, c) => s + c.vel, 0) / Math.max(1, rows.length);
+  const secA = cityLead.filter((c) => Math.floor(c.bar / 4) % 2 === 0);
+  const secB = cityLead.filter((c) => Math.floor(c.bar / 4) % 2 === 1);
+  assert.ok(meanVel(secB) > meanVel(secA) + 0.03, `B section leans in (${meanVel(secB).toFixed(3)} > ${meanVel(secA).toFixed(3)})`);
+
+  // ── Salto de las Cascadas: same walk
+  const parkour = rig('cenoteParkour');
+  parkour.director.renderOfflineWindow(0.05, 4 * 16 * (60 / 120 / 2) + 0.5);
+  parkour.director.dispose();
+  assert.ok((parkour.calls.playSubBass ?? []).length >= 3 * parkour.bars.size - 2, 'parkour bass walks mid-bar');
+
+  // ── Bosque de Bambú: the valley holds its breath every 8th bar
+  const forest = rig('bambooForest');
+  forest.director.renderOfflineWindow(0.05, 8 * 16 * (60 / 72 / 2) + 0.5);
+  forest.director.dispose();
+  const shaku = forest.calls.playShakuhachi ?? [];
+  const forestKoto = forest.calls.playKoto ?? [];
+  assert.ok(shaku.length > 10, 'the shakuhachi sings');
+  for (const b of forest.bars) {
+    if (b % 8 === 7) {
+      assert.ok(!shaku.some((c) => c.bar === b) && !forestKoto.some((c) => c.bar === b), `bar ${b} is ma: only drone and space`);
+    }
+  }
+  assert.ok(forestKoto.every((c) => octave(c.note!) <= 4), 'valley plucks sit under the flute');
+});

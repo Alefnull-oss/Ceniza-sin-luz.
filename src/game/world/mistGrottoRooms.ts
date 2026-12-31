@@ -80,8 +80,8 @@ export const MIST_GROTTO_ROOMS: Record<MistGrottoRoomId, RoomDef> = {
         w: 240,
         h: 50,
         targetRoom: 'cenote_gruta_verde',
-        targetX: 1220,
-        targetY: 860,
+        targetX: 1030,
+        targetY: 858,
         direction: 'up',
       },
       {
@@ -222,6 +222,20 @@ export const MIST_GROTTO_ROOMS: Record<MistGrottoRoomId, RoomDef> = {
           'Solo quien resiste la niebla esmeralda merece empuñar 毒雾子母刀.',
         ],
       },
+      {
+        id: 'lore_gal_discipulos',
+        x: 2245,
+        y: 740,
+        title: 'Estela de los Discípulos Lejanos',
+        subtitle: 'Grabado por una caravana que cruzó el mar',
+        kind: 'bambooScroll',
+        lines: [
+          'Lejos, lejos de aquí,\nal otro lado del mar:\nsaltan igual que aquí.',
+          '«En una tierra cuya orilla no conocemos hay escuelas donde se repite la danza del acero perforado: paso a paso, cada estación, ante un yelmo vacío que nunca responde.»',
+          '«Sus seguidores jamás vieron al Avatar. Aprendieron de sombras suyas, de pulgas que beben niebla y saltan con dos filos. Y ensayan igual, aunque nadie les corrija.»',
+          '«El Avatar no pide fe ni la acepta. Solo pide que nadie baile mal en su presencia.»',
+        ],
+      },
     ],
     braziers: [
       { id: 'brazier_galeria_niebla', x: 2115, y: 740, name: 'Brasero de la Niebla Jade' },
@@ -242,7 +256,7 @@ export const MIST_GROTTO_ROOMS: Record<MistGrottoRoomId, RoomDef> = {
     ],
     gates: [],
     enemies: [
-      { id: 'e_gal_scarab_1', kind: 'crystalScarab', x: 1090, y: 700, patrolMinX: 950, patrolMaxX: 1320 },
+      { id: 'e_gal_scarab_1', kind: 'crystalScarab', x: 1090, y: 696, patrolMinX: 950, patrolMaxX: 1320 },
       { id: 'e_gal_mite_1', kind: 'crystalMite', x: 460, y: 716, patrolMinX: 180, patrolMaxX: 540 },
       { id: 'e_gal_mite_2', kind: 'crystalMite', x: 1760, y: 716, patrolMinX: 1560, patrolMaxX: 1920 },
     ],

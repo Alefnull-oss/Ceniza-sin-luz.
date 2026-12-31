@@ -1,4 +1,4 @@
-import type { CrumbleRuntimeState, HouseDeco, NpcDef, Platform, PropDeco } from '../types';
+import type { CrumbleRuntimeState, HouseDeco, NpcDef, Platform, PropDeco, RoomDef } from '../types';
 import type { DrawGlowFn, RenderState } from './types';
 
 type Ctx = CanvasRenderingContext2D;
@@ -294,7 +294,8 @@ export function drawBambooPlatform(
   ctx: Ctx,
   p: Platform,
   time: number,
-  crumbleState?: CrumbleRuntimeState
+  crumbleState?: CrumbleRuntimeState,
+  room?: Pick<RoomDef, 'waterZones'>
 ): boolean {
   if (
     p.kind !== 'mossystone' &&
@@ -423,14 +424,43 @@ export function drawBambooPlatform(
       ctx.fillStyle = '#9c7848';
       ctx.fillRect(sx, p.y, 4, p.h);
     }
-    ctx.strokeStyle = 'rgba(84,166,104,0.52)';
-    ctx.lineWidth = 2;
-    for (let vx = p.x + 22; vx < p.x + p.w - 18; vx += 64) {
-      const sway = Math.sin(time * 2.2 + vx * 0.04) * 4;
-      ctx.beginPath();
-      ctx.moveTo(vx, p.y + p.h);
-      ctx.quadraticCurveTo(vx + sway, p.y + p.h + 14, vx + sway * 1.4, p.y + p.h + 24);
-      ctx.stroke();
+    const plankBottom = p.y + p.h;
+    // A plank resting right on a pool is a raft: bamboo pontoon logs float on the surface
+    // instead of dangling roots into the water. Only when nothing grounds it (no supportsToY).
+    const pontoon = room?.waterZones?.find(
+      (wz) =>
+        wz.x + 8 < p.x + p.w && wz.x + wz.w - 8 > p.x && wz.y >= plankBottom - 4 && wz.y <= plankBottom + 40
+    );
+    if (pontoon) {
+      const floats = p.w <= 150 ? [p.x + 34, p.x + p.w - 34] : [p.x + 40, p.x + p.w * 0.5, p.x + p.w - 40];
+      for (const fx of floats) {
+        ctx.strokeStyle = '#3f6f3c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(fx, plankBottom - 2);
+        ctx.lineTo(fx, pontoon.y - 3);
+        ctx.stroke();
+        ctx.fillStyle = '#7db06a';
+        ctx.strokeStyle = '#24381f';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(fx, pontoon.y + 1, 26, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#9c7848';
+        ctx.fillRect(fx - 12, pontoon.y - 4, 3, 10);
+        ctx.fillRect(fx + 9, pontoon.y - 4, 3, 10);
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(84,166,104,0.52)';
+      ctx.lineWidth = 2;
+      for (let vx = p.x + 22; vx < p.x + p.w - 18; vx += 64) {
+        const sway = Math.sin(time * 2.2 + vx * 0.04) * 4;
+        ctx.beginPath();
+        ctx.moveTo(vx, p.y + p.h);
+        ctx.quadraticCurveTo(vx + sway, p.y + p.h + 14, vx + sway * 1.4, p.y + p.h + 24);
+        ctx.stroke();
+      }
     }
     ctx.restore();
     return true;
@@ -1202,7 +1232,7 @@ export function drawBambooProp(ctx: Ctx, prop: PropDeco, time: number, drawGlow:
     for (let i = 0; i < 4; i++) {
       const dir = i % 2 === 0 ? 1 : -1;
       const kx = Math.sin(time * (0.55 + i * 0.14) + i * 1.9) * (hw - 26);
-      const ky = 6 + (i % 2) * 5;
+      const ky = 7 + (i % 2) * 13 + Math.sin(time * 0.7 + i) * 2;
       ctx.save();
       ctx.translate(kx, ky);
       ctx.scale(dir, 1);
@@ -1819,7 +1849,7 @@ export function drawBambooAmbientCitizens(
           { minX: 1080, maxX: 1580, y: 760, speed: 28, phase: 2.1, v: 'beetleTeaMaster' as const, tint: '#466a58' },
           { minX: 1960, maxX: 2560, y: 760, speed: 40, phase: 1.2, v: 'beetleChild' as const, tint: '#6e8c48' },
           { minX: 2480, maxX: 3060, y: 760, speed: 30, phase: 3.7, v: 'beetleCitizen' as const, tint: '#6b4858' },
-          { minX: 1480, maxX: 2220, y: 760, speed: 36, phase: 5.0, v: 'beetleMerchant' as const, tint: '#643a2e' },
+          { minX: 1895, maxX: 2140, y: 760, speed: 36, phase: 5.0, v: 'beetleMerchant' as const, tint: '#643a2e' },
         ]
       : [
           { minX: 1480, maxX: 1700, y: 740, speed: 24, phase: 0.9, v: 'beetleCitizen' as const, tint: '#3c584e' },

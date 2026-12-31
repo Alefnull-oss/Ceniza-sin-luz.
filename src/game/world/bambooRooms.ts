@@ -48,6 +48,8 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
 
       // West entry terrace
       { x: -40, y: 650, w: 300, h: 370, kind: 'mossystone' },
+      // Mossy islet at the waterline: the entry bounce drum stands on stone, not on water
+      { x: 260, y: 912, w: 134, h: 108, kind: 'mossystone' },
 
       // STAGE 1: Crumbling mossy stepping stones + bounce recovery over emerald pool (x=360..1080)
       { x: 390, y: 620, w: 104, h: 24, kind: 'mossystone', oneWay: true, id: 'cr_altos_1', crumble: true, crumbleDelay: 0.65 },
@@ -90,7 +92,7 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { x: 3660, y: 470, w: 170, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 700 },
     ],
     bouncePads: [
-      { id: 'bp_altos_entry', x: 304, y: 898, w: 72, power: 880 },
+      { id: 'bp_altos_entry', x: 304, y: 890, w: 72, power: 980 },
       { id: 'bp_altos_mid', x: 1806, y: 538, w: 68, power: 890 },
       { id: 'bp_altos_secret', x: 2248, y: 593, w: 72, power: 920 },
       { id: 'bp_altos_final', x: 2910, y: 473, w: 68, power: 840 },
@@ -102,7 +104,6 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
     breakableWalls: [],
     spikes: [
       { x: 604, y: 740, w: 152, h: 20, orientation: 'up', pogoable: true },
-      { x: 1126, y: 220, w: 42, h: 20, orientation: 'up', pogoable: true },
       { x: 1930, y: 840, w: 1080, h: 20, orientation: 'up', pogoable: true },
       { x: 2472, y: 380, w: 48, h: 20, orientation: 'up', pogoable: true },
       { x: 3630, y: 680, w: 60, h: 20, orientation: 'up', pogoable: true },
@@ -187,6 +188,7 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { x: 110, y: 650, kind: 'cenoteReed', scale: 1.25 },
       { x: 185, y: 650, kind: 'crimsonCaveCrystal', scale: 0.9 },
       { x: 310, y: 46, kind: 'cenoteWaterfall', scale: 1.25 },
+      { x: 272, y: 912, kind: 'cenoteReed', scale: 0.85 },
       { x: 470, y: 920, kind: 'cenoteLily', scale: 1.15 },
       { x: 540, y: 46, kind: 'hangingMossCurtain', height: 135 },
       { x: 860, y: 920, kind: 'cenoteLily', scale: 1.0 },
@@ -233,8 +235,8 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       // Floor split by deep sinkhole shaft x=1120..1360 leading down to Foso Esmeralda
       { x: -40, y: 950, w: 1160, h: 110, kind: 'mossystone' },
       { x: 1360, y: 950, w: 1400, h: 110, kind: 'mossystone' },
-      { x: -40, y: 840, w: 320, h: 110, kind: 'mossystone' },
-      { x: 560, y: 740, w: 190, h: 22, kind: 'bamboobridge', oneWay: true },
+      { x: -40, y: 740, w: 320, h: 210, kind: 'mossystone' },
+      { x: 560, y: 714, w: 190, h: 22, kind: 'bamboobridge', oneWay: true },
       { x: 980, y: 690, w: 260, h: 24, kind: 'mossystone', oneWay: true },
       { x: 1090, y: 525, w: 210, h: 22, kind: 'bamboobridge', oneWay: true },
       { x: 1070, y: 360, w: 220, h: 22, kind: 'bamboobridge', oneWay: true },
@@ -324,8 +326,8 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { id: 'e_gruta_mite_1', kind: 'crystalMite', x: 2430, y: 736, patrolMinX: 2295, patrolMaxX: 2595 },
     ],
     props: [
-      { x: 140, y: 840, kind: 'cenoteReed', scale: 1.3 },
-      { x: 220, y: 840, kind: 'crimsonCaveCrystal', scale: 0.85 },
+      { x: 120, y: 740, kind: 'cenoteReed', scale: 1.3 },
+      { x: 210, y: 740, kind: 'crimsonCaveCrystal', scale: 0.85 },
       { x: 420, y: 50, kind: 'cenoteWaterfall', scale: 1.35 },
       { x: 640, y: 760, kind: 'cenoteLily', scale: 1.15 },
       { x: 780, y: 50, kind: 'hangingMossCurtain', height: 120 },
@@ -366,17 +368,20 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { x: -40, y: 740, w: 60, h: 280, kind: 'mossystone' },
       { x: 3380, y: 0, w: 80, h: 540, kind: 'tatamistone' },
       { x: 3380, y: 740, w: 80, h: 280, kind: 'tatamistone' },
-      { x: -40, y: 740, w: 3520, h: 260, kind: 'mossystone' },
+      // Floor split by the stream bed (x=760..1180): water sits flush with both banks
+      { x: -40, y: 740, w: 800, h: 260, kind: 'mossystone' },
+      { x: 1180, y: 740, w: 2300, h: 260, kind: 'mossystone' },
+      { x: 760, y: 796, w: 420, h: 204, kind: 'mossystone' },
       // All elevated bamboo/wood walkways grounded with cedar/bamboo support stilts!
       { x: 460, y: 610, w: 260, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 740 },
-      { x: 860, y: 520, w: 280, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 718 },
+      { x: 860, y: 520, w: 280, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 796 },
       { x: 1185, y: 600, w: 215, h: 22, kind: 'japanesewood', oneWay: true, supportsToY: 740 },
       { x: 1860, y: 585, w: 280, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 740 },
       { x: 2220, y: 495, w: 260, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 740 },
       { x: 2940, y: 600, w: 260, h: 22, kind: 'japanesewood', oneWay: true, supportsToY: 740 },
     ],
     waterZones: [
-      { id: 'wz_bosque_stream', x: 760, y: 716, w: 540, h: 32, kind: 'cenote', flowVx: 60 },
+      { id: 'wz_bosque_stream', x: 760, y: 740, w: 420, h: 56, kind: 'cenote', flowVx: 60 },
     ],
     breakableWalls: [],
     spikes: [],
@@ -461,9 +466,11 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { x: 390, y: 740, kind: 'bambooGrove', scale: 1.2 },
       { x: 560, y: 740, kind: 'stoneLantern', scale: 1.0 },
       { x: 690, y: 740, kind: 'crimsonCaveCrystal', scale: 0.78 },
-      { x: 1030, y: 740, kind: 'woodenArchBridge', width: 560 },
-      { x: 1060, y: 718, kind: 'cenoteLily', scale: 0.95 },
-      { x: 1210, y: 718, kind: 'cenoteLily', scale: 0.8 },
+      { x: 970, y: 740, kind: 'woodenArchBridge', width: 460 },
+      { x: 820, y: 740, kind: 'cenoteLily', scale: 0.9 },
+      { x: 1095, y: 740, kind: 'cenoteLily', scale: 0.8 },
+      { x: 756, y: 740, kind: 'cenoteReed', scale: 0.95 },
+      { x: 1150, y: 740, kind: 'cenoteReed', scale: 0.8, flip: true },
       { x: 1320, y: 740, kind: 'shishiOdoshi', scale: 1.02 },
       { x: 1412, y: 740, kind: 'teaBench', scale: 0.9 },
       { x: 1730, y: 740, kind: 'sakeBarrels', scale: 0.85 },
@@ -637,14 +644,20 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { x: -40, y: 0, w: 60, h: 560, kind: 'tatamistone' },
       { x: -40, y: 760, w: 60, h: 260, kind: 'tatamistone' },
       { x: 3380, y: 0, w: 80, h: 980, kind: 'tatamistone' },
-      { x: -40, y: 760, w: 3520, h: 260, kind: 'tatamistone' },
+      // Street split by the recessed koi pond (x=1650..1880): water flush with the pavement
+      { x: -40, y: 760, w: 1690, h: 260, kind: 'tatamistone' },
+      { x: 1880, y: 760, w: 1600, h: 260, kind: 'tatamistone' },
+      { x: 1650, y: 812, w: 230, h: 208, kind: 'tatamistone' },
       // Grounded elevated wooden verandas with cedar support pillars!
       { x: 420, y: 580, w: 280, h: 22, kind: 'japanesewood', oneWay: true, supportsToY: 760 },
       { x: 1180, y: 565, w: 360, h: 22, kind: 'japanesewood', oneWay: true, supportsToY: 760 },
-      { x: 1840, y: 530, w: 380, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 760 },
+      // Pagoda balcony: kept east of the pond so every stilt stands on the street
+      { x: 1885, y: 530, w: 335, h: 22, kind: 'bamboobridge', oneWay: true, supportsToY: 760 },
       { x: 2440, y: 575, w: 300, h: 22, kind: 'japanesewood', oneWay: true, supportsToY: 760 },
     ],
-    waterZones: [],
+    waterZones: [
+      { id: 'wz_cb_koi_pond', x: 1655, y: 760, w: 220, h: 52, kind: 'cenote', flowVx: 0 },
+    ],
     breakableWalls: [],
     spikes: [],
     exits: [
@@ -790,8 +803,10 @@ export const BAMBOO_ROOMS: Record<BambooExpansionRoomId, RoomDef> = {
       { x: 1280, y: 760, kind: 'teaBench', scale: 1.0 },
       { x: 1335, y: 760, kind: 'norenArch', scale: 1.0 },
       { x: 1495, y: 760, kind: 'teaCart', scale: 1.04 },
-      { x: 1645, y: 760, kind: 'shishiOdoshi', scale: 0.96 },
+      { x: 1618, y: 760, kind: 'shishiOdoshi', scale: 0.96 },
       { x: 1765, y: 760, kind: 'koiBridge', width: 210 },
+      { x: 1690, y: 760, kind: 'cenoteLily', scale: 0.7 },
+      { x: 1840, y: 760, kind: 'cenoteLily', scale: 0.6 },
       { x: 1860, y: 390, kind: 'chochinString', width: 420, height: 370 },
       { x: 2150, y: 760, kind: 'crimsonCaveCrystal', scale: 0.72 },
       { x: 2235, y: 760, kind: 'sakuraTree', scale: 1.24 },

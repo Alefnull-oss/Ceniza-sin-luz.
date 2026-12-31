@@ -7,6 +7,13 @@ import {
   drawJadeMaskAccessory,
   drawSaltHatAccessory,
 } from './accessoryRenderer';
+import {
+  drawBambooKasaAccessory,
+  drawChochinLanternAccessory,
+  drawKitsuneMaskAccessory,
+  drawKoiSashAccessory,
+  drawOmamoriAccessory,
+} from './bambooAccessoryRenderer';
 
 /**
  * Water poses: the pilgrim swimming / soaking and the Explorer paddling on the surface.
@@ -205,6 +212,15 @@ export function drawSwimmingPilgrim(
       ctx.fillStyle = '#efe0b8';
       ctx.fillRect(1, 0, 3.5, 4);
     }
+    if (accessory === 'koiSash') {
+      ctx.save();
+      ctx.translate(0, 12);
+      drawKoiSashAccessory(ctx, 0, time, 0, flash);
+      ctx.restore();
+    }
+    if (accessory === 'omamoriCharm') {
+      drawOmamoriAccessory(ctx, time, -7, 4, Math.sin(stroke * 0.5) * 1.4, 0.9, flash);
+    }
 
     // Sword strapped along the back, hilt poking out behind the shoulders
     ctx.save();
@@ -295,6 +311,18 @@ export function drawSwimmingPilgrim(
       if (accessory === 'antennaCopper') {
         drawCopperAntennaAccessory(ctx, drawGlow, 0, time, p.vx * p.facing, flash, -2, -13);
       }
+      if (accessory === 'bambooKasa') {
+        ctx.save();
+        ctx.translate(4.5, 35.5);
+        drawBambooKasaAccessory(ctx, 0, time, p.vx * p.facing, flash);
+        ctx.restore();
+      }
+      if (accessory === 'kitsuneMask') {
+        ctx.save();
+        ctx.translate(1.5, 37.5);
+        drawKitsuneMaskAccessory(ctx, 0, time, flash);
+        ctx.restore();
+      }
     }
     ctx.restore();
     ctx.restore();
@@ -354,6 +382,9 @@ export function drawSwimmingPilgrim(
   ctx.stroke();
   if (accessory === 'fireflyLantern' && !flash) {
     drawFireflyLanternAccessory(ctx, drawGlow, time, -10, -10, Math.sin(time * 2.6) * 1.8, 0.9);
+  }
+  if (accessory === 'chochinLantern' && !flash) {
+    drawChochinLanternAccessory(ctx, drawGlow, time, -10, -10, Math.sin(time * 2.6) * 1.8, 0.9);
   }
   ctx.restore();
 
@@ -435,6 +466,22 @@ export function drawSoakingPilgrim(
   }
   if (accessory === 'antennaCopper') {
     drawCopperAntennaAccessory(ctx, drawGlow, 0, time, 0, false, -2, -13);
+  }
+  // Bamboo-city wares float along with the pilgrim
+  if (accessory === 'bambooKasa') {
+    ctx.save();
+    ctx.translate(4.5, 35.5);
+    drawBambooKasaAccessory(ctx, 0, time, 0);
+    ctx.restore();
+  }
+  if (accessory === 'kitsuneMask') {
+    ctx.save();
+    ctx.translate(1.5, 37.5);
+    drawKitsuneMaskAccessory(ctx, 0, time);
+    ctx.restore();
+  }
+  if (accessory === 'chochinLantern') {
+    drawChochinLanternAccessory(ctx, drawGlow, time, -13, -2, Math.sin(time * 2.1) * 1.4, 0.86);
   }
   ctx.restore();
   drawSurfaceRipples(ctx, cx, waterY + 1, time, 24, 0.4, '#ffe6cf', 1.9);

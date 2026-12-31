@@ -333,7 +333,7 @@ export function drawPlatforms(
   patterns: ReturnType<ArtTextureLibrary['getPatterns']>
 ): void {
   for (const p of state.room.platforms) {
-    if (drawBambooPlatform(ctx, p, state.time, p.id ? state.crumbleStates?.[p.id] : undefined)) continue;
+    if (drawBambooPlatform(ctx, p, state.time, p.id ? state.crumbleStates?.[p.id] : undefined, state.room)) continue;
     if (p.kind === 'obsidian') {
       ctx.fillStyle = patterns.obsidian ?? '#090a0f';
       ctx.fillRect(p.x, p.y, p.w, p.h);

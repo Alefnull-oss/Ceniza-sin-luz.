@@ -121,6 +121,12 @@ export function drawWaterZones(
         grad.addColorStop(0.28, 'rgba(20, 122, 138, 0.68)');
         grad.addColorStop(1, 'rgba(5, 34, 48, 0.92)');
       }
+      const inCarvedBed = state.room.biome === 'bambooForest' || state.room.biome === 'bambooCity';
+      if (inCarvedBed) {
+        // Stream / koi pond inside carved stone: an opaque bed keeps the bamboo backdrop from showing through
+        ctx.fillStyle = '#0b2226';
+        ctx.fillRect(wz.x, wz.y, wz.w, wz.h);
+      }
       ctx.fillStyle = grad;
       ctx.fillRect(wz.x, wz.y, wz.w, wz.h);
 

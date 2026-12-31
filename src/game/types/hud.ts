@@ -1,4 +1,4 @@
-import type { AccessoryId, ActiveDialogue, EndReason, GamePhase, LoreTablet, PickupKind, RoomId, StarmakerChoice, WeaponId } from './world';
+import type { AccessoryId, ActiveDialogue, ShopKeeper, EndReason, GamePhase, LoreTablet, PickupKind, RoomId, StarmakerChoice, WeaponId } from './world';
 
 export interface SaveData {
   version: number;
@@ -128,6 +128,8 @@ export interface HudSnapshot {
   equippedAccessory: AccessoryId | null;
   /** True while a merchant's shop panel is open */
   shopOpen: boolean;
+  /** Whose stall is open (decides the stock shown) */
+  shopKeeper: ShopKeeper;
   /** True while the pilgrim and the Explorer are soaking in a hot spring */
   soaking: boolean;
   bambooBossDefeated: boolean;

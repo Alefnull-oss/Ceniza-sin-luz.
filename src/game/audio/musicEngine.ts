@@ -813,6 +813,15 @@ export class AtmosphericMusicDirector {
       }
     }
 
+    // Matsuri bass walk: the festival street and the cascade run move their bass mid-bar
+    // (octave on the half-bar, fifth on the last beat) instead of one root per bar.
+    if ((this.mood === 'bambooCity' || this.mood === 'cenoteParkour') && (step === 8 || step === 12)) {
+      const walk = step === 8 ? Note.transpose(harmony.bassNote, '8P') : Note.transpose(harmony.bassNote, '5P');
+      if (walk) {
+        this.rack.playSubBass(walk, stepSec * 3.2, time, humanizeVelocity(0.52, step, bar, 0.06));
+      }
+    }
+
     // 2. Boss Cello Staccato Ostinato OR Fierce Koto/Shamisen Ostinato for Kurokabu!
     if (isBoss && step % 2 === 0) {
       const ostinatoPool = harmony.padVoicing;
@@ -934,17 +943,21 @@ export class AtmosphericMusicDirector {
       this.mood === 'mistFleaBoss';
     const melodyRow = sectionB ? profile.melodyB : profile.melodyA;
     const deg = melodyRow[step % melodyRow.length];
-    if (deg !== null && deg !== undefined) {
+    // Ma (間): the bamboo moods fall silent at the end of each 8-bar phrase so the drone is heard
+    const maBar =
+      (this.mood === 'bambooForest' && bar % 8 === 7) || (this.mood === 'bambooCity' && bar % 8 === 3);
+    if (deg !== null && deg !== undefined && !maBar) {
       const restBar = (this.mood === 'desert' || this.mood === 'depths') && bar % 8 === 7;
       if (!restBar) {
         const note = pickScaleNote(harmony.scaleNotes, deg);
-        const vel = humanizeVelocity(isBoss ? 0.82 : 0.72, step, bar, 0.1);
+        // B sections lean in a little harder than A
+        const vel = humanizeVelocity(isBoss ? 0.82 : sectionB ? 0.77 : 0.71, step, bar, 0.1);
         const dur = isBoss ? stepSec * 0.9 : step % 4 === 0 ? stepSec * 3.2 : stepSec * 2.1;
 
         if (this.mood === 'bambooForest') {
           this.rack.playShakuhachi(note, dur * 1.3, time, vel * 0.95);
         } else if (this.mood === 'bambooCity') {
-          this.rack.playKoto(note, dur * 0.78, time, vel);
+          this.rack.playKoto(note, dur * 0.78, time, vel, 0.2);
           if (step % 8 === 0) {
             this.rack.playShakuhachi(note, stepSec * 4.2, time + 0.012, vel * 0.66);
           }
@@ -964,7 +977,7 @@ export class AtmosphericMusicDirector {
             );
           }
         } else if (this.mood === 'cenoteParkour') {
-          this.rack.playKoto(note, stepSec * 0.82, time, vel * 0.86);
+          this.rack.playKoto(note, stepSec * 0.82, time, vel * 0.86, 0.2);
         } else {
           this.rack.playPiano(note, dur, time, vel);
         }
@@ -979,12 +992,15 @@ export class AtmosphericMusicDirector {
     }
 
     // 4. Polyphonic Koto Plucks (Japanese/Parkour) OR Desert Harp
-    if (profile.harpPulse[step % profile.harpPulse.length] === 1) {
+    const arpRest = maBar && this.mood === 'bambooForest';
+    if (!arpRest && profile.harpPulse[step % profile.harpPulse.length] === 1) {
       const arpNote = harmony.arpNotes[this.harpCursor % harmony.arpNotes.length];
       this.harpCursor += 1;
       const harpVel = humanizeVelocity(0.62, step, bar, 0.09);
       if (isJapaneseMood) {
-        this.rack.playKoto(arpNote, stepSec * 1.6, time + 0.006, harpVel * 0.86);
+        // Accompaniment sits an octave below the lead and to its left: same timbre, no masking
+        const lowArp = Note.transpose(arpNote, '-8P') ?? arpNote;
+        this.rack.playKoto(lowArp, stepSec * 1.6, time + 0.006, harpVel * 0.86, -0.22);
       } else {
         this.rack.playHarp(arpNote, stepSec * 2.4, time + 0.008, harpVel);
       }

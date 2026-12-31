@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mistFleaIntroCaption, type MistFleaIntroCaption } from '../world/fleaLore';
 
-export interface MistFleaCaption {
-  subtitle?: string;
-  title: string;
-}
+export type MistFleaCaption = Omit<MistFleaIntroCaption, 'key'>;
 
 export interface MistFleaIntroCallbacks {
   onCaptionChange: (caption: MistFleaCaption | null) => void;
@@ -760,21 +758,10 @@ export class MistFleaIntroScene {
     const fadeOut = t > this.duration - 0.85 ? (t - (this.duration - 0.85)) / 0.85 : 0;
     this.callbacks.onFadeChange(Math.max(fadeIn, fadeOut));
 
-    if (t < 2.2) {
-      this.updateCaption('mist', {
-        subtitle: 'Santuario de la Niebla Venenosa',
-        title: 'La niebla cobra voluntad…',
-      });
-    } else if (t < 4.7) {
-      this.updateCaption('avatar', {
-        subtitle: 'Espíritu de la Pulga',
-        title: 'Danzante de acero perforado',
-      });
-    } else if (t < this.duration - 0.6) {
-      this.updateCaption('blades', {
-        subtitle: 'Dú wù zǐ mǔ dāo',
-        title: '毒雾子母刀',
-      });
+    const caption = mistFleaIntroCaption(t, this.duration);
+    if (caption) {
+      const { key, ...data } = caption;
+      this.updateCaption(key, data);
     } else {
       this.updateCaption('none', null);
     }

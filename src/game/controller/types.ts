@@ -4,6 +4,7 @@ import type {
   AccessoryId,
   ActiveDialogue,
   BossState,
+  ShopKeeper,
   BouncePadRuntimeState,
   CompanionState,
   CrumbleRuntimeState,
@@ -96,6 +97,8 @@ export interface ControllerContext {
   shopOpen: boolean;
   /** Naureis coins carried */
   naureis: number;
+  /** Whose stall is open (Kenji in the Ciudad del Bambú, Kan elsewhere) */
+  shopKeeper: ShopKeeper;
   /** Owned cosmetic accessories */
   accessories: Set<AccessoryId>;
   equippedAccessory: AccessoryId | null;

@@ -148,6 +148,7 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     accessories: Array.from(ctx.accessories),
     equippedAccessory: ctx.equippedAccessory,
     shopOpen: ctx.shopOpen,
+    shopKeeper: ctx.shopKeeper,
     soaking: Boolean(ctx.player.soaking),
     bambooBossDefeated: ctx.bambooBossDefeated,
     fleaBossDefeated: ctx.fleaBossDefeated,

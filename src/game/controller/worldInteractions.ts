@@ -351,6 +351,15 @@ function buildMerchantDialogue(ctx: ControllerContext, npc: NpcDef, alreadyTalke
           opensShop: true,
           nextLines: ['Toma lo que necesites para el camino.'],
         },
+        {
+          id: 'opt_kenji_wares',
+          label: '¿Qué me recomiendas de tu tierra?',
+          nextSubtitle: 'Recomendación del mercader',
+          nextLines: [
+            'La faja de carpa la teje Sora; el farol lo pega Haru; la kasa es de caña tierna. Nada de eso hace milagros: por eso lo vendo barato y duermo bien.',
+            'Y si te cuelgas la careta de zorro, no es para disfrazarte de nada. Es para acordarte de que un papel con cara también asusta, si lo miran con prisa.',
+          ],
+        },
       ],
     };
   }

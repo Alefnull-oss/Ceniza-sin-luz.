@@ -19,7 +19,7 @@ export interface MusicInstrumentRack {
   playSandBrush(duration: number, time: number, velocity: number): void;
   playReedPulse(note: string, duration: number, time: number, velocity: number): void;
   playTranscendentLead(note: string, duration: number, time: number, velocity: number): void;
-  playKoto(note: string, duration: number, time: number, velocity: number): void;
+  playKoto(note: string, duration: number, time: number, velocity: number, panBias?: number): void;
   playShakuhachi(note: string, duration: number, time: number, velocity: number): void;
   playTaiko(note: string, duration: number, time: number, velocity: number): void;
   playHyoshigi(time: number, velocity: number): void;
@@ -987,7 +987,7 @@ export function createMusicInstrumentRack(
       osc2.stop(stopTime + 0.05);
     },
 
-    playKoto(note, duration, time, velocity) {
+    playKoto(note, duration, time, velocity, panBias?) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
       const t0 = Math.max(rawCtx.currentTime + 0.005, time);
       const dur = Math.max(0.18, Math.min(2.6, duration));
@@ -1026,7 +1026,11 @@ export function createMusicInstrumentRack(
       env.gain.exponentialRampToValueAtTime(Math.max(0.0001, amp * 0.34), t0 + 0.14);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-      const pan = createPanNode(rawCtx, (Math.random() - 0.5) * 0.42);
+      // Without a bias the plucks scatter across the stage; with one they keep their place in the mix
+      const pan = createPanNode(
+        rawCtx,
+        panBias === undefined ? (Math.random() - 0.5) * 0.42 : Math.max(-0.8, Math.min(0.8, panBias + (Math.random() - 0.5) * 0.16))
+      );
       osc.connect(bodyLp);
       oscTri.connect(triGain);
       triGain.connect(bodyLp);

@@ -10,6 +10,13 @@ import {
   drawJadeMaskAccessory,
   drawSaltHatAccessory,
 } from './accessoryRenderer';
+import {
+  drawBambooKasaAccessory,
+  drawChochinLanternAccessory,
+  drawKitsuneMaskAccessory,
+  drawKoiSashAccessory,
+  drawOmamoriAccessory,
+} from './bambooAccessoryRenderer';
 import { drawPerforatedDaoSaber } from './mistFleaRenderer';
 
 export function drawDashGhost(
@@ -898,6 +905,17 @@ export function drawPlayer(
       const swing = Math.sin(time * 3.2 + p.walkDistance * 0.03) * 2.4;
       drawFireflyLanternAccessory(ctx, drawGlow, time, -11, -27 + gaitBob + sitDrop, swing, 1);
     }
+    // Wares of the Ciudad del Bambú (Mercader Kenji)
+    if (accessory === 'chochinLantern') {
+      const swing = Math.sin(time * 2.7 + p.walkDistance * 0.03) * 2.2;
+      drawChochinLanternAccessory(ctx, drawGlow, time, -11, -27 + gaitBob + sitDrop, swing, 1, flash);
+    }
+    if (accessory === 'koiSash') {
+      drawKoiSashAccessory(ctx, gaitBob + sitDrop, time, p.vx * p.facing, flash);
+    }
+    if (accessory === 'omamoriCharm') {
+      drawOmamoriAccessory(ctx, time, -8, -16 + gaitBob + sitDrop, Math.sin(time * 3.4 + p.walkDistance * 0.04) * 1.6, 1, flash);
+    }
   }
 
   const hoodBob = gaitBob + sitDrop;
@@ -977,6 +995,12 @@ export function drawPlayer(
   }
   if (accessory === 'antennaCopper') {
     drawCopperAntennaAccessory(ctx, drawGlow, hoodBob, time, p.vx * p.facing, flash, -6, -50);
+  }
+  if (accessory === 'bambooKasa' && !flash) {
+    drawBambooKasaAccessory(ctx, hoodBob, time, p.vx * p.facing);
+  }
+  if (accessory === 'kitsuneMask') {
+    drawKitsuneMaskAccessory(ctx, hoodBob, time, flash);
   }
   ctx.restore();
 

@@ -331,13 +331,33 @@ export interface DialogueOption {
 }
 
 /** Cosmetic accessory sold by the merchants; drawn on the pilgrim, equipped from the inventory */
-export type AccessoryId = 'antennaCopper' | 'saltHat' | 'fireflyLantern' | 'ashCloak' | 'jadeMask';
+export type AccessoryId =
+  | 'antennaCopper'
+  | 'saltHat'
+  | 'fireflyLantern'
+  | 'ashCloak'
+  | 'jadeMask'
+  // Ciudad del Bambú (Mercader Kenji)
+  | 'omamoriCharm'
+  | 'bambooKasa'
+  | 'koiSash'
+  | 'chochinLantern'
+  | 'kitsuneMask';
+
+/** Merchants that keep a shop; each ware lists who sells it */
+export type ShopKeeper = 'kan' | 'kenji';
+
+export type AccessoryKind = 'Accesorio · Cabeza' | 'Accesorio · Espalda' | 'Accesorio · Manto' | 'Accesorio · Rostro' | 'Accesorio · Cintura';
+
+export type FoodId = 'saltBread' | 'vetHoneyRoll' | 'ashBroth' | 'bambooDango' | 'bambooTea' | 'takenokoBowl';
 
 export interface AccessoryDef {
   id: AccessoryId;
   name: string;
-  kind: 'Accesorio · Cabeza' | 'Accesorio · Espalda' | 'Accesorio · Manto' | 'Accesorio · Rostro';
+  kind: AccessoryKind;
   price: number;
+  /** Whose stall carries it (`both` = caravan goods stocked by Kan and Kenji alike) */
+  soldBy: ShopKeeper | 'both';
   description: string;
   lore: string;
 }
