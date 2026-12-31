@@ -306,7 +306,18 @@ export interface BossState {
   /** Subtle cape trail points */
   capePoints?: { x: number; y: number }[];
   /** Afterimage ghost silhouettes for lightning-fast flea lunges */
-  mistGhosts?: { x: number; y: number; facing: 1 | -1; alpha: number; spin: number }[];
+  mistGhosts?: {
+    x: number;
+    y: number;
+    facing: 1 | -1;
+    alpha: number;
+    spin: number;
+    motherAngle?: number;
+    sonAngle?: number;
+    crouch?: number;
+    danceLean?: number;
+    bodyTilt?: number;
+  }[];
   /** Floating dual saber animation factor during respect/defeat */
   respectTimer?: number;
   /** Independent Mother (mǔ dāo) & Son (zǐ dāo) arm/blade angles for fluid blade-dance */
@@ -314,6 +325,17 @@ export interface BossState {
   sonAngle?: number;
   targetMotherAngle?: number;
   targetSonAngle?: number;
+  /** Angular velocities for springy swing overshoot & wrist whip */
+  motherVel?: number;
+  sonVel?: number;
+  /** Smoothly interpolated head pitch & rhythmic footwork bounce */
+  headTilt?: number;
+  strideBounce?: number;
+  /** Continuous saber-tip ribbon histories for fluid motion streaks */
+  bladeTrails?: {
+    mother: { x: number; y: number; alpha: number }[];
+    son: { x: number; y: number; alpha: number }[];
+  };
   /** Smooth squash-and-stretch multipliers for fluid acrobatic leaps & strikes */
   squashX?: number;
   squashY?: number;
@@ -338,6 +360,12 @@ export interface BossState {
     maxLife: number;
     width: number;
     flip?: boolean;
+    tilt?: number;
+    scaleY?: number;
+    vx?: number;
+    vy?: number;
+    seed?: number;
+    spinRate?: number;
   }[];
   /** Expanding spatial blade-cut waves emitted during unbreakable stationary stance */
   expandingCuts?: {

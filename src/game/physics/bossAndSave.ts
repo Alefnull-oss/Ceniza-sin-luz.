@@ -165,15 +165,20 @@ export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossSt
       sonAngle: -0.55,
       targetMotherAngle: 0.25,
       targetSonAngle: -0.55,
+      motherVel: 0,
+      sonVel: 0,
+      headTilt: 0,
+      strideBounce: 0,
+      bladeTrails: { mother: [], son: [] },
       squashX: 1,
       squashY: 1,
       danceLean: 0,
       spinPhase: 0,
       slashRibbons: [],
       expandingCuts: [],
-      capePoints: Array.from({ length: 8 }, (_, i) => ({
-        x: startX + 31 + i * 10,
-        y: startY + 34 + i * 4,
+      capePoints: Array.from({ length: 10 }, (_, i) => ({
+        x: startX + 31 + i * 7.5,
+        y: startY + 34 + i * 3.2,
       })),
       mistGhosts: [],
     };

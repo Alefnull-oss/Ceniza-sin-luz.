@@ -11,11 +11,30 @@ function setTargetBlades(b: BossState, mother: number, son: number): void {
   b.targetSonAngle = son;
 }
 
+function whipBlades(
+  b: BossState,
+  startMother: number,
+  startSon: number,
+  endMother: number,
+  endSon: number,
+  whipImpulse = 16
+): void {
+  b.motherAngle = startMother;
+  b.sonAngle = startSon;
+  b.targetMotherAngle = endMother;
+  b.targetSonAngle = endSon;
+  b.motherVel = Math.sign(endMother - startMother || 1) * whipImpulse;
+  b.sonVel = Math.sign(endSon - startSon || -1) * whipImpulse;
+}
+
 function snapBlades(b: BossState, mother: number, son: number): void {
-  b.motherAngle = mother;
-  b.sonAngle = son;
+  // Whip smoothly from current blade position with crisp martial follow-through
+  const curM = b.motherAngle ?? mother;
+  const curS = b.sonAngle ?? son;
   b.targetMotherAngle = mother;
   b.targetSonAngle = son;
+  b.motherVel = (mother - curM) * 14;
+  b.sonVel = (son - curS) * 14;
 }
 
 function setSquash(b: BossState, sx: number, sy: number): void {
@@ -57,13 +76,18 @@ function emitBossArc(
     duration?: number;
     width?: number;
     flip?: boolean;
+    tilt?: number;
+    scaleY?: number;
+    vx?: number;
+    vy?: number;
+    spinRate?: number;
   }
 ): void {
   if (!b.slashRibbons) b.slashRibbons = [];
-  if (b.slashRibbons.length >= 14) b.slashRibbons.shift();
+  if (b.slashRibbons.length >= 16) b.slashRibbons.shift();
   const cx = b.x + b.w * 0.5 + (opts.dx ?? 0) * b.facing;
   const cy = b.y + b.h * 0.46 + (opts.dy ?? 0);
-  const maxLife = opts.duration ?? 0.32;
+  const maxLife = opts.duration ?? 0.36;
   b.slashRibbons.push({
     x: cx,
     y: cy,
@@ -74,8 +98,14 @@ function emitBossArc(
     glowColor: opts.glowColor,
     life: maxLife,
     maxLife,
-    width: opts.width ?? 9,
+    width: opts.width ?? 10,
     flip: opts.flip ?? b.facing === -1,
+    tilt: opts.tilt ?? 0,
+    scaleY: opts.scaleY ?? 0.86,
+    vx: (opts.vx ?? 42) * b.facing,
+    vy: opts.vy ?? 0,
+    seed: Math.random() * 100,
+    spinRate: opts.spinRate ?? 0,
   });
 }
 
@@ -168,58 +198,139 @@ function updateExpandingCuts(ctx: ControllerContext, b: BossState, dt: number): 
 function updateSlashRibbons(b: BossState, dt: number): void {
   if (!b.slashRibbons) b.slashRibbons = [];
   for (let i = b.slashRibbons.length - 1; i >= 0; i--) {
-    b.slashRibbons[i].life -= dt;
-    if (b.slashRibbons[i].life <= 0) b.slashRibbons.splice(i, 1);
+    const sr = b.slashRibbons[i];
+    sr.life -= dt;
+    if (sr.vx) sr.x += sr.vx * dt * 0.55;
+    if (sr.vy) sr.y += sr.vy * dt * 0.55;
+    if (sr.spinRate) {
+      sr.startAng += sr.spinRate * dt;
+      sr.endAng += sr.spinRate * dt;
+    }
+    if (sr.life <= 0) b.slashRibbons.splice(i, 1);
   }
+}
+
+function updateBladeTrails(b: BossState, dt: number): void {
+  if (!b.bladeTrails) b.bladeTrails = { mother: [], son: [] };
+  const decay = dt * 6.8;
+  for (const list of [b.bladeTrails.mother, b.bladeTrails.son]) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      list[i].alpha -= decay;
+      if (list[i].alpha <= 0.02) list.splice(i, 1);
+    }
+  }
+
+  const movingFast =
+    Math.abs(b.motherVel ?? 0) > 2.4 ||
+    Math.abs(b.sonVel ?? 0) > 2.4 ||
+    (b.spinAngle ?? 0) > 0.25 ||
+    Math.abs(b.vx) > 260 ||
+    Math.abs(b.vy) > 240;
+
+  if (!movingFast || b.move === 'mfRespect' || b.defeated) return;
+
+  const cx = b.x + b.w * 0.5;
+  const floorY = b.y + b.h;
+  const crouch = b.crouch ?? 0;
+  const kneel = b.kneelBlend ?? 0;
+  const bounce = b.strideBounce ?? 0;
+  const bodyY = floorY - 46 + crouch * 14 + kneel * 18 + bounce;
+  const lean = (b.danceLean ?? 0) * 0.72 + (b.bodyTilt ?? 0);
+  const spinForeshorten = (b.spinAngle ?? 0) > 0.5 ? 0.78 + 0.22 * Math.cos((b.spinPhase ?? 0) * 1.15) : 1;
+
+  const computeTip = (sx: number, sy: number, ang: number, len: number, isSon: boolean): { x: number; y: number } => {
+    const upperLen = isSon ? 11 : 13;
+    const foreLen = isSon ? 12 : 14;
+    const bend = Math.sin(ang * 0.9) * 0.42 + (isSon ? -0.22 : 0.18);
+    const ex = sx + Math.cos(ang - bend * 0.65) * upperLen;
+    const ey = sy + Math.sin(ang - bend * 0.65) * upperLen;
+    const wAng = ang + bend * 0.25;
+    const wx = ex + Math.cos(wAng) * foreLen;
+    const wy = ey + Math.sin(wAng) * foreLen;
+    const bladeAng = wAng + bend * 0.16;
+    const tipLocalX = wx + Math.cos(bladeAng) * len * 0.95;
+    const tipLocalY = wy + Math.sin(bladeAng) * len * 0.95 - Math.cos(bladeAng) * 10;
+    const lx = tipLocalX * b.facing * spinForeshorten;
+    const ly = tipLocalY;
+    const cosL = Math.cos(lean);
+    const sinL = Math.sin(lean);
+    return {
+      x: cx + lx * cosL - ly * sinL,
+      y: bodyY + lx * sinL + ly * cosL,
+    };
+  };
+
+  const mTip = computeTip(10, -8, b.motherAngle ?? 0.25, 54, false);
+  const sTip = computeTip(-5, -8, b.sonAngle ?? -0.55, 48, true);
+
+  b.bladeTrails.mother.push({ x: mTip.x, y: mTip.y, alpha: 1 });
+  b.bladeTrails.son.push({ x: sTip.x, y: sTip.y, alpha: 1 });
+  if (b.bladeTrails.mother.length > 12) b.bladeTrails.mother.shift();
+  if (b.bladeTrails.son.length > 12) b.bladeTrails.son.shift();
 }
 
 function updateCapeAndGhosts(b: BossState, dt: number): void {
   const cx = b.x + b.w * 0.5;
-  const shoulderY = b.y + 30 + (b.crouch ?? 0) * 16 + (b.kneelBlend ?? 0) * 20;
-  if (!b.capePoints || b.capePoints.length === 0) {
-    b.capePoints = Array.from({ length: 8 }, (_, i) => ({
-      x: cx - b.facing * i * 9,
-      y: shoulderY + i * 4,
+  const shoulderY = b.y + 30 + (b.crouch ?? 0) * 16 + (b.kneelBlend ?? 0) * 20 + (b.strideBounce ?? 0);
+  if (!b.capePoints || b.capePoints.length < 10) {
+    b.capePoints = Array.from({ length: 10 }, (_, i) => ({
+      x: cx - b.facing * i * 7.5,
+      y: shoulderY + i * 3.2,
     }));
   }
   const pts = b.capePoints;
-  pts[0].x = cx - b.facing * 6;
+  pts[0].x = cx - b.facing * 7;
   pts[0].y = shoulderY;
+  const spinning = Math.abs(b.spinAngle ?? 0) > 0.2;
   for (let i = 1; i < pts.length; i++) {
     const prev = pts[i - 1];
     const p = pts[i];
-    const swirl = Math.abs(b.spinAngle ?? 0) > 0.2 ? Math.sin(b.animTime * 26 + i * 0.9) * 15 : 0;
-    const flutter = Math.sin(b.animTime * 10 - i * 0.9) * (4.2 + Math.abs(b.vx) * 0.018) + swirl;
-    const targetX = prev.x - b.facing * 9.5 - b.vx * 0.022;
-    const targetY = prev.y + 6.5 + flutter * 0.48 - Math.max(-24, Math.min(24, b.vy * 0.022));
-    const lerp = Math.min(1, dt * 22);
+    const ratio = i / (pts.length - 1);
+    const swirl = spinning ? Math.sin(b.animTime * 28 + i * 0.72) * (10 + ratio * 18) : 0;
+    const flutter =
+      Math.sin(b.animTime * 9.5 - i * 0.75) * (2.6 + ratio * 4.5 + Math.abs(b.vx) * 0.015) + swirl;
+    const windX = spinning ? Math.cos(b.animTime * 22 + i * 0.6) * 8 * ratio : 0;
+    const targetX = prev.x - b.facing * (7.2 + ratio * 2.5) - b.vx * (0.018 + ratio * 0.014) + windX;
+    const targetY =
+      prev.y +
+      5.2 -
+      Math.max(-28, Math.min(28, b.vy * (0.016 + ratio * 0.012))) +
+      flutter * 0.42;
+    const lerp = Math.min(1, dt * (24 - ratio * 6));
     p.x += (targetX - p.x) * lerp;
     p.y += (targetY - p.y) * lerp;
     const dx = p.x - prev.x;
     const dy = p.y - prev.y;
     const d = Math.hypot(dx, dy);
-    if (d > 14 && d > 0.001) {
-      p.x = prev.x + (dx / d) * 14;
-      p.y = prev.y + (dy / d) * 14;
+    const maxSeg = 9.8;
+    if (d > maxSeg && d > 0.001) {
+      p.x = prev.x + (dx / d) * maxSeg;
+      p.y = prev.y + (dy / d) * maxSeg;
     }
   }
   if (!b.mistGhosts) b.mistGhosts = [];
   for (let i = b.mistGhosts.length - 1; i >= 0; i--) {
-    b.mistGhosts[i].alpha -= dt * 4.4;
+    b.mistGhosts[i].alpha -= dt * 4.2;
     if (b.mistGhosts[i].alpha <= 0) b.mistGhosts.splice(i, 1);
   }
+  updateBladeTrails(b, dt);
   updateSlashRibbons(b, dt);
 }
 
 function addMistGhost(b: BossState): void {
   if (!b.mistGhosts) b.mistGhosts = [];
-  if (b.mistGhosts.length > 9) b.mistGhosts.shift();
+  if (b.mistGhosts.length > 10) b.mistGhosts.shift();
   b.mistGhosts.push({
     x: b.x,
     y: b.y,
     facing: b.facing,
-    alpha: 0.65,
+    alpha: 0.72,
     spin: b.spinAngle ?? 0,
+    motherAngle: b.motherAngle,
+    sonAngle: b.sonAngle,
+    crouch: b.crouch,
+    danceLean: b.danceLean,
+    bodyTilt: b.bodyTilt,
   });
 }
 
@@ -472,6 +583,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
   b.danceLean = (b.danceLean ?? 0) * Math.pow(0.08, dt);
   b.squashX = 1 + ((b.squashX ?? 1) - 1) * Math.pow(0.0018, dt);
   b.squashY = 1 + ((b.squashY ?? 1) - 1) * Math.pow(0.0018, dt);
+  b.strideBounce = (b.strideBounce ?? 0) * Math.pow(0.02, dt);
 
   // Brief emerald venom DoT if player strikes the spirit with her own poisoned blades!
   if ((b.poisonTimer ?? 0) > 0 && !b.defeated && b.move !== 'mfRespect') {
@@ -498,6 +610,11 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         startMistFleaFight(ctx);
       }
     }
+    const idleBreath = Math.sin(b.animTime * 2.7);
+    setTargetBlades(b, 0.25 + idleBreath * 0.1, -0.55 - idleBreath * 0.08);
+    b.headTilt = idleBreath * 0.05;
+    b.motherAngle = (b.motherAngle ?? 0.25) + ((b.targetMotherAngle ?? 0.25) - (b.motherAngle ?? 0.25)) * Math.min(1, dt * 8);
+    b.sonAngle = (b.sonAngle ?? -0.55) + ((b.targetSonAngle ?? -0.55) - (b.sonAngle ?? -0.55)) * Math.min(1, dt * 8);
     updateCapeAndGhosts(b, dt);
     return;
   }
@@ -510,6 +627,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
     b.expandingCuts = [];
     b.spinAngle = 0;
     b.kneelBlend = Math.min(1, (b.kneelBlend ?? 0) + dt * 2.2);
+    b.headTilt = (b.kneelBlend ?? 0) * 0.36;
     b.respectTimer = (b.respectTimer ?? 0) + dt;
     b.vx *= 0.85;
     b.vy = Math.min(600, b.vy + GRAVITY * dt);
@@ -557,22 +675,27 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
   }
 
   switch (b.move) {
-    // Nimble dancer footwork between choreographed attacks (fluid gliding step & subtle hop!)
+    // Nimble dancer footwork between choreographed attacks (springy flea cadence & blade weaving!)
     case 'mfStalk': {
       b.facing = pcx >= bcx ? 1 : -1;
-      const sway = Math.sin(b.animTime * 7.2);
+      const sway = Math.sin(b.animTime * 6.8);
+      const figure8 = Math.cos(b.animTime * 3.4);
       let desiredVx = b.facing * 195 * spd;
       if (dist < 135) {
-        desiredVx = -b.facing * 245 * spd;
+        desiredVx = -b.facing * 255 * spd;
       } else if (dist > 340) {
-        desiredVx = b.facing * 320 * spd;
+        desiredVx = b.facing * 330 * spd;
       } else {
-        desiredVx = b.facing * (115 + sway * 130) * spd;
+        desiredVx = b.facing * (115 + sway * 135) * spd;
       }
       b.vx += (desiredVx - b.vx) * Math.min(1, dt * 12);
-      b.legPhase += dt * (Math.abs(b.vx) * 0.055 + 3.0);
-      setTargetBlades(b, 0.2 + sway * 0.26, -0.68 - sway * 0.24);
-      b.danceLean = (b.vx / 280) * b.facing * 0.2;
+      b.legPhase += dt * (Math.abs(b.vx) * 0.056 + 3.2);
+      const speedRatio = Math.min(1, Math.abs(b.vx) / 180);
+      b.strideBounce = -Math.abs(Math.sin(b.legPhase)) * 5.2 * speedRatio;
+      b.crouch = Math.max(b.crouch ?? 0, (1 - Math.abs(Math.sin(b.legPhase))) * 0.14 * speedRatio);
+      setTargetBlades(b, 0.22 + sway * 0.28 + figure8 * 0.14, -0.68 - sway * 0.26 + figure8 * 0.12);
+      b.danceLean = (b.vx / 280) * b.facing * 0.22 + sway * 0.05;
+      b.headTilt = -0.06 + sway * 0.07;
       b.spinAngle = 0;
       if (b.moveTimer <= 0) {
         enterFleaMove(b, pickNextFleaMove(b, dist), pcx, p2);
@@ -623,8 +746,9 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.poseBlend = 1;
         b.vx = 0;
         b.facing = pcx >= bcx ? 1 : -1;
-        setTargetBlades(b, -2.1 + Math.sin(b.animTime * 14) * 0.1, -1.15 - Math.sin(b.animTime * 14) * 0.1);
-        b.danceLean = -0.2;
+        setTargetBlades(b, -2.1 + Math.sin(b.animTime * 14) * 0.12, -1.15 - Math.sin(b.animTime * 14) * 0.12);
+        b.danceLean = -0.22;
+        b.headTilt = -0.18;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
@@ -633,7 +757,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.invulnerable = true;
           b.moveTimer = 0.14;
           b.spinPhase = 0;
-          setSquash(b, 1.18, 0.84);
+          setSquash(b, 1.2, 0.82);
           ctx.audio.playSaberSlashSfx(true, true);
           ctx.spawnParticle(bcx, b.y + 44, 0, 0, 62, 0.3, '#f2d36b', 0, 'ring');
         }
@@ -641,7 +765,8 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         if (!b.yellowPauseDone) {
           b.spinAngle = 1;
           b.spinPhase = (b.spinPhase ?? 0) + dt * 36;
-          b.danceLean = 0.32;
+          b.danceLean = 0.34;
+          b.headTilt = 0.14;
           const rushSpeed = 700 * spd;
           b.vx = b.facing * rushSpeed;
           b.legPhase += dt * 28;
@@ -660,15 +785,19 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             ctx.audio.playSaberSlashSfx(true, false);
             const flipArc = step % 2 === 0;
             emitBossArc(b, {
-              dx: 14,
+              dx: 16,
               dy: flipArc ? 6 : -10,
-              radius: 76,
-              startAng: flipArc ? 0.95 : -1.55,
-              endAng: flipArc ? -1.45 : 1.15,
+              radius: 82,
+              startAng: flipArc ? 1.15 : -1.75,
+              endAng: flipArc ? -1.65 : 1.35,
               color: step % 2 === 0 ? '#7dffba' : '#f4d86c',
               glowColor: '#e8b938',
-              duration: 0.28,
-              width: 10,
+              duration: 0.34,
+              width: 12,
+              tilt: flipArc ? 0.38 : -0.36,
+              scaleY: 0.68,
+              vx: 110,
+              spinRate: flipArc ? -1.2 : 1.2,
             });
             ctx.burstParticles(bcx + b.facing * 28, b.y + 44, 9, '#f2d36b', 200, 90, 'spark');
 
@@ -680,8 +809,9 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
               b.vx = 0;
               b.spinAngle = 0;
               b.crouch = 0.85;
-              setSquash(b, 1.2, 0.82);
-              b.danceLean = -0.16;
+              setSquash(b, 1.22, 0.8);
+              b.danceLean = -0.18;
+              b.headTilt = -0.14;
               setTargetBlades(b, -2.35, 0.95);
               b.moveTimer = p2 ? 0.76 : 0.92;
               ctx.spawnParticle(bcx, b.y + 46, 0, 0, 66, 0.42, '#f2d36b', 0, 'ring');
@@ -695,25 +825,44 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.vx *= Math.pow(0.04, dt);
           b.facing = pcx >= bcx ? 1 : -1;
           b.crouch = 0.82 + Math.sin(b.animTime * 18) * 0.06;
+          b.headTilt = -0.12 + Math.sin(b.animTime * 22) * 0.04;
           setTargetBlades(b, -2.35, 0.95);
           if (b.moveTimer <= 0) {
             b.moveStage = 'recover';
             b.moveTimer = p2 ? 0.44 : 0.52;
             b.vx = b.facing * 600 * spd;
-            setSquash(b, 1.26, 0.78);
-            b.danceLean = 0.36;
-            snapBlades(b, 0.65, 1.2);
+            setSquash(b, 1.3, 0.74);
+            b.danceLean = 0.38;
+            b.headTilt = 0.22;
+            whipBlades(b, -2.15, -1.35, 0.85, 1.25, 22);
             addMistGhost(b);
             emitBossArc(b, {
-              dx: 30,
+              dx: 32,
               dy: 2,
-              radius: 104,
-              startAng: -1.7,
-              endAng: 1.1,
+              radius: 108,
+              startAng: -1.85,
+              endAng: 1.25,
               color: '#b8ffd6',
               glowColor: '#2bd476',
-              duration: 0.44,
-              width: 15,
+              duration: 0.48,
+              width: 17,
+              tilt: -0.18,
+              scaleY: 0.76,
+              vx: 130,
+            });
+            emitBossArc(b, {
+              dx: 28,
+              dy: 8,
+              radius: 86,
+              startAng: 1.3,
+              endAng: -1.4,
+              color: '#72ffc0',
+              glowColor: '#1f8a4d',
+              duration: 0.38,
+              width: 10,
+              tilt: 0.24,
+              scaleY: 0.68,
+              vx: 95,
             });
             ctx.audio.playSaberSlashSfx(true, true);
             ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.48);
@@ -727,6 +876,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       } else {
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
+        b.headTilt = 0;
         setTargetBlades(b, 0.42, -0.52);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
@@ -747,7 +897,8 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.vx = 0;
         b.facing = pcx >= bcx ? 1 : -1;
         setTargetBlades(b, -2.18, 1.85);
-        b.danceLean = 0.24;
+        b.danceLean = 0.26;
+        b.headTilt = 0.22;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.moveTimer = 1.38;
@@ -756,8 +907,9 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           const airVx = Math.max(-520, Math.min(520, (pcx - bcx) * 2.35));
           b.vx = airVx;
           b.vy = -840;
-          setSquash(b, 0.76, 1.28);
-          b.bodyTilt = b.facing * 0.24;
+          setSquash(b, 0.74, 1.32);
+          b.bodyTilt = b.facing * 0.26;
+          b.headTilt = -0.24;
           setTargetBlades(b, 1.25, 1.55);
           ctx.audio.playFleaGrabSfx();
           ctx.burstParticles(bcx, b.floorY - 6, 14, '#4be38f', 210, 220, 'dust');
@@ -776,21 +928,24 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           if (b.grabStage === 'neckCut') {
             setTargetBlades(b, -1.78, -0.3 + Math.min(1, b.grabTimer / 0.2) * 1.9);
             b.danceLean = 0.2;
+            b.headTilt = 0.18;
             if (b.grabTimer >= 0.23) {
               b.grabStage = 'clavicleStab';
-              snapBlades(b, 1.5, 1.15);
-              setSquash(b, 1.18, 0.84);
-              b.danceLean = 0.38;
+              whipBlades(b, -1.8, -0.8, 1.55, 1.22, 20);
+              setSquash(b, 1.2, 0.82);
+              b.danceLean = 0.4;
               emitBossArc(b, {
                 dx: 16,
                 dy: 10,
-                radius: 62,
-                startAng: -1.35,
-                endAng: 1.55,
+                radius: 66,
+                startAng: -1.45,
+                endAng: 1.65,
                 color: '#ff4d64',
                 glowColor: '#4be38f',
-                duration: 0.36,
-                width: 11,
+                duration: 0.38,
+                width: 12,
+                tilt: 0.32,
+                scaleY: 0.78,
               });
               ctx.audio.playSaberSlashSfx(true, true);
               ctx.burstParticles(p.x + p.w * 0.5, p.y + 16, 18, '#ff4d64', 240, 160, 'spark');
@@ -807,6 +962,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
               b.grabHitDone = false;
               b.grabStage = 'none';
               b.bodyTilt = 0;
+              b.headTilt = -0.15;
               b.vy = -310;
               b.vx = -b.facing * 290;
               setSquash(b, 0.84, 1.2);
@@ -819,7 +975,8 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.vx = Math.max(-520, Math.min(520, b.vx + Math.sign(pcx - bcx) * 230 * dt));
         if (b.vy > -60) {
           setTargetBlades(b, 1.32, 1.62);
-          b.danceLean = 0.32;
+          b.danceLean = 0.34;
+          b.headTilt = 0.28;
           if (Math.random() < dt * 16) addMistGhost(b);
         }
 
@@ -846,13 +1003,15 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           emitBossArc(b, {
             dx: 14,
             dy: 4,
-            radius: 58,
-            startAng: -0.65,
-            endAng: 0.75,
+            radius: 60,
+            startAng: -0.75,
+            endAng: 0.85,
             color: '#ff5268',
             glowColor: '#c9333f',
-            duration: 0.3,
-            width: 10,
+            duration: 0.34,
+            width: 11,
+            tilt: -0.25,
+            scaleY: 0.8,
           });
           ctx.audio.playSaberSlashSfx(true, false);
           ctx.burstParticles(p.x + p.w * 0.5, p.y + 8, 16, '#c9333f', 220, 140, 'spark');
@@ -873,29 +1032,36 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.spinPhase = 0;
           b.crouch = 0.48;
           b.bodyTilt = 0;
-          setSquash(b, 1.28, 0.76);
+          b.headTilt = 0.12;
+          setSquash(b, 1.3, 0.74);
           addMistGhost(b);
           emitBossArc(b, {
-            dx: 10,
+            dx: 12,
             dy: 2,
-            radius: 68,
+            radius: 72,
             startAng: -2.2,
-            endAng: 1.35,
+            endAng: 1.45,
             color: '#8effc1',
             glowColor: '#2bd476',
-            duration: 0.34,
-            width: 10,
+            duration: 0.36,
+            width: 11,
+            tilt: -0.22,
+            scaleY: 0.72,
+            vx: 75,
           });
           emitBossArc(b, {
-            dx: 6,
+            dx: 8,
             dy: 4,
-            radius: 54,
+            radius: 56,
             startAng: 1.6,
             endAng: -1.8,
             color: '#ebfff4',
             glowColor: '#3ef08e',
-            duration: 0.3,
-            width: 7,
+            duration: 0.32,
+            width: 8,
+            tilt: 0.28,
+            scaleY: 0.68,
+            vx: 60,
           });
           ctx.audio.playSaberSlashSfx(true, false);
           ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.34);
@@ -918,18 +1084,21 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           } else {
             b.spinAngle = 0;
             b.vx *= Math.pow(0.04, dt);
+            b.headTilt = 0;
             setTargetBlades(b, 0.28, -0.58);
           }
         } else {
           b.vx *= Math.pow(0.08, dt);
           b.spinAngle = 0;
           b.bodyTilt = 0;
+          b.headTilt = 0;
           setTargetBlades(b, 0.25, -0.55);
         }
         if (b.moveTimer <= 0) {
           b.grabMissSpin = false;
           b.spinAngle = 0;
           b.bodyTilt = 0;
+          b.headTilt = 0;
           b.move = 'mfStalk';
           b.moveStage = 'active';
           b.moveTimer = p2 ? 0.2 : 0.34;
@@ -945,7 +1114,8 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.spinAngle = 1;
         b.spinPhase = (b.spinPhase ?? 0) - b.facing * dt * 30;
         setTargetBlades(b, -1.2 + Math.sin(b.spinPhase) * 1.4, 0.8 - Math.sin(b.spinPhase) * 1.4);
-        b.danceLean = -0.28;
+        b.danceLean = -0.3;
+        b.headTilt = -0.16;
         if (Math.random() < dt * 18) addMistGhost(b);
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
@@ -953,21 +1123,25 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.facing = pcx >= bcx ? 1 : -1;
           b.vx = b.facing * 760 * spd;
           b.spinAngle = 0;
-          setSquash(b, 1.24, 0.8);
-          b.danceLean = 0.36;
-          snapBlades(b, 0.08, -1.85);
+          setSquash(b, 1.26, 0.78);
+          b.danceLean = 0.38;
+          b.headTilt = 0.22;
+          whipBlades(b, -1.85, -1.35, 0.24, -1.9, 20);
           b.moveTimer = 0.28 / spd;
           addMistGhost(b);
           emitBossArc(b, {
             dx: 24,
-            dy: 0,
-            radius: 82,
-            startAng: -1.15,
-            endAng: 0.9,
+            dy: -2,
+            radius: 86,
+            startAng: -1.35,
+            endAng: 1.05,
             color: '#9fffca',
             glowColor: '#3ef08e',
-            duration: 0.32,
-            width: 11,
+            duration: 0.36,
+            width: 12,
+            tilt: -0.28,
+            scaleY: 0.76,
+            vx: 115,
           });
           ctx.audio.playSaberSlashSfx(true, false);
         }
@@ -982,21 +1156,25 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             b.comboCount = 1;
             b.facing = pcx >= bcx ? 1 : -1;
             b.vx = b.facing * 560 * spd;
-            setSquash(b, 1.26, 0.78);
-            b.danceLean = 0.4;
-            snapBlades(b, 0.9, 0.38);
+            setSquash(b, 1.28, 0.76);
+            b.danceLean = 0.42;
+            b.headTilt = 0.16;
+            whipBlades(b, -1.7, 1.5, 0.96, 0.42, 22);
             b.moveTimer = 0.3 / spd;
             addMistGhost(b);
             emitBossArc(b, {
               dx: 28,
               dy: 4,
-              radius: 98,
-              startAng: -1.65,
-              endAng: 1.15,
+              radius: 102,
+              startAng: -1.75,
+              endAng: 1.25,
               color: '#c4ffe0',
               glowColor: '#2bd476',
-              duration: 0.42,
-              width: 14,
+              duration: 0.46,
+              width: 15,
+              tilt: 0.16,
+              scaleY: 0.82,
+              vx: 125,
             });
             ctx.audio.playSaberSlashSfx(true, true);
             ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.44);
@@ -1008,6 +1186,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         }
       } else {
         b.vx *= Math.pow(0.06, dt);
+        b.headTilt = 0;
         setTargetBlades(b, 0.35, -0.6);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
@@ -1027,6 +1206,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.vx = 0;
         setTargetBlades(b, -1.5, 0.88);
         b.danceLean = -0.22;
+        b.headTilt = -0.14;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
@@ -1041,30 +1221,35 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             b.comboCount = nextStep;
             b.facing = pcx >= bcx ? 1 : -1;
             b.vx = b.facing * (320 + step * 28) * spd;
-            setSquash(b, 1.16, 0.86);
-            b.danceLean = step % 2 === 0 ? 0.3 : -0.18;
+            setSquash(b, 1.18, 0.84);
+            b.danceLean = step % 2 === 0 ? 0.32 : -0.18;
+            b.headTilt = step % 2 === 0 ? 0.15 : -0.1;
             b.spinAngle = step === 2 || step === 4 ? 1 : 0;
             b.spinPhase = (b.spinPhase ?? 0) + 2.1;
             const angles: [number, number][] = [
-              [0.72, -1.85],
-              [-1.72, 0.78],
+              [0.78, -1.85],
+              [-1.78, 0.82],
               [-0.45, -1.32],
-              [1.12, -0.88],
-              [-1.92, 0.62],
+              [1.18, -0.92],
+              [-1.95, 0.68],
             ];
             const [mAng, sAng] = angles[step] ?? [0.4, -0.8];
             snapBlades(b, mAng, sAng);
             addMistGhost(b);
+            const tilts = [-0.42, 0.44, -0.14, 0.32, -0.48];
             emitBossArc(b, {
               dx: 24,
               dy: step % 2 === 0 ? -6 : 6,
-              radius: 78 + step * 3,
-              startAng: step % 2 === 0 ? -1.45 : 1.35,
-              endAng: step % 2 === 0 ? 0.95 : -1.15,
+              radius: 80 + step * 3.5,
+              startAng: step % 2 === 0 ? -1.55 : 1.45,
+              endAng: step % 2 === 0 ? 1.05 : -1.25,
               color: step % 2 === 0 ? '#a9ffd0' : '#f2fff8',
               glowColor: '#3ef08e',
-              duration: 0.3,
-              width: 10,
+              duration: 0.34,
+              width: 11,
+              tilt: tilts[step] ?? 0,
+              scaleY: 0.74,
+              vx: 95,
             });
             ctx.audio.playSaberSlashSfx(false, false);
             const r = { x: bcx + (b.facing === 1 ? -14 : -112), y: b.y + 4, w: 126, h: b.h + 2 };
@@ -1079,36 +1264,44 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           } else if (step === 5) {
             b.spinAngle = 0;
             setTargetBlades(b, -2.28, 1.95);
-            b.danceLean = -0.24;
+            b.danceLean = -0.26;
+            b.headTilt = -0.18;
           }
         } else {
           b.vx = b.facing * 540 * spd;
           b.spinAngle = 0;
-          setSquash(b, 1.28, 0.76);
-          b.danceLean = 0.38;
-          snapBlades(b, 0.85, 0.32);
+          setSquash(b, 1.3, 0.74);
+          b.danceLean = 0.4;
+          b.headTilt = 0.22;
+          whipBlades(b, -2.15, 1.85, 0.92, 0.35, 22);
           addMistGhost(b);
           emitBossArc(b, {
-            dx: 28,
+            dx: 30,
             dy: -4,
-            radius: 100,
-            startAng: -1.75,
-            endAng: 1.15,
+            radius: 104,
+            startAng: -1.85,
+            endAng: 1.25,
             color: '#f2fff8',
             glowColor: '#72ffc0',
-            duration: 0.44,
-            width: 14,
+            duration: 0.46,
+            width: 15,
+            tilt: -0.46,
+            scaleY: 0.78,
+            vx: 115,
           });
           emitBossArc(b, {
-            dx: 26,
+            dx: 28,
             dy: 6,
-            radius: 90,
-            startAng: 1.45,
-            endAng: -1.35,
+            radius: 94,
+            startAng: 1.55,
+            endAng: -1.45,
             color: '#9fffd0',
             glowColor: '#3ef08e',
-            duration: 0.4,
-            width: 11,
+            duration: 0.42,
+            width: 12,
+            tilt: 0.46,
+            scaleY: 0.78,
+            vx: 105,
           });
           ctx.audio.playSaberSlashSfx(true, false);
           ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.5);
@@ -1123,6 +1316,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       } else {
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
+        b.headTilt = 0;
         setTargetBlades(b, 0.3, -0.6);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
@@ -1138,6 +1332,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       if (b.moveStage === 'windup') {
         b.facing = pcx >= bcx ? 1 : -1;
         b.crouch = 0.65;
+        b.headTilt = 0.14;
         setTargetBlades(b, -1.95, 1.15);
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
@@ -1145,21 +1340,25 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           b.vx = b.facing * 640 * spd;
           b.spinAngle = 1;
           b.spinPhase = 0;
-          setSquash(b, 1.24, 0.8);
-          b.danceLean = 0.34;
-          snapBlades(b, 0.5, -0.95);
+          setSquash(b, 1.26, 0.78);
+          b.danceLean = 0.36;
+          b.headTilt = 0.2;
+          whipBlades(b, -1.8, 1.1, 0.55, -0.95, 22);
           b.moveTimer = 0.18 / spd;
           addMistGhost(b);
           emitBossArc(b, {
-            dx: 22,
+            dx: 24,
             dy: -4,
-            radius: 76,
-            startAng: -1.35,
-            endAng: 1.0,
+            radius: 80,
+            startAng: -1.45,
+            endAng: 1.1,
             color: '#a8ffd0',
             glowColor: '#3ef08e',
-            duration: 0.26,
-            width: 10,
+            duration: 0.3,
+            width: 11,
+            tilt: -0.32,
+            scaleY: 0.74,
+            vx: 120,
           });
           ctx.audio.playSaberSlashSfx(true, false);
         }
@@ -1174,21 +1373,24 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           if ((b.comboCount ?? 0) > 0) {
             b.facing = pcx >= bcx ? 1 : -1;
             b.vx = b.facing * 590 * spd;
-            setSquash(b, 1.22, 0.82);
+            setSquash(b, 1.24, 0.8);
             const flip = (b.comboCount ?? 0) % 2 === 1;
-            snapBlades(b, flip ? -0.6 : 0.65, flip ? 0.78 : -0.82);
+            snapBlades(b, flip ? -0.65 : 0.72, flip ? 0.84 : -0.88);
             b.moveTimer = 0.17 / spd;
             addMistGhost(b);
             emitBossArc(b, {
-              dx: 22,
+              dx: 24,
               dy: flip ? 4 : -4,
-              radius: 78,
-              startAng: flip ? 1.15 : -1.25,
-              endAng: flip ? -1.25 : 1.15,
+              radius: 82,
+              startAng: flip ? 1.25 : -1.35,
+              endAng: flip ? -1.35 : 1.25,
               color: '#e8fff2',
               glowColor: '#3ef08e',
-              duration: 0.26,
-              width: 10,
+              duration: 0.3,
+              width: 11,
+              tilt: flip ? 0.36 : -0.34,
+              scaleY: 0.74,
+              vx: 110,
             });
             ctx.audio.playSaberSlashSfx(true, false);
           } else {
@@ -1200,6 +1402,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       } else {
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
+        b.headTilt = 0;
         setTargetBlades(b, 0.25, -0.55);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
@@ -1220,7 +1423,8 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.facing = pcx >= bcx ? 1 : -1;
         b.vx = 0;
         setTargetBlades(b, -2.35, -1.65);
-        b.danceLean = -0.18;
+        b.danceLean = -0.2;
+        b.headTilt = -0.15;
         if (b.moveTimer <= 0) {
           b.moveStage = 'active';
           b.comboCount = 0;
@@ -1239,19 +1443,23 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           if (step === 0) {
             b.comboCount = 1;
             b.vx = b.facing * 390 * spd;
-            setSquash(b, 1.2, 0.84);
-            b.danceLean = 0.3;
-            snapBlades(b, 0.78, -0.48);
+            setSquash(b, 1.22, 0.82);
+            b.danceLean = 0.32;
+            b.headTilt = 0.16;
+            whipBlades(b, -2.2, -1.5, 0.82, -0.52, 18);
             emitBossArc(b, {
-              dx: 24,
+              dx: 26,
               dy: -4,
-              radius: 90,
-              startAng: -1.65,
-              endAng: 1.15,
+              radius: 94,
+              startAng: -1.75,
+              endAng: 1.25,
               color: '#f4d86c',
               glowColor: '#4be38f',
-              duration: 0.38,
-              width: 12,
+              duration: 0.42,
+              width: 14,
+              tilt: -0.26,
+              scaleY: 0.8,
+              vx: 85,
             });
             ctx.audio.playSaberSlashSfx(false, false);
             const r = { x: bcx + (b.facing === 1 ? -14 : -116), y: b.y + 2, w: 130, h: b.h + 4 };
@@ -1263,28 +1471,35 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
             b.spinPhase = 0;
             b.vx = b.facing * 300 * spd;
             b.danceLean = 0.16;
+            b.headTilt = -0.08;
             addMistGhost(b);
             emitBossArc(b, {
               dx: 4,
               dy: 0,
-              radius: 80,
+              radius: 82,
               startAng: 0,
               endAng: Math.PI * 1.85,
               color: '#f7e182',
               glowColor: '#3ef08e',
-              duration: 0.4,
-              width: 10,
+              duration: 0.44,
+              width: 11,
+              tilt: 0.18,
+              scaleY: 0.56,
+              spinRate: 4.5,
             });
             emitBossArc(b, {
               dx: 4,
               dy: 0,
-              radius: 60,
+              radius: 64,
               startAng: Math.PI,
               endAng: Math.PI * 2.85,
               color: '#9fffca',
               glowColor: '#f2d36b',
-              duration: 0.36,
-              width: 7,
+              duration: 0.4,
+              width: 8,
+              tilt: -0.22,
+              scaleY: 0.56,
+              spinRate: -4.2,
             });
             ctx.audio.playSaberSlashSfx(true, false);
             ctx.burstParticles(bcx + b.facing * 24, b.y + 42, 12, '#f2d36b', 200, 95, 'spark');
@@ -1294,19 +1509,23 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
           } else {
             b.vx = b.facing * 430 * spd;
             b.spinAngle = 0;
-            setSquash(b, 1.24, 0.8);
-            b.danceLean = 0.36;
-            snapBlades(b, -0.35, 0.88);
+            setSquash(b, 1.26, 0.78);
+            b.danceLean = 0.38;
+            b.headTilt = 0.2;
+            whipBlades(b, 1.35, -1.65, -0.35, 0.92, 20);
             emitBossArc(b, {
-              dx: 26,
+              dx: 28,
               dy: 2,
-              radius: 96,
-              startAng: 1.55,
-              endAng: -1.35,
+              radius: 100,
+              startAng: 1.65,
+              endAng: -1.45,
               color: '#f4d86c',
               glowColor: '#3ef08e',
-              duration: 0.42,
-              width: 13,
+              duration: 0.46,
+              width: 15,
+              tilt: 0.24,
+              scaleY: 0.82,
+              vx: 95,
             });
             ctx.audio.playSaberSlashSfx(false, false);
             const r = { x: bcx + (b.facing === 1 ? -16 : -124), y: b.y, w: 140, h: b.h + 6 };
@@ -1320,6 +1539,7 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
         b.invulnerable = false;
         b.vx *= Math.pow(0.06, dt);
         b.spinAngle = 0;
+        b.headTilt = 0;
         setTargetBlades(b, 0.28, -0.58);
         if (b.moveTimer <= 0) {
           b.move = 'mfStalk';
@@ -1392,13 +1612,29 @@ export function updateMistFleaBoss(ctx: ControllerContext, b: BossState, dt: num
       break;
   }
 
-  // Smooth blade & pose spring interpolation for liquid animation flow
+  // Smooth blade & pose spring-damper solver for whip-like martial overshoot & follow-through
   const tMother = b.targetMotherAngle ?? b.motherAngle ?? 0.25;
   const tSon = b.targetSonAngle ?? b.sonAngle ?? -0.55;
-  const bladeRate = b.spinAngle ? 36 : 22;
-  const blend = 1 - Math.exp(-bladeRate * dt);
-  b.motherAngle = (b.motherAngle ?? tMother) + (tMother - (b.motherAngle ?? tMother)) * blend;
-  b.sonAngle = (b.sonAngle ?? tSon) + (tSon - (b.sonAngle ?? tSon)) * blend;
+  const stiffness = b.spinAngle ? 520 : 350;
+  const damping = b.spinAngle ? 24 : 20;
+  const subDt = Math.min(0.02, dt);
+  const steps = dt > 0.02 ? 2 : 1;
+  let mAng = b.motherAngle ?? tMother;
+  let sAng = b.sonAngle ?? tSon;
+  let mVel = b.motherVel ?? 0;
+  let sVel = b.sonVel ?? 0;
+  for (let s = 0; s < steps; s++) {
+    const h = dt / steps;
+    mVel += ((tMother - mAng) * stiffness - mVel * damping) * Math.min(0.03, h);
+    sVel += ((tSon - sAng) * stiffness - sVel * damping) * Math.min(0.03, h);
+    mAng += mVel * h;
+    sAng += sVel * h;
+  }
+  b.motherAngle = mAng;
+  b.sonAngle = sAng;
+  b.motherVel = mVel;
+  b.sonVel = sVel;
+  void subDt;
 
   // Gravity & arena bounds (skip while pinned in midair grab)
   if (!b.grabHitDone) {
