@@ -254,6 +254,8 @@ export class GameRenderer {
       if (npc.id === 'npc_kurokabu_guard' && state.boss?.kind === 'kabutoWarden' && (state.boss.active || state.boss.defeated)) {
         return false;
       }
+      if (npc.hidesWithFlag && state.npcFlags?.has(npc.hidesWithFlag)) return false;
+      if (npc.hideWhileBossFight && state.boss?.active && !state.boss.defeated) return false;
       return !npc.requiresFlag || Boolean(state.npcFlags?.has(npc.requiresFlag));
     };
     for (const npc of state.room.npcs ?? []) {

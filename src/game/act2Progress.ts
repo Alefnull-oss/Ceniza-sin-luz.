@@ -65,7 +65,7 @@ export function getSaltSeaMapLabel(state: Act2ProgressState): { title: string; s
   if (isSaltSeaCrossingReady(state)) {
     return {
       title: 'Mar de Sal →',
-      subtitle: 'Barca lista · Acto 2.5',
+      subtitle: 'Barca lista',
       ready: true,
     };
   }
@@ -92,56 +92,69 @@ export function getSaltSeaMapLabel(state: Act2ProgressState): { title: string; s
   };
 }
 
-/** Returns the zone-style banner shown when a major Act 2 milestone triggers. */
-export function getEchoBanner(event: 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady'): EchoBannerPayload {
+export type EchoEvent = 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady';
+
+export interface EchoBannerContext {
+  /** Echoes gathered when the banner fires (1..3); the banner names the count, not a fixed order */
+  echoCount?: number;
+  /** True when the pilgrim carries 毒雾子母刀: then the hum lives in the hoja menor */
+  hasSabers?: boolean;
+}
+
+/**
+ * Zone-style banner shown when a major Act 2 milestone triggers. The banners point (a question,
+ * an observation); they never hand over the answer.
+ */
+export function getEchoBanner(event: EchoEvent, context: EchoBannerContext = {}): EchoBannerPayload {
+  const ordinal = ['I', 'II', 'III'][Math.max(0, Math.min(2, (context.echoCount ?? 1) - 1))];
   switch (event) {
     case 'beat0':
       return {
-        kicker: 'Acto II · Pregunta del Este',
+        kicker: 'Pregunta del este',
         title: '¿Qué canta al este?',
-        subtitle: 'Algo al este responde a la hoja menor.',
-        tone: 'jade',
+        subtitle: context.hasSabers ? 'La hoja menor zumba, apuntando al este.' : 'Un zumbido bajo se cuela desde el este.',
+        tone: context.hasSabers ? 'jade' : 'silver',
       };
     case 'echoVoice':
       return {
-        kicker: 'Primer Eco · 1/3',
+        kicker: `Eco ${ordinal} de III`,
         title: 'La Voz',
-        subtitle: 'La fiebre no consume: recoge voces para una nana.',
+        subtitle: 'Los marcados duermen tarareando la misma mitad.',
         tone: 'crimson',
       };
     case 'echoStep':
       return {
-        kicker: 'Segundo Eco · 2/3',
+        kicker: `Eco ${ordinal} de III`,
         title: 'El Paso',
-        subtitle: 'La canción también se baila. La hoja menor guarda el compás.',
+        subtitle: 'Los sables guardan un compás que no es tuyo.',
         tone: 'jade',
       };
     case 'echoSilence':
       return {
-        kicker: 'Tercer Eco · 3/3',
+        kicker: `Eco ${ordinal} de III`,
         title: 'El Silencio',
-        subtitle: 'Los ojos sobre el agua escuchan. La sal guarda lo que falta.',
+        subtitle: 'Algo bajo el agua quieta escuchó la nana.',
         tone: 'silver',
       };
     case 'laNota':
       return {
-        kicker: 'Nana Rota · Llave del Acto 2.5',
+        kicker: 'La nana se rompió',
         title: 'La Nota',
-        subtitle: 'La mitad sin cantar. Los salineros del este solo responden a ella.',
+        subtitle: 'La mitad que nadie cantó, hecha objeto.',
         tone: 'silver',
       };
     case 'feverHalted':
       return {
         kicker: 'Deuda de la Veta',
         title: 'Compuertas Abiertas',
-        subtitle: 'La fiebre se detuvo una estación entera.',
+        subtitle: 'La fiebre descansa una estación.',
         tone: 'crimson',
       };
     case 'saltSeaReady':
       return {
-        kicker: 'Acto II Completo · Rumbo al Este',
-        title: 'Barca Lista para el Mar de Sal',
-        subtitle: 'Las tres deudas están saldadas. El Acto 2.5 aguarda en el canal.',
+        kicker: 'Rumbo al este',
+        title: 'Barca Lista',
+        subtitle: 'El canal tira hacia el Mar de Sal.',
         tone: 'silver',
       };
   }

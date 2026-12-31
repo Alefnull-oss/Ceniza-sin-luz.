@@ -109,7 +109,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         lines: [
           '«Templamos hilo de plata sobre los techos para oír si el viento traía frío antes de que bajara a la plaza.»',
           '«Desde la noche en que el proyector brilló por primera vez, las cuerdas vibran solas cada veintisiete pasos. Nadie las toca.»',
-          '«Si saltas sobre ellas al compás, te devuelven hacia arriba sin lastimarte.»',
+          '«Dicen los viejos tejedores que el pavimento recuerda los talones pacientes y los devuelve más alto.»',
         ],
       },
     ],
@@ -136,7 +136,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         facing: 1,
         introLines: [
           '¿Oyes cómo cantan los hilos sobre el tejado? Antes solo servían para colgar lámparas.',
-          'Cuando el niño de la cuna tararea dormido, todas las cuerdas del barrio contestan la misma nota que le falta.',
+          'Cuando el niño tararea, todas las cuerdas del barrio contestan la misma nota que le falta. Nadie sabe quién empieza.',
           'Si quieres ver cómo trenzan la plata, la puerta del Taller de Hilos está abierta aquí al lado.',
         ],
         repeatLines: [
@@ -147,6 +147,8 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         ],
       },
       {
+        // Awake under the wires until the pilgrim has told him how a place sounds (two scenes,
+        // see choirLore.ts). Then he climbs to the Ocular, asleep, and leaves the Barrio.
         id: 'npc_nino_luna',
         name: 'El Niño de la Luna',
         title: 'Larva nacida la primera noche del espejo',
@@ -154,15 +156,17 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         y: 760,
         visual: 'moonChild',
         facing: -1,
+        hidesWithFlag: 'nino_luna_listened',
         introLines: [
-          '…mm… no está completa… le falta el descanso…',
-          '*(Duerme envuelto en lino pálido. Solo mueve las antenas cuando el viento cruza una cuerda de plata.)*',
+          '*(Está sentado al pie de la antena, con la cabeza ladeada hacia los alambres. No te mira: escucha.)*',
+          '¿Tú vienes de lejos? A mí me gusta cuando alguien me cuenta un lugar. Así puedo dormirlo esta noche.',
+          '¿Cómo suena el este? Yo solo conozco el de las cuerdas: zumban cuando respiro.',
         ],
         repeatLines: [
-          '*(Respira despacio. Medio compás suena en el aire; la otra mitad se queda guardada detrás de sus párpados.)*',
+          'Cuando cierre los ojos lo voy a soñar. Así duermo los lugares: de día los oigo, de noche los sueño.',
         ],
         hostileLines: [
-          '*(No abre los ojos. Ni siquiera reconoce el miedo.)*',
+          '*(No se aparta. Tantea el suelo junto a él, como quien ofrece un sitio a alguien que no ve.)*',
         ],
       },
     ],
@@ -190,7 +194,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
   taller_hilos: {
     id: 'taller_hilos',
     name: 'Taller de Hilos de Plata',
-    subtitle: 'Bobinas, tiza y planos de un espejo que no fue hecho para pelear',
+    subtitle: 'Bobinas, tiza y los planos del gran espejo',
     biome: 'moonCommune',
     width: 1500,
     height: 860,
@@ -265,11 +269,11 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         facing: -1,
         introLines: [
           'Pasa sin hacer ruido, viajero. Aquí trenzamos las cuerdas que sostienen el Ocular Mayor.',
-          'Yo mismo limé los cinco aros de plata. Nunca entendí por qué Melchor pidió que sonaran en fa menor.',
+          'Yo mismo limé los cinco aros de plata. Nunca entendí por qué Melchor pidió que sonaran en la menor.',
           '«Porque es el tono en el que las madres callan», me contestó. Yo no supe qué decir.',
         ],
         repeatLines: [
-          'No golpees al niño nunca, viajero. Si el coro te atrapa, rompe los aros de plata. Ellos cargan el canto.',
+          'Cinco aros limé, y ninguno suena igual cuando el niño duerme encima. Ve a saber qué oye.',
         ],
         hostileLines: [
           'No vayas a romper los carretes… los necesitamos aunque la lente se quiebre.',
@@ -396,7 +400,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     ],
     props: [
       { x: 220, y: 1180, kind: 'watchStepChime', scale: 1.0 },
-      { x: 640, y: 1180, kind: 'condenserColumn', scale: 1.0 },
+      { x: 770, y: 1180, kind: 'condenserColumn', scale: 1.0 },
       { x: 1380, y: 1180, kind: 'condenserColumn', scale: 1.08, flip: true },
       { x: 1000, y: 925, kind: 'watchStepChime', scale: 0.95 },
       { x: 1130, y: 925, kind: 'tubeLamp', scale: 0.92 },
@@ -454,11 +458,11 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         x: 650,
         y: 740,
         title: 'Cuaderno de los Oyentes',
-        subtitle: 'Tres reglas antes de entrar al Ocular',
+        subtitle: 'Costumbres de la vigilia',
         kind: 'mesoStele',
         lines: [
           '«Uno: no mires directamente los ojos de arriba mientras el espejo gira.»',
-          '«Dos: si la canción te duerme, corta el aire frente a ti antes de cerrar los párpados.»',
+          '«Dos: si una canción empieza a mecerte, corta el aire antes de cerrar los párpados.»',
           '«Tres: recuerda que el niño nunca pidió este coro. Solo sueña lo que la plata le repite.»',
         ],
       },
@@ -489,10 +493,10 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         introLines: [
           'Shh… pon la mano sobre el cuenco. ¿Lo sientes? El agua ya no tiembla como antes.',
           'Cada vez que Melchor enciende el espejo grande, alguien muy lejos baja la cabeza para escuchar.',
-          'La nana a medias es una promesa. La nana completa es una alarma.',
+          'Dicen que la mitad que falta no se canta: se sueña. Por eso nadie quiere que el niño despierte de golpe.',
         ],
         repeatLines: [
-          'Cuando el niño duerme, los aros de plata se abren al compás. No golpees la cuna: golpea los aros.',
+          'Arriba cantan cinco aros y una cuna. Si alguna vez subes, escucha antes de tocar nada.',
         ],
         hostileLines: [
           'Tu capa huele al hilo viejo… pero incluso tú necesitas callar antes de cruzar esa puerta.',
@@ -533,7 +537,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       // Left wall opening y=550..750 back to Escalera de Vigilia
       { x: -40, y: 0, w: 60, h: 550, kind: 'moonashlar' },
       { x: -40, y: 750, w: 60, h: 190, kind: 'moonashlar' },
-      // Right sealed wall (future eastern arch toward the Mar de Sal cliff overlooked from Act 2.5)
+      // Right sealed wall (the eastern arch toward the Mar de Sal is still closed)
       { x: 1860, y: 0, w: 80, h: 940, kind: 'moonashlar' },
       // Ceiling
       { x: -40, y: -40, w: 2000, h: 90, kind: 'moonashlar' },
@@ -575,16 +579,18 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         y: 750,
         visual: 'moonEngineer',
         facing: 1,
+        // Staged from worldInteractions (empty cradle → boy asleep in it → after the Coro)
+        hideWhileBossFight: true,
         introLines: [
-          'Llegaste a tiempo… el niño volvió a dormirse dentro de la cápsula de contención.',
-          'Una cúpula de cristal lo protege: jamás debes dañarlo. La energía que mantiene la nana viva pasa por los cinco aros de plata que giran alrededor.',
-          'Golpea solo los aros brillantes al compás y busca las zonas ámbar en el suelo cuando caigan las lanzas. Cuando se abra la Fase 2, yo subiré a cortar los cables para quebrar su escudo.',
+          'El niño subió dormido y la plata lo hizo suyo. Mira cómo lo mece.',
+          'No le hagas nada. El canto no está en él: está en los cinco aros que giran a su alrededor. Rompe los aros y la nana se quiebra.',
+          'Golpea cuando brillen, al compás. Si algo empieza a arrullarte, córtalo de un tajo. Y cuando la canción crezca, yo corto cables: entonces los aros quedan blandos.',
         ],
         repeatLines: [
-          'La Luna sigue arriba; el espejo era solo para aprender a mirarla.',
+          'Los aros aguardan. Cuando quieras.',
         ],
         hostileLines: [
-          'Sé lo que hiciste antes de llegar aquí… pero si esa canción termina, nos oirán hasta desde los pozos muertos. Ayúdame a romper los aros.',
+          'Hazlo por el niño o hazlo por ti, pero no dejes que esa canción termine sola.',
         ],
         question: {
           options: [
@@ -594,7 +600,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
               tone: 'warning',
               startsMoonChoir: true,
               nextLines: [
-                '¡Ahora! Escucha el silencio entre las notas y golpea los aros de plata.',
+                'Ahora. Escucha el hueco entre nota y nota: ahí es donde se golpea.',
               ],
             },
             {
@@ -602,16 +608,38 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
               label: 'Escuchar un momento más',
               tone: 'normal',
               nextLines: [
-                'Tómate un respiro. Los aros aguardan en el centro.',
+                'Tómate un respiro. Los aros aguardan.',
               ],
             },
           ],
         },
       },
+      {
+        // Awake after the Coro: the exchange and the Nota (choirLore.ts)
+        id: 'npc_nino_ocular',
+        name: 'El Niño de la Luna',
+        title: 'Larva del primer espejo',
+        x: 1040,
+        y: 750,
+        visual: 'moonChild',
+        facing: -1,
+        requiresFlag: 'moon_choir_broken',
+        introLines: [
+          '*(Parpadea como quien sale de un agua muy larga. Te mira la capa, no la cara.)*',
+          'Un señor de casco dice que rompiste la nana sin tocarme. Gracias. No sé bien por qué, pero gracias.',
+          'La nota que solté… cuídala. Es lo único que he cantado en la vida.',
+        ],
+        repeatLines: [
+          '¿Otra nana? No. Prefiero que me cuenten lugares.',
+        ],
+        hostileLines: [
+          '*(Se sienta junto a la cuna rota, de espaldas a todo, y se pone a escuchar las cuerdas.)*',
+        ],
+      },
     ],
     props: [
-      { x: 160, y: 750, kind: 'condenserColumn', scale: 0.98 },
-      { x: 350, y: 750, kind: 'silverRopeScaffold', scale: 1.0 },
+      { x: 110, y: 750, kind: 'condenserColumn', scale: 0.98 },
+      { x: 270, y: 750, kind: 'silverRopeScaffold', scale: 1.0 },
       { x: 520, y: 750, kind: 'moonBanner', scale: 1.0 },
       { x: 645, y: 750, kind: 'controlConsole', scale: 0.95 },
       { x: 960, y: 750, kind: 'brokenMoonProjector', scale: 1.1 },
@@ -683,7 +711,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         subtitle: 'Pintura lavada por la sal',
         kind: 'mesoStele',
         lines: [
-          '«El este del Mar de Sal no es el este de la danza. Quienes cruzaron aquel otro mar se llevaron otra historia.»',
+          '«Dos rumbos salen de esta costa. El de la sal se navega. El otro, el de la danza, solo se cuenta.»',
           '«Aquí dejamos la última barca amarrada con brea. Solo espera a alguien que traiga la nota correcta.»',
         ],
       },
@@ -697,8 +725,8 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         x: 1580,
         y: 605,
         kind: 'boatKey',
-        name: 'La Barca del Este',
-        description: 'Llave de brea y remo de la última barca del muelle. Sirve para cruzar el Mar de Sal en el Acto 2.5.',
+        name: 'La Última Barca',
+        description: 'Llave de brea y remo de la última barca del muelle. La noche que la amarraron nadie volvió a cantar aquí.',
       },
     ],
     gates: [],

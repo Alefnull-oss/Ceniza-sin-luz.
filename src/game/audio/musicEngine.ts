@@ -430,15 +430,17 @@ export function tickAtmosphericMusic(
       playPianoNote(ctx, musicGain, idx === 0 ? 41 : 36, 0.1, 3.4);
     }
   } else if (mood === 'moonChoirBoss') {
-    // El Coro de Plata — fallback A-minor Viajar-inspired pulse with deliberate silence gaps
-    const motif = [76, 72, 69, null, 76, 77, null, null, 81, 77, 76, null, 72, 76, null, null];
-    const bass = [45, 45, 45, 45, 40, 40, 40, 40, 38, 38, 38, 38, 45, 45, 40, 40];
+    // E–D–A riff under the hummed lullaby (same roots as CHOIR_LULLABY's bars)
     const idx = step % 16;
-    const n = motif[idx];
-    const b = bass[idx];
+    const bar = Math.floor(step / 16);
+    const roots = [40, 40, 45, 45, 45, 41, 36, 40];
+    const b = idx === 14 ? roots[bar % 8] + 7 : idx === 15 ? roots[bar % 8] + 12 : roots[bar % 8];
+    const named = CHOIR_LULLABY[((bar % 8) * 16 + idx) % CHOIR_LULLABY.length];
+    const n = named ? Note.midi(named) : null;
     if (n !== null) playMusicBoxNote(ctx, musicGain, n, bossPhase === 2 ? 0.15 : 0.12, 1.3);
-    playCelloPulse(ctx, musicGain, b, bossPhase === 2 ? 0.17 : 0.13, 0.28);
-    if (bossPhase === 2 && (idx === 0 || idx === 8)) playPianoNote(ctx, musicGain, 69, 0.14, 1.1);
+    if (bossPhase === 2 || idx % 2 === 0) playCelloPulse(ctx, musicGain, b, bossPhase === 2 ? 0.17 : 0.13, 0.28);
+    if (idx % 4 === 0) playWoodDrumNote(ctx, musicGain, 45, 0.14);
+    if (idx === 4 || idx === 12) playWoodDrumNote(ctx, musicGain, 57, 0.1);
   } else if (mood === 'crimsonCaves') {
     // Deep echoing Hungarian-minor cavern tension with low wood-drum pulse & clay ocarina echoes
     const motif = [62, null, 65, 68, null, 69, null, 68, 62, null, 69, 70, 68, null, 65, null];
@@ -499,6 +501,32 @@ export function tickAtmosphericMusic(
 }
 
 /**
+ * El Coro de Plata — the lullaby, scored as an original song in A minor over an E–D–A rock riff
+ * (the harmonic vocabulary of Lucybell's "Viajar": a driving A-tonic riff whose bridge turns minor).
+ * Eight bars of eighth notes, 16 per bar, one chord per bar: E5 D5 A5 A5 | Am F C E.
+ * Every bar opens with a rest: the gap the choir's attacks fall into. Bars 1–4 are the half the
+ * fever collected (the voices); bars 5–8 the half nobody sang. It ends on the leading tone and
+ * never resolves: a lullaby a medias.
+ */
+export const CHOIR_LULLABY: (string | null)[] = [
+  // bar 1 (E)
+  null, null, null, null, 'A4', null, 'C5', null, 'B4', null, null, null, null, null, null, null,
+  // bar 2 (D)
+  null, null, null, null, 'G4', null, 'B4', null, 'A4', null, null, null, null, null, null, null,
+  // bar 3 (A) — the motif the whole act hums
+  null, null, null, null, 'E5', null, 'C5', null, 'A4', null, null, null, null, null, null, null,
+  // bar 4 (A) — hangs on the second degree
+  null, null, null, null, 'D5', null, 'C5', null, 'B4', null, null, null, null, null, null, null,
+  // bar 5 (Am)
+  null, null, null, null, 'C5', null, 'B4', null, 'A4', null, null, null, 'E4', null, null, null,
+  // bar 6 (F)
+  null, null, null, null, 'F4', null, 'A4', null, 'C5', null, null, null, 'A4', null, null, null,
+  // bar 7 (C)
+  null, null, null, null, 'G4', null, 'E4', null, 'G4', null, 'B4', null, 'C5', null, null, null,
+  // bar 8 (E) — G#: the alarm colour; it refuses to close
+  null, null, null, null, 'B4', null, 'G#4', null, 'E4', null, null, null, null, null, null, null,
+];
+/**
  * The fungal zones' ascending ostinato (C#–E–G#–C# with its mode-mixture third),
  * transposed into La Atalaya's modes: E phrygian for the hymn, C harmonic minor for the boss.
  * Offsets from the root: 0, 3, 7, 12, 7, 4, 0, 7, 0, 4, 7, 12, 15, 12, 7, 4.
@@ -523,6 +551,24 @@ function pickScaleNote(scalePool: string[], degree: number): string {
   return Note.fromMidi(midi + 12) || wrapped;
 }
 
+/** One scheduled step, kept so gameplay can read the beat from the audio clock. */
+interface TransportEntry {
+  time: number;
+  stepSec: number;
+  barPos: number;
+  bar: number;
+}
+
+/** Live musical position for rhythm-synced gameplay (see SoundEngine.getMusicBeat). */
+export interface MusicBeatClock {
+  stepSec: number;
+  beatSec: number;
+  stepsPerBar: number;
+  stepInBarFloat: number;
+  barFloat: number;
+  bpm: number;
+}
+
 /**
  * Sample-accurate adaptive soundtrack director using a native Web Audio
  * hardware-clock lookahead scheduler driving Tonal modal harmony, Euclidean
@@ -543,6 +589,8 @@ export class AtmosphericMusicDirector {
   private currentHarmony: BarHarmony;
   private schedulerTimer: number | null = null;
   private nextStepTime = 0;
+  /** Recently scheduled steps, for the sample-clock beat readers (getMusicBeat) */
+  private transport: TransportEntry[] = [];
   private isMuted: () => boolean;
   private disposed = false;
 
@@ -576,6 +624,32 @@ export class AtmosphericMusicDirector {
   public nudge(): void {
     if (this.disposed) return;
     this.pumpLookahead();
+  }
+
+  /**
+   * Live transport, read from the audio hardware clock (never from frame deltas, so it cannot
+   * drift from what is actually heard). `stepInBarFloat` runs 0..stepsPerBar inside the bar that
+   * is sounding right now. Null before the first step or once disposed.
+   */
+  public getMusicBeat(): MusicBeatClock | null {
+    if (this.disposed || this.rawCtx.state !== 'running' || this.transport.length === 0) return null;
+    const now = this.rawCtx.currentTime;
+    let idx = this.transport.length - 1;
+    while (idx > 0 && this.transport[idx].time > now) idx -= 1;
+    const cur = this.transport[idx];
+    if (cur.time > now) return null;
+    const stepsPerBar = this.profile.stepsPerBar;
+    // A stalled tab can leave the log far behind: never extrapolate past one bar
+    const elapsedSteps = Math.min((now - cur.time) / cur.stepSec, stepsPerBar);
+    const barSteps = cur.bar * stepsPerBar + cur.barPos + Math.max(0, elapsedSteps);
+    return {
+      stepSec: cur.stepSec,
+      beatSec: cur.stepSec * 2,
+      stepsPerBar,
+      stepInBarFloat: barSteps % stepsPerBar,
+      barFloat: barSteps / stepsPerBar,
+      bpm: 30 / cur.stepSec,
+    };
   }
 
   /**
@@ -698,15 +772,17 @@ export class AtmosphericMusicDirector {
   public playLullabyMotif(noteCount = 3): void {
     if (this.disposed || this.isMuted() || this.rawCtx.state !== 'running') return;
     const now = this.rawCtx.currentTime + 0.02;
-    const notes = ['C5', 'Ab4', 'F4'];
+    // The nana's motif in A minor, the Coro's key: E5 → C5 → A4 (each echo reveals one note)
+    const notes = ['E5', 'C5', 'A4'];
     const count = Math.max(1, Math.min(3, Math.floor(noteCount)));
     for (let i = 0; i < count; i++) {
-      const t = now + i * 0.42;
+      const t = now + i * 0.46;
       this.rack.playMusicBox(notes[i], 2.2, t, 0.56);
       this.rack.playShimmerBell(notes[i], 1.8, t + 0.02, 0.32);
+      this.rack.playHum(notes[i], 0.44, t, 0.42, 0.1);
     }
     if (count >= 3) {
-      this.rack.playChoirChord(['F4', 'C5', 'Ab4'], 2.6, now + 0.85, 0.48);
+      this.rack.playChoirChord(['A4', 'C5', 'E5'], 2.6, now + 0.92, 0.48);
     }
   }
 
@@ -739,6 +815,8 @@ export class AtmosphericMusicDirector {
     const profile = this.profile;
     const step = this.stepInBar;
     const bar = this.barIndex;
+    this.transport.push({ time, stepSec, barPos: step, bar });
+    if (this.transport.length > 24) this.transport.splice(0, this.transport.length - 24);
 
     if (step === 0) {
       this.currentHarmony = buildBarHarmony(profile, bar, this.prevVoicing);
@@ -774,6 +852,11 @@ export class AtmosphericMusicDirector {
     const isPhase2 = isBoss && this.bossPhase === 2;
     const sectionB = Math.floor(bar / 4) % 2 === 1;
     const barDurSec = stepSec * profile.stepsPerBar * 0.92;
+    if (this.mood === 'moonChoirBoss') {
+      // El Coro de Plata has its own score: a power trio with keyboards playing the lullaby
+      this.triggerChoirStep(time, stepSec, step, bar, isPhase2, sectionB);
+      return;
+    }
 
     // 1. Bar-level Harmonic Anchors: Sub-Bass, Bowed Cello Strings, Ethereal Choir
     if (step === 0) {
@@ -811,7 +894,6 @@ export class AtmosphericMusicDirector {
           this.mood === 'antCity' ||
           this.mood === 'moonCommune' ||
           this.mood === 'moonStrings' ||
-          this.mood === 'moonChoirBoss' ||
           this.mood === 'victory' ||
           this.mood === 'depths') &&
         (bar % 2 === 0 ||
@@ -820,8 +902,7 @@ export class AtmosphericMusicDirector {
           this.mood === 'cenote' ||
           this.mood === 'cenoteParkour' ||
           this.mood === 'tower' ||
-          this.mood === 'towerBoss' ||
-          this.mood === 'moonChoirBoss')
+          this.mood === 'towerBoss')
       ) {
         const choirVoicing = harmony.padVoicing.slice(1, 4);
         this.rack.playChoirChord(
@@ -897,29 +978,6 @@ export class AtmosphericMusicDirector {
           time + stepSec * 0.25,
           humanizeVelocity(isPhase2 ? 0.84 : 0.7, step, bar, 0.09)
         );
-      } else if (this.mood === 'moonChoirBoss') {
-        // Lucybell "Viajar"-inspired driving 8th-note bass motor (runs EVERY step in Phase 2, punchy groove in Phase 1)
-        const bassFill =
-          step === 14
-            ? Note.transpose(harmony.bassNote, '5P') || harmony.bassNote
-            : step === 15
-              ? Note.transpose(harmony.bassNote, '7m') || harmony.bassNote
-              : harmony.bassNote;
-        this.rack.playPostPunkBass(
-          bassFill,
-          stepSec * 1.45,
-          time,
-          humanizeVelocity(isPhase2 ? 0.94 : 0.82, step, bar, 0.06)
-        );
-        // Wall-of-sound overdrive power chord bursting on the chorus downbeats & half-bar pushes
-        if ((isPhase2 || sectionB) && (step === 0 || step === 6 || step === 12)) {
-          this.rack.playOverdriveChord(
-            harmony.padVoicing.slice(0, 3),
-            stepSec * (step === 0 ? 5.2 : 3.2),
-            time,
-            humanizeVelocity(isPhase2 ? 0.86 : 0.54, step, bar, 0.06)
-          );
-        }
       } else {
         this.rack.playBossOstinato(
           lowerCell,
@@ -928,18 +986,6 @@ export class AtmosphericMusicDirector {
           humanizeVelocity(isPhase2 ? 0.8 : 0.64, step, bar, 0.08)
         );
       }
-    } else if (this.mood === 'moonChoirBoss' && step % 2 === 1) {
-      // Relentless off-beat picked bassline for the authentic 170 BPM post-punk pulse
-      const offNote =
-        step === 15
-          ? Note.transpose(harmony.bassNote, '8P') || harmony.bassNote
-          : harmony.bassNote;
-      this.rack.playPostPunkBass(
-        offNote,
-        stepSec * 0.92,
-        time,
-        humanizeVelocity(isPhase2 ? 0.84 : 0.68, step, bar, 0.07)
-      );
     } else if (this.mood === 'moonStrings' && step % 2 === 0) {
       // Dreamy hypnotic pulsing bassline weaving through the lunar tech district
       const walkNote =
@@ -1094,23 +1140,15 @@ export class AtmosphericMusicDirector {
         // Accompaniment sits an octave below the lead and to its left: same timbre, no masking
         const lowArp = Note.transpose(arpNote, '-8P') ?? arpNote;
         this.rack.playKoto(lowArp, stepSec * 1.6, time + 0.006, harpVel * 0.86, -0.22);
-      } else if (this.mood === 'moonStrings' || this.mood === 'moonChoirBoss') {
+      } else if (this.mood === 'moonStrings') {
         // Shimmering 90s chorus-and-delay clean electric guitar arpeggios
-        const isChoir = this.mood === 'moonChoirBoss';
         this.rack.playChorusGuitar(
           arpNote,
-          stepSec * (isChoir ? 1.8 : 3.1),
+          stepSec * 3.1,
           time + 0.005,
-          harpVel * (isChoir ? (isPhase2 ? 0.96 : 0.82) : 0.78),
+          harpVel * 0.78,
           step % 4 < 2 ? -0.34 : 0.34
         );
-        if (isChoir && step % 4 === 2) {
-          // Subtle answering jangle harmonic on the opposite side
-          const upper = Note.transpose(arpNote, '8P');
-          if (upper) {
-            this.rack.playChorusGuitar(upper, stepSec * 1.4, time + 0.014, harpVel * 0.5, 0.42);
-          }
-        }
       } else {
         this.rack.playHarp(arpNote, stepSec * 2.4, time + 0.008, harpVel);
       }
@@ -1147,7 +1185,7 @@ export class AtmosphericMusicDirector {
     // 6. Euclidean Ritual Percussion (Taiko & Hyoshigi for Japanese moods, Tomb Drum elsewhere)
     const drumMask =
       isPhase2 && profile.drumPulsePhase2 ? profile.drumPulsePhase2 : profile.drumPulse;
-    if (drumMask[step % drumMask.length] === 1) {
+    if (drumMask[step % drumMask.length] === 1 && this.mood !== 'moonStrings') {
       if (isJapaneseMood) {
         const taikoNote = step === 0 ? 'D1' : step % 4 === 0 ? 'G1' : 'A1';
         const taikoVel =
@@ -1187,26 +1225,9 @@ export class AtmosphericMusicDirector {
         if (step === 12 && bar % 2 === 0) {
           this.rack.playHyoshigi(time, humanizeVelocity(0.24, step, bar, 0.04));
         }
-      } else if (this.mood === 'moonChoirBoss') {
-        // Driving 90s post-punk drum groove: crisp snare on beats 2 & 4, open/closed hi-hat drive, crash shimmer
-        this.rack.playHiHat(
-          time,
-          humanizeVelocity(isPhase2 ? 0.78 : 0.58, step, bar, 0.07),
-          isPhase2 && (step === 0 || step === 8)
-        );
-        if (step === 4 || step === 12 || (isPhase2 && step === 15)) {
-          this.rack.playPostPunkSnare(time, humanizeVelocity(isPhase2 ? 0.92 : 0.78, step, bar, 0.06));
-        }
-        if (step === 0 && (isPhase2 || bar % 2 === 0)) {
-          this.rack.playShimmerBell(
-            sectionB ? 'E6' : 'A5',
-            stepSec * 3.4,
-            time,
-            humanizeVelocity(isPhase2 ? 0.52 : 0.34, step, bar, 0.05)
-          );
-        }
       } else if (this.mood === 'moonStrings') {
-        // Spacious nocturnal hi-hat whisper + occasional distant lunar chime
+        // Spacious nocturnal groove: soft kick under the hi-hat whisper, snare before the turn
+        if (step === 0 || step === 8) this.rack.playKickDrum(time, humanizeVelocity(0.42, step, bar, 0.06));
         this.rack.playHiHat(time, humanizeVelocity(0.32, step, bar, 0.06), step === 8 && bar % 2 === 1);
         if (step === 12 && bar % 2 === 0) {
           this.rack.playPostPunkSnare(time, humanizeVelocity(0.24, step, bar, 0.05));
@@ -1273,6 +1294,104 @@ export class AtmosphericMusicDirector {
           time,
           humanizeVelocity(0.4, step, bar, 0.05)
         );
+      }
+    }
+  }
+
+  /**
+   * El Coro de Plata, bar by bar: drums, picked bass, rhythm guitar, keyboards and the lullaby.
+   * Phase 1 ("media nana") is the tight verse; phase 2 ("coda") opens the chorus: faster, louder,
+   * the voices (choir) and the string pad arrive with it.
+   */
+  private triggerChoirStep(
+    time: number,
+    stepSec: number,
+    step: number,
+    bar: number,
+    isPhase2: boolean,
+    sectionB: boolean
+  ): void {
+    const harmony = this.currentHarmony;
+    const hv = (base: number, spread = 0.07): number => humanizeVelocity(base, step, bar, spread);
+
+    // ── Drums: kick, snare, hi-hat; crash at the turn of each phrase; a fill into every 8th bar
+    if (step === 0 || step === 8 || step === (isPhase2 ? 6 : 10) || (isPhase2 && step === 10)) {
+      this.rack.playKickDrum(time, hv(isPhase2 ? 0.74 : 0.62));
+    }
+    const fillBar = bar % 8 === 7;
+    if (step === 4 || step === 12 || (isPhase2 && (step === 15 || (fillBar && step === 13)))) {
+      this.rack.playPostPunkSnare(time, hv(isPhase2 ? 0.9 : 0.72, 0.06));
+    }
+    if (isPhase2 || step % 2 === 0) {
+      this.rack.playHiHat(time, hv(isPhase2 ? 0.5 : 0.42, 0.06), step === 14 && bar % 2 === 1);
+    }
+    if (step === 0 && bar % (isPhase2 ? 4 : 8) === 0) {
+      this.rack.playShimmerBell(sectionB ? 'E6' : 'A5', stepSec * 6, time, hv(isPhase2 ? 0.42 : 0.3));
+    }
+
+    // ── Picked bass: driving eighths (every step in the coda), fifth + octave pickup at the bar end
+    if (isPhase2 || step % 2 === 0) {
+      const bassNote =
+        step === 14
+          ? Note.transpose(harmony.bassNote, '5P') || harmony.bassNote
+          : step === 15
+            ? Note.transpose(harmony.bassNote, '8P') || harmony.bassNote
+            : harmony.bassNote;
+      this.rack.playPostPunkBass(bassNote, stepSec * (step % 2 === 0 ? 1.5 : 0.95), time, hv(isPhase2 ? 0.78 : 0.7, 0.05));
+    }
+
+    // ── Rhythm guitar: root–fifth dyads, palm-muted on the upbeats and ringing on the accents;
+    //    the dyad slides up to fifth–octave on the 4th and 8th eighth (the riff's "second shape")
+    if (step % 2 === 0) {
+      const root = Note.transpose(harmony.bassNote, '8P') || harmony.bassNote;
+      const fifth = Note.transpose(root, '5P');
+      const octave = Note.transpose(root, '8P');
+      const dyad =
+        fifth && (step === 6 || step === 14) && octave ? [fifth, octave] : fifth ? [root, fifth] : [root];
+      this.rack.playRiffGuitar(
+        dyad,
+        stepSec * 3.2,
+        time,
+        hv(isPhase2 ? 0.74 : 0.66, 0.05),
+        !(step === 0 || step === 8 || step === 12),
+        -0.2
+      );
+    }
+    // Wall of sound only once the coda reaches its minor turn
+    if (isPhase2 && sectionB && (step === 0 || step === 8)) {
+      this.rack.playOverdriveChord(harmony.padVoicing.slice(0, 3), stepSec * 7, time, hv(0.4));
+    }
+
+    // ── Keyboards: a string pad on the minor turn (and through the whole coda), choir in the coda
+    if (step === 0 && (sectionB || isPhase2)) {
+      this.rack.playStringsChord(harmony.padVoicing.slice(0, 3), stepSec * 15, time, hv(isPhase2 ? 0.5 : 0.36));
+    }
+    if (step === 0 && isPhase2 && sectionB) {
+      this.rack.playChoirChord(harmony.padVoicing.slice(1, 4), stepSec * 15, time, hv(0.4));
+    }
+
+    // ── Clean chorus-and-delay guitar answering on the off-beats
+    if (step % 2 === 1 && (sectionB || isPhase2)) {
+      const arp = harmony.arpNotes[(step >> 1) % harmony.arpNotes.length];
+      if (arp) this.rack.playChorusGuitar(arp, stepSec * 3.4, time + 0.004, hv(0.5, 0.06), step % 4 < 2 ? -0.42 : 0.42);
+    }
+
+    // ── The lullaby: hummed, resting on every downbeat so the attack lands in the gap
+    const lullabyIdx = ((bar % 8) * 16 + step) % CHOIR_LULLABY.length;
+    const note = CHOIR_LULLABY[lullabyIdx];
+    if (note) {
+      const holdSteps = step % 4 === 0 ? 4 : 2;
+      const dur = stepSec * holdSteps * 0.98;
+      const vel = hv(isPhase2 ? 0.78 : sectionB ? 0.68 : 0.6, 0.05);
+      this.rack.playHum(note, dur, time, vel, 0.06);
+      if (!isPhase2 && !sectionB) {
+        // Media nana: the voices the fever collected hum an octave below, to the left
+        const below = Note.transpose(note, '-8P');
+        if (below) this.rack.playHum(below, dur, time + 0.012, vel * 0.55, -0.24);
+      }
+      if (isPhase2) {
+        const above = Note.transpose(note, '8P');
+        if (above) this.rack.playMusicBox(above, stepSec * 2.8, time + 0.01, vel * 0.42);
       }
     }
   }

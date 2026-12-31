@@ -524,8 +524,8 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
       };
 
     case 'moonStrings':
-      // Barrio de las Cuerdas, Taller de Hilos, Escalera de Vigilia & Celda de Oyentes:
-      // Dreamy 90s Chilean post-punk nocturnal exploration inspired by Lucybell's "Viajar" (Am).
+      // Barrio de las Cuerdas, Taller de Hilos, Escalera de Vigilia & Celda de los Oyentes:
+      // Dreamy 90s Chilean rock nocturnal exploration, the Coro's key (A minor) at half its pulse.
       // Delayed chorus guitar arpeggios, hypnotic driving bass pulse, shimmering silver mist.
       return {
         bpm: 118,
@@ -548,13 +548,13 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
       };
 
     case 'moonChoirBoss':
-      // El Coro de Plata — instrumental homage to Lucybell's "Viajar" (1996, Am, ~148 -> 168 BPM).
-      // Phase 1: tight melancholic post-punk verse (driving 8th-note bass, crisp snare 2 & 4, chorus guitar).
-      // Phase 2 ("Coda"): full chorus explosion (168 BPM, wall-of-sound power chords, open crash hats).
-      // Intentional null gaps in melodyA/melodyB remain as the haunting breath before each telegraph!
+      // El Coro de Plata — original score with the vocabulary of Lucybell's "Viajar" (1996):
+      // an A-tonic riff (E–D–A) whose bridge turns minor (Am–F–C–E), ~174 BPM pulse (87 half-time).
+      // Phase 1 ("media nana") runs at 148 BPM; the coda opens at the song's full 174 BPM.
+      // The lead is CHOIR_LULLABY (musicEngine), not these rows; every bar opens with a rest.
       return {
         bpm: 148,
-        bpmPhase2: 168,
+        bpmPhase2: 174,
         stepsPerBar: 16,
         subdivision: '8n',
         scaleName: 'A aeolian',
@@ -563,10 +563,10 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         droneLevel: 0.072,
         reverbWet: 0.62,
         delayWet: 0.36,
-        progressionA: ['Am', 'Em7', 'Dsus2', 'Am'],
-        progressionB: ['Am', 'G', 'C', 'E7'],
-        melodyA: [4, 2, 0, null, 4, 5, null, null, 7, 5, 4, null, 2, 4, null, null],
-        melodyB: [7, null, 6, 4, 5, 4, null, null, 4, 2, 0, null, 1, null, null, null],
+        progressionA: ['E5', 'D5', 'A5', 'A5'],
+        progressionB: ['Am', 'F', 'C', 'E'],
+        melodyA: [null, null, null, null, 0, null, 2, null, 1, null, null, null, null, null, null, null],
+        melodyB: [null, null, null, null, 2, null, 1, null, 0, null, null, null, 4, null, null, null],
         chimePattern: [7, null, null, 11, null, null, 12, null, null, 10, null, 11, null, null, 9, null],
         harpPulse: getPattern(11, 16),
         drumPulse: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0],

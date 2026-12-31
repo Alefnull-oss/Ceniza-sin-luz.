@@ -2326,7 +2326,7 @@ test('The Avatar of the Flea speaks: far-away followers in the intro, a stele be
 });
 
 test('Arrangement: koto lead and plucks are separated in register and stereo, festival/parkour bass walks mid-bar, bamboo moods breathe (ma) and lean into B', async () => {
-  const { AtmosphericMusicDirector } = await import('./audio/musicEngine');
+  const { AtmosphericMusicDirector, CHOIR_LULLABY } = await import('./audio/musicEngine');
   type Call = { note?: string; vel: number; pan?: number; step: number; bar: number };
 
   // Minimal Web Audio stand-in: params accept ramps, sources fire onended on stop (voices free up)
@@ -2359,6 +2359,7 @@ test('Arrangement: koto lead and plucks are separated in register and stereo, fe
     createBufferSource: () => ({ ...makeSource(), buffer: null, loop: false }),
     createBuffer: () => ({ duration: 2, length: 88200, numberOfChannels: 1, getChannelData: () => new Float32Array(88200) }),
     createDynamicsCompressor: () => ({ ...node(), threshold: makeParam(), knee: makeParam(), ratio: makeParam(), attack: makeParam(), release: makeParam() }),
+    createWaveShaper: () => ({ ...node(), curve: null, oversample: 'none' }),
   } as unknown as BaseAudioContext;
   const target = mockCtx.createGain();
 
@@ -2437,4 +2438,117 @@ test('Arrangement: koto lead and plucks are separated in register and stereo, fe
     }
   }
   assert.ok(forestKoto.every((c) => octave(c.note!) <= 4), 'valley plucks sit under the flute');
+
+  // ── El Coro de Plata: a power trio with keyboards playing the lullaby, bar by bar
+  const choirRig = (phase2: boolean) => {
+    const director = new AtmosphericMusicDirector(mockCtx, target, () => false);
+    const d = director as unknown as Record<string, (...a: unknown[]) => void> & { rack: Record<string, (...a: unknown[]) => void> };
+    let step = 0;
+    let bar = 0;
+    const calls: Record<string, Call[]> = {};
+    const trigger = d.triggerStepInstruments.bind(director);
+    d.triggerStepInstruments = ((...a: unknown[]) => {
+      step = a[3] as number;
+      bar = a[4] as number;
+      trigger(...a);
+    }) as (...a: unknown[]) => void;
+    const perBeat = new Set(['playKickDrum', 'playPostPunkSnare', 'playHiHat']);
+    const names = [
+      'playHum', 'playRiffGuitar', 'playKickDrum', 'playPostPunkSnare', 'playHiHat', 'playPostPunkBass',
+      'playStringsChord', 'playChoirChord', 'playOverdriveChord', 'playChorusGuitar',
+      'playTombDrum', 'playSubBass', 'playPiano', 'playBossOstinato',
+    ];
+    for (const name of names) {
+      const orig = d.rack[name].bind(d.rack);
+      d.rack[name] = (...a: unknown[]) => {
+        const n = a[0];
+        (calls[name] ??= []).push({
+          note: Array.isArray(n) ? (n as string[]).join('+') : (n as string | undefined),
+          vel: (a[perBeat.has(name) ? 1 : 3] as number | undefined) ?? 0,
+          step,
+          bar,
+        });
+        orig(...a);
+      };
+    }
+    director.setMood('moonChoirBoss' as never, true);
+    if (phase2) director.setBossPhase(2);
+    return { director, calls };
+  };
+  const stepsOf = (rows: Call[] | undefined): number[] => [...new Set((rows ?? []).map((c) => c.step))].sort((a, b) => a - b);
+  const choirStep = 60 / 148 / 2;
+  const verse = choirRig(false);
+  verse.director.renderOfflineWindow(0.05, 8 * 16 * choirStep + 0.5);
+
+  // The clock gameplay reads is the one that was scheduled: sample-accurate, sixteen steps per bar
+  const mockTime = mockCtx as unknown as { currentTime: number };
+  // (the log keeps the last two dozen scheduled steps: read inside that window)
+  mockTime.currentTime = 0.05 + 120 * choirStep + choirStep / 2;
+  const clock = verse.director.getMusicBeat();
+  assert.ok(clock, 'the director reports its transport');
+  assert.equal(clock.stepsPerBar, 16);
+  assert.ok(Math.abs(clock.bpm - 148) < 0.01 && Math.abs(clock.stepInBarFloat - 8.5) < 0.02, `clock sits at step 8.5 of bar 7 (${clock.stepInBarFloat.toFixed(3)}) at 148 BPM (${clock.bpm.toFixed(2)})`);
+  assert.ok(Math.abs(clock.barFloat - 7 - 8.5 / 16) < 0.02, 'and counts bars');
+  mockTime.currentTime = 0.05 + 112 * choirStep + choirStep * 0.25;
+  const nextBar = verse.director.getMusicBeat()!;
+  assert.ok(Math.abs(nextBar.stepInBarFloat - 0.25) < 0.02 && Math.abs(nextBar.barFloat - 7.0156) < 0.02, 'the bar wraps: step 0.25 of bar 7');
+
+  // The lullaby is the lead, note for note, and it rests on every downbeat (the gap attacks fall into)
+  const hum = verse.calls.playHum ?? [];
+  const lead = hum.filter((c) => c.vel >= 0.5);
+  const expectedLead: string[] = [];
+  for (let b = 0; b < 8; b++) for (let s = 0; s < 16; s++) if (CHOIR_LULLABY[b * 16 + s]) expectedLead.push(CHOIR_LULLABY[b * 16 + s] as string);
+  assert.equal(lead.length, expectedLead.length, 'every lullaby note of the 8 bars sounds');
+  assert.deepEqual(lead.map((c) => c.note), expectedLead);
+  assert.ok(!hum.some((c) => c.step < 4), 'the lullaby rests through the downbeat');
+  assert.deepEqual(lead.filter((c) => c.bar < 2).map((c) => c.note), ['A4', 'C5', 'B4', 'G4', 'B4', 'A4'], 'bars 1–2 over the E and D chords');
+  assert.ok(hum.some((c) => c.bar === 7 && c.note === 'G#4'), 'the last bar colours with the leading tone');
+  // Media nana doubles the collected voices an octave below
+  const lower = hum.filter((c) => c.vel < 0.5);
+  assert.ok(lower.length > 0 && lower.every((c) => c.bar < 4), 'the voices hum an octave under the first half only');
+
+  // Power trio: kick/snare/hat kit, picked bass in eighths, choppy root–fifth guitar on the upbeats
+  for (let b = 0; b < 8; b++) {
+    assert.deepEqual(stepsOf((verse.calls.playKickDrum ?? []).filter((c) => c.bar === b)), [0, 8, 10], `bar ${b}: kick on 1, 3 and the and-of-3`);
+    assert.deepEqual(stepsOf((verse.calls.playPostPunkSnare ?? []).filter((c) => c.bar === b)), [4, 12], `bar ${b}: snare on 2 and 4`);
+    assert.equal((verse.calls.playHiHat ?? []).filter((c) => c.bar === b).length, 8, `bar ${b}: hat in eighths`);
+    assert.equal((verse.calls.playPostPunkBass ?? []).filter((c) => c.bar === b).length, 8, `bar ${b}: bass in eighths`);
+    const riff = (verse.calls.playRiffGuitar ?? []).filter((c) => c.bar === b);
+    assert.equal(riff.length, 8, `bar ${b}: guitar in eighths`);
+    assert.ok(riff.every((c) => c.step % 2 === 0));
+  }
+  // Riff roots follow the E–D–A cycle: bar 0 on E, bar 1 on D, bars 2–3 on A
+  const riffRoot = (bar: number): string[] => (verse.calls.playRiffGuitar ?? []).filter((c) => c.bar === bar && c.step !== 6 && c.step !== 14).map((c) => (c.note ?? '').split('+')[0]);
+  assert.ok(riffRoot(0).every((n) => n.startsWith('E')) && riffRoot(0).length === 6, `bar 0 roots on E: ${riffRoot(0).join(',')}`);
+  assert.ok(riffRoot(1).every((n) => n.startsWith('D')) && riffRoot(1).length === 6, 'bar 1 roots on D');
+  assert.ok(riffRoot(3).every((n) => n.startsWith('A')) && riffRoot(3).length === 6, 'bar 3 roots on A');
+  const shifted = (verse.calls.playRiffGuitar ?? []).find((c) => c.bar === 0 && c.step === 6);
+  assert.equal(shifted?.note, 'B3+E4', 'the 4th eighth slides to the fifth–octave shape');
+  // Keyboards and the clean chorus guitar only arrive at the minor turn (bars 5–8)
+  assert.deepEqual([...new Set((verse.calls.playStringsChord ?? []).map((c) => c.bar))], [4, 5, 6, 7], 'pad on the minor turn');
+  assert.ok((verse.calls.playStringsChord ?? []).every((c) => c.step === 0));
+  assert.ok((verse.calls.playChorusGuitar ?? []).length > 0 && (verse.calls.playChorusGuitar ?? []).every((c) => c.bar >= 4 && c.step % 2 === 1), 'clean guitar answers off the beat, second half only');
+  assert.equal((verse.calls.playChoirChord ?? []).length, 0, 'no voices in the verse');
+  assert.equal((verse.calls.playOverdriveChord ?? []).length, 0, 'no wall of sound in the verse');
+  // Nothing left of the generic boss layers: no tomb drum, sub bass, piano or ostinato
+  assert.equal(['playTombDrum', 'playSubBass', 'playPiano', 'playBossOstinato'].reduce((n, k) => n + (verse.calls[k]?.length ?? 0), 0), 0);
+  verse.director.dispose();
+  assert.equal(verse.director.getMusicBeat(), null, 'a disposed director reports no transport');
+
+  // ── Coda: 174 BPM, bass in steady eighths on every step, voices and overdrive on the minor turn
+  const coda = choirRig(true);
+  coda.director.renderOfflineWindow(0.05, 8 * 16 * (60 / 174 / 2) + 0.5);
+  mockTime.currentTime = 0.05 + 128 * (60 / 174 / 2) + (60 / 174 / 2) / 2;
+  assert.ok(Math.abs(coda.director.getMusicBeat()!.bpm - 174) < 0.01, 'the coda runs at the song pulse');
+  for (let b = 0; b < 8; b++) {
+    assert.equal((coda.calls.playPostPunkBass ?? []).filter((c) => c.bar === b).length, 16, `coda bar ${b}: bass on every step`);
+    assert.deepEqual(stepsOf((coda.calls.playKickDrum ?? []).filter((c) => c.bar === b)), [0, 6, 8, 10], `coda bar ${b}: busier kick`);
+    assert.equal((coda.calls.playHiHat ?? []).filter((c) => c.bar === b).length, 16, `coda bar ${b}: hat on every step`);
+    assert.equal((coda.calls.playStringsChord ?? []).filter((c) => c.bar === b).length, 1, `coda bar ${b}: pad throughout`);
+  }
+  assert.deepEqual([...new Set((coda.calls.playChoirChord ?? []).map((c) => c.bar))], [4, 5, 6, 7], 'the fever voices arrive with the minor turn');
+  assert.equal((coda.calls.playOverdriveChord ?? []).length, 8, 'wall of sound on the two halves of each turn bar');
+  const codaLead = (coda.calls.playHum ?? []).filter((c) => c.vel >= 0.5);
+  assert.deepEqual(codaLead.map((c) => c.note), expectedLead, 'the same lullaby, quicker');
+  coda.director.dispose();
 });

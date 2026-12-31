@@ -5,8 +5,7 @@ import {
   createReverbBuffer,
   setupDroneBed,
   setupWindBed,
-  tickAtmosphericMusic,
-} from './audio/musicEngine';
+  tickAtmosphericMusic, type MusicBeatClock } from './audio/musicEngine';
 import {
   playArmorDeflectSfx,
   playArrowReleaseSfx,
@@ -655,7 +654,7 @@ export class SoundEngine {
       return;
     }
     const now = this.ctx.currentTime;
-    const freqs = [523.25, 415.3, 349.23]; // C5 -> Ab4 -> F4
+    const freqs = [659.25, 523.25, 440]; // E5 -> C5 -> A4: the nana in A minor
     const count = Math.max(1, Math.min(3, Math.floor(noteCount)));
     for (let i = 0; i < count; i++) {
       const osc = this.ctx.createOscillator();
@@ -674,7 +673,7 @@ export class SoundEngine {
   public playSilverChordSfx(pitchMult = 1.0): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const now = this.ctx.currentTime;
-    const freqs = [349.23, 523.25, 698.46, 830.61];
+    const freqs = [440, 523.25, 659.25, 880]; // A4, C5, E5, A5: silver rings in the Coro's key
     for (let i = 0; i < freqs.length; i++) {
       const osc = this.ctx.createOscillator();
       osc.type = i === 0 ? 'triangle' : 'sine';
@@ -709,6 +708,14 @@ export class SoundEngine {
     src.connect(bp).connect(g).connect(this.sfxGain);
     src.start(now);
     src.stop(now + dur + 0.02);
+  }
+
+  /**
+   * Live transport of the music director (audio hardware clock). Rhythm-bound gameplay —
+   * El Coro de Plata lands every attack on this grid. Null on the fallback sequencer.
+   */
+  public getMusicBeat(): MusicBeatClock | null {
+    return this.director?.getMusicBeat() ?? null;
   }
 
   public setWindLevel(level: number, timeConstant = 0.9): void {

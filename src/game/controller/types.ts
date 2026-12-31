@@ -174,8 +174,10 @@ export interface ControllerContext {
   grantPoisonSabersRelic: () => void;
   onMoonChoirDefeated: () => void;
   triggerAct2Event: (
-    event: 'echoVoice' | 'echoStep' | 'echoSilence' | 'tideReaderReady' | 'aqueductGateOpened' | 'saltSeaReady' | 'melchorBeat3'
+    event: 'echoVoice' | 'echoStep' | 'echoSilence' | 'tideReaderReady' | 'aqueductGateOpened' | 'saltSeaReady' | 'melchorBeat3' | 'ninoClimbed'
   ) => void;
+  /** Shows the Coro's assembly once (lore panel); its dismissal begins the fight */
+  triggerMoonChoirIntro: () => void;
   triggerEchoBanner: (event: 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady') => void;
   enterActTwo: () => void;
 }

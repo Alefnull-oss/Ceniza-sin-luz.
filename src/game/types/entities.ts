@@ -397,6 +397,16 @@ export interface BossState {
   choirBeatPhase?: number;
   /** Total beats elapsed inside the fight */
   choirBeatCount?: number;
+  /** Continuous position inside the current bar of the score, in eighth notes (0..16) */
+  choirLastStepPos?: number;
+  /** Bars elapsed since the fight began */
+  choirBarCount?: number;
+  /** Rings already released in the current verse */
+  choirRingsFired?: number;
+  /** Pillar waves shown so far (only the first two carry a cue) */
+  choirPillarWaves?: number;
+  /** False while the cradle is empty: the Coro cannot assemble over nobody */
+  choirChildPresent?: boolean;
   /** Orbiting Song Rings / Aros de Canción that the player strikes instead of the sleeping boy */
   choirNodes?: {
     id: string;

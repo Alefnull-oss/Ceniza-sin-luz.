@@ -259,6 +259,7 @@ export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossSt
       choirWaveIndex: 0,
       choirCradleY: cy,
       choirBrokenFlash: 0,
+      choirChildPresent: true,
       choirEnded: alreadyDefeated,
       expandingCuts: [],
     };

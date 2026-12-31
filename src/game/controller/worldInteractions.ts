@@ -1,4 +1,5 @@
 import { countSaltSeaToll, isMelchorBeat3Ready, isSaltSeaCrossingReady } from '../act2Progress';
+import { CHOIR_BROKEN_FLAG, NINO_CLIMB_ANSWERS, NINO_CLIMB_FLAG, NINO_CLIMB_LINES, NINO_HEARD_FLAG } from '../world/choirLore';
 import { rectsOverlap } from '../physics';
 import type { CompanionState, DialogueOption, NpcDef, PickupItem, RoomId } from '../types';
 import { restoreCompanion } from './companionSystem';
@@ -533,6 +534,114 @@ export function buildNpcDialoguePayload(
     };
   }
 
+  // Act 2 — El Niño de la Luna, awake under the wires. Two short scenes before the Coro: he asks
+  // how a place sounds, then what lies past the 27th step. Every answer is right. Then he climbs.
+  if (npc.id === 'npc_nino_luna') {
+    const climbOption = (id: string, label: string, answer: string): DialogueOption => ({
+      id,
+      label,
+      tone: 'curious',
+      recordsFlags: [NINO_CLIMB_FLAG],
+      act2Event: 'ninoClimbed',
+      nextSubtitle: 'El sueño sube',
+      nextLines: [answer, ...NINO_CLIMB_LINES],
+    });
+    if (!ctx.talkedNpcs.has(NINO_HEARD_FLAG)) {
+      return {
+        title: npc.title,
+        lines: npc.introLines,
+        options: [
+          {
+            id: 'opt_nino_bambu',
+            label: 'Contarle del bosque de bambú y del mar sin nombre',
+            tone: 'curious',
+            recordsFlags: [NINO_HEARD_FLAG],
+            nextSubtitle: 'Un río de cañas',
+            nextLines: [
+              '«Cañas más altas que las antenas… y un mar del que nadie dice el nombre.»',
+              '*(Cierra los ojos y tararea dos notas que bajan, como quien sigue la corriente.)*',
+            ],
+          },
+          {
+            id: 'opt_nino_hormiguero',
+            label: 'Contarle de la Ciudad de las Hormigas y su fogata',
+            tone: 'curious',
+            recordsFlags: [NINO_HEARD_FLAG],
+            nextSubtitle: 'Una hoguera que canta',
+            nextLines: [
+              '«Una hoguera que no se apaga nunca, y ríos por debajo de las casas… ¿La hoguera canta?»',
+              '*(Tararea una nota larga y grave, y se ríe sin hacer ruido.)*',
+            ],
+          },
+          {
+            id: 'opt_nino_ceniza',
+            label: 'Contarle de tu aldea y de la ceniza',
+            tone: 'curious',
+            recordsFlags: [NINO_HEARD_FLAG],
+            nextSubtitle: 'Ceniza que se queda',
+            nextLines: [
+              '«Ceniza que no se va… y aun así te fuiste.»',
+              '*(Señala tu capa roja con la barbilla y tararea tres notas, la última muy alta.)*',
+            ],
+          },
+        ],
+      };
+    }
+    return {
+      title: npc.title,
+      lines: [
+        'Cuando cierre los ojos lo voy a soñar. Así duermo los lugares: de día los oigo, de noche los sueño.',
+        'Las cuerdas de arriba dicen que hay una escalera de veintisiete peldaños, y que después del veintisiete no hay nada escrito.',
+        '¿Tú qué crees que hay?',
+      ],
+      options: [
+        climbOption('opt_nino_sal', 'El Mar de Sal', NINO_CLIMB_ANSWERS.sal),
+        climbOption('opt_nino_ciclo', 'Nada: el ciclo vuelve a empezar', NINO_CLIMB_ANSWERS.ciclo),
+        climbOption('opt_nino_nada', 'No lo sé. Nunca llegué tan lejos', NINO_CLIMB_ANSWERS.nada),
+      ],
+    };
+  }
+
+  // Act 2 — Naya once the boy has climbed, asleep
+  if (npc.id === 'npc_hiladora_naya' && ctx.talkedNpcs.has(NINO_CLIMB_FLAG) && !ctx.moonChoirDefeated) {
+    return {
+      title: npc.title,
+      lines: [
+        'El niño subió dormido, con los ojos abiertos: fue subiendo los veintisiete peldaños sin despertar, tarareando.',
+        'No lo despierten. Los viejos dicen que quien despierta a un sonámbulo se queda con su sueño.',
+        'Al este sube la Escalera de Vigilia. Si vas a subir, sube con el compás en los pies.',
+      ],
+    };
+  }
+
+  // Act 2 — Melchor at the Ocular: empty cradle, sleeping child, or the broken lens
+  if (npc.id === 'npc_melchor_ocular') {
+    if (ctx.moonChoirDefeated) {
+      return {
+        title: npc.title,
+        lines: [
+          'La lente está partida… y no pienso repararla.',
+          'La Luna sigue arriba; el espejo era solo para aprender a mirarla.',
+          'Ve con el niño. Despierta despacio, y tú tienes parte en eso.',
+        ],
+      };
+    }
+    if (!ctx.talkedNpcs.has(NINO_CLIMB_FLAG)) {
+      return {
+        title: npc.title,
+        lines: [
+          'La cuna está vacía. El niño duerme despierto abajo, entre las cuerdas del barrio, tarareando lo que nadie canta.',
+          'No pienso romper una nana que tú no has oído. Baja, escúchalo, y vuelve.',
+        ],
+      };
+    }
+    return {
+      title: npc.title,
+      lines: alreadyTalked ? npc.repeatLines : npc.introLines,
+      options: npc.question?.options,
+    };
+  }
+
   if (npc.question && !hasAskedAlready) {
     return {
       title: npc.title,
@@ -620,7 +729,7 @@ export function buildNpcDialoguePayload(
                 nextSubtitle: 'Primer Eco · La Voz',
                 nextLines: [
                   '«No es calor lo que piden… repiten la primera mitad de una nana, siempre cortada en el mismo punto.»',
-                  '«Como si la fiebre no nos consumiera, sino que guardara voces esperando una respuesta.»',
+                  '«A veces creo que la fiebre no nos consume. Que guarda. Como quien junta coro para una respuesta que no llega.»',
                 ],
               },
             ]
@@ -735,14 +844,16 @@ export function buildNpcDialoguePayload(
       ctx.talkedNpcs.has('moon_melchor_met') &&
       Boolean(npc.moonLines?.length) &&
       !ctx.talkedNpcs.has(`moon_${npc.id}`);
-    const feverLine = 'Aun en las noches más altas nos llega un rumor de un danzante sin rostro allá al este de los bambúes… pero el este del Mar de Sal es otra agua distinta.';
+    // The Avatar's deed travels as a rumor; the Orador calls it a tall tale (only once it happened)
+    const feverLine =
+      'Y en las noches altas nos llega un rumor del este de los bambúes: un danzante sin rostro que dejó en rodillas a la niebla. Yo digo que es cuento de caña.';
     if (!ctx.echoVoice && !waitingForMoonReaction) {
       return {
         title: 'Tos de la Vigilia',
         lines: [
           ...(alreadyTalked ? npc.repeatLines : npc.introLines),
           '*(Una tos roja le corta el sermón. Antes de callar, tararea tres notas idénticas a la grieta del Umbral.)*',
-          feverLine,
+          ...(ctx.fleaBossDefeated ? [feverLine] : []),
         ],
         options: [
           {
@@ -753,7 +864,7 @@ export function buildNpcDialoguePayload(
             nextSubtitle: 'Primer Eco · La Voz',
             nextLines: [
               '«¿Que si canto una nana? ¡No! Es… la voz de la veta cuando dormimos.»',
-              '*(Se aprieta la garganta y no añade más. Sabes ya que la fiebre recoge voces para una canción incompleta.)*',
+              '*(Se aprieta la garganta. Bajo la plaza, cien tos tartamudean las mismas tres notas.)*',
             ],
           },
         ],
@@ -769,7 +880,7 @@ export function buildNpcDialoguePayload(
         lines: [
           'La fiebre se detuvo. Una estación.',
           'Ni una plegaria nuestra hizo eso. Ve al este antes de que vuelva.',
-          '*(No te habla de fe ni de reconciliación: simplemente aparta el cerrojo de hierro que guarda las compuertas del acueducto.)*',
+          '*(Aparta el cerrojo de hierro de las compuertas sin desviar la mirada.)*',
         ],
         options: [
           {
@@ -780,7 +891,6 @@ export function buildNpcDialoguePayload(
             nextSubtitle: 'Compuertas del Acueducto Abiertas',
             nextLines: [
               'Que no se diga que la colmena no paga lo que debe. El paso hacia el muelle queda franco.',
-              'Y cuidado con los rumores de otro este: los viajeros que siguieron a un filo verde cruzaron un mar distinto al nuestro.',
             ],
           },
         ],
@@ -817,8 +927,8 @@ export function buildNpcDialoguePayload(
             act2Event: 'tideReaderReady',
             nextSubtitle: 'Carta de Mareas Lista',
             nextLines: [
-              'Aquí tienes: tres marcas de tiza para esquivar los bajos blancos. El este del Mar de Sal no es el este de la danza; no confundas los puertos.',
-              'Habla con la Botera Zazil cuando tengas la barca y las compuertas abiertas.',
+              'Dos estes hay, y no se parecen: el de la sal se navega; el de la danza solo se cuenta. No confundas los puertos.',
+              'Aquí tienes: tres marcas de tiza para esquivar los bajos blancos. La Botera Zazil conoce cada bajo; cuando lo tengas todo, búscala en el canal.',
             ],
           },
         ],
@@ -835,12 +945,12 @@ export function buildNpcDialoguePayload(
         title: 'La Barca del Mar de Sal',
         lines: [
           'Tienes La Nota, la barca del Embarcadero Hundido, la carta de mareas y las compuertas de Ahau abiertas.',
-          'El este del Mar de Sal aguarda tras la niebla blanca. No es el mismo este del que hablan los danzantes de bambú: al otro lado te esperan las salinas.',
+          'Al otro lado te esperan las salinas. La marea baja al amanecer.',
         ],
         options: [
           {
             id: 'opt_zazil_ready',
-            label: 'Preparar el embarque al Acto 2.5',
+            label: 'Preparar la barca',
             tone: 'curious',
             act2Event: 'saltSeaReady',
             nextSubtitle: 'Mar de Sal · Barca Lista',
@@ -855,8 +965,11 @@ export function buildNpcDialoguePayload(
       return {
         title: 'Peaje del Mar de Sal',
         lines: [
-          `Llevas ${toll}/3 deudas listas para cruzar hacia el Mar de Sal.`,
-          `La Nota: ${ctx.laNotaFound ? 'Sí' : 'Pendiente (Ocular Mayor)'} · Barca: ${ctx.boatRecovered ? 'Sí' : 'Pendiente (Embarcadero Hundido, aquí junto al canal)'} · Mareas: ${ctx.tideReaderReady ? 'Sí' : 'Pendiente (Peregrino de Cobre)'} · Compuertas: ${ctx.aqueductGateOpened ? 'Sí' : 'Pendiente (Custodio Ahau)'}.`,
+          `Para zarpar al Mar de Sal hacen falta cuatro cosas, peregrino: la nota correcta, una barca, quien lea la marea y las compuertas abiertas. Hoy llevas ${toll} de tres.`,
+          ctx.laNotaFound
+            ? 'Y traes la Nota: los del este la querrán oír.'
+            : 'Y no traes nada que los del este quieran oír. Algo habrá que cantarles.',
+          'La última barca duerme en el muelle hundido: la puerta está aquí mismo, junto al canal. La marea la lee el Peregrino de Cobre. Las compuertas del acueducto las guarda el Custodio Ahau, y no las abre por fe.',
         ],
       };
     }
@@ -965,18 +1078,20 @@ export function buildNpcDialoguePayload(
           title: 'Ciclo n.º 30',
           lines: [
             'Volviste con los ecos… entonces ya oíste lo que yo no quise anotar en la pizarra.',
-            'La noche en que encendí el proyector nació una larva aquí abajo. Tiene un oído extraño: sueña la mitad que nadie canta de la nana.',
-            'Cruza al este por el Barrio de las Cuerdas y sube los veintisiete peldaños hasta el Ocular Mayor. Si el coro termina la canción, nos oirán hasta desde el cielo muerto.',
+            'La noche en que encendí el proyector nació una larva en el barrio de las cuerdas. Duerme poco y oye mucho: tararea la mitad de la nana que nadie ha cantado.',
+            ctx.talkedNpcs.has(NINO_CLIMB_FLAG)
+              ? 'Ya subió solo, dormido, por los veintisiete peldaños hasta el Ocular Mayor. Si el coro termina la canción antes de que llegues, despertará algo que lleva siglos meciéndose.'
+              : 'Ve primero a oírlo: está abajo, entre las cuerdas. Luego sube los veintisiete peldaños hasta el Ocular Mayor.',
           ],
           options: [
             {
               id: 'opt_melchor_beat3',
-              label: 'Ir al Ocular Mayor a romper los aros',
+              label: 'Subir al Ocular Mayor',
               tone: 'warning',
               act2Event: 'melchorBeat3',
               nextSubtitle: 'Rumbo al Ocular Mayor',
               nextLines: [
-                'Recuerda esto por encima de cualquier miedo: jamás golpees al niño. Él solo duerme. Golpea los aros de plata al compás.',
+                'Jamás toques al niño: él solo duerme. Los aros de plata cargan el canto. Rompe los aros cuando brillen.',
                 'Nos vemos en la cúpula.',
               ],
             },
@@ -989,7 +1104,7 @@ export function buildNpcDialoguePayload(
           lines: [
             'La lente está partida… y no pienso repararla.',
             'La Luna sigue arriba; el espejo era solo para aprender a mirarla.',
-            'Lleva La Nota hacia la ciudad y el canal. En cuanto a los salineros… no confundas el Mar de Sal con el este del que hablan los viajeros de bambú.',
+            'La Nota que dejó el niño vale más que mi lente: llévala al canal. Los salineros del este solo escuchan a quien trae la mitad que les falta.',
           ],
         };
       }
@@ -1141,7 +1256,7 @@ export function collectItem(ctx: ControllerContext, item: PickupItem): void {
           : item.kind === 'questCrystal'
             ? 'Encargo de Marcador Ixbal'
             : item.kind === 'boatKey'
-              ? 'Peaje del Mar de Sal · Acto 2.5'
+              ? 'Barca del Mar de Sal'
               : 'Bendición de Sal',
     description: item.description,
     kind: item.kind,
@@ -1196,6 +1311,8 @@ export function updateInteractables(ctx: ControllerContext): void {
     for (const npc of ctx.room.npcs) {
       if (npc.isRecruitableExplorer && ctx.explorerRecruited) continue;
       if (npc.requiresFlag && !ctx.talkedNpcs.has(npc.requiresFlag)) continue;
+      if (npc.hidesWithFlag && ctx.talkedNpcs.has(npc.hidesWithFlag)) continue;
+      if (npc.hideWhileBossFight && ctx.boss?.active && !ctx.boss.defeated) continue;
       if (npc.id === 'npc_kurokabu_guard' && ctx.boss?.kind === 'kabutoWarden' && ctx.boss.active && !ctx.boss.defeated) continue;
       const dist = Math.hypot(px - npc.x, py - (npc.y - 44));
       const isStarmaker = ctx.starmakerChoice === 'yes';

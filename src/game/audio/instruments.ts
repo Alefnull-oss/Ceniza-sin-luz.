@@ -29,6 +29,9 @@ export interface MusicInstrumentRack {
   playOverdriveChord(notes: string[], duration: number, time: number, velocity: number): void;
   playPostPunkSnare(time: number, velocity: number): void;
   playHiHat(time: number, velocity: number, open?: boolean): void;
+  playKickDrum(time: number, velocity: number): void;
+  playHum(note: string, duration: number, time: number, velocity: number, panBias?: number): void;
+  playRiffGuitar(notes: string[], duration: number, time: number, velocity: number, muted?: boolean, panBias?: number): void;
 
   dispose(): void;
 }
@@ -84,6 +87,24 @@ function buildPinkNoiseBuffer(ctx: BaseAudioContext, durationSec = 0.5): AudioBu
     const edgeIn = i < edgeSamples ? i / edgeSamples : 1;
     const edgeOut = length - 1 - i < edgeSamples ? (length - 1 - i) / edgeSamples : 1;
     data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.16)) * edgeIn * edgeOut;
+  }
+  return buffer;
+}
+
+/**
+ * White noise for cymbals and snare wires: the pink "sand" buffer has almost nothing above 4 kHz,
+ * which left the Coro's hi-hat and snare inaudible under the bass.
+ */
+function buildWhiteNoiseBuffer(ctx: BaseAudioContext, durationSec = 0.3): AudioBuffer {
+  const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  const edgeSamples = Math.max(1, Math.min(64, Math.floor(length * 0.1)));
+  for (let i = 0; i < length; i++) {
+    const white = Math.random() * 2 - 1;
+    const edgeIn = i < edgeSamples ? i / edgeSamples : 1;
+    const edgeOut = length - 1 - i < edgeSamples ? (length - 1 - i) / edgeSamples : 1;
+    data[i] = white * 0.6 * edgeIn * edgeOut;
   }
   return buffer;
 }
@@ -256,6 +277,7 @@ export function createMusicInstrumentRack(
   stringsCutoff.connect(reverbSend);
 
   const sandBuffer = buildPinkNoiseBuffer(rawCtx, 0.45);
+  const cymbalBuffer = buildWhiteNoiseBuffer(rawCtx, 0.3);
 
   const trackVoice = (src: OscillatorNode | AudioBufferSourceNode, cleanupNodes: AudioNode[]): void => {
     activeVoices += 1;
@@ -1423,75 +1445,274 @@ export function createMusicInstrumentRack(
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
       const t0 = safeStartTime(rawCtx, time, 0.006);
       const vel = Math.max(0.06, Math.min(1, velocity));
-      const peak = 0.24 * vel;
+      const peak = 0.58 * vel;
 
-      // Crisp noise snap
+      // Crisp wire snap: white noise through a highpass with a bandpass edge around 2.6 kHz
       const src = rawCtx.createBufferSource();
-      src.buffer = sandBuffer;
+      src.buffer = cymbalBuffer;
       const hp = rawCtx.createBiquadFilter();
-      hp.type = 'bandpass';
-      hp.frequency.value = 1850;
-      hp.Q.value = 0.85;
+      hp.type = 'highpass';
+      hp.frequency.value = 1400;
+      const bp = rawCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2600;
+      bp.Q.value = 0.8;
+      const bpGain = rawCtx.createGain();
+      bpGain.gain.value = 0.7;
       const nEnv = rawCtx.createGain();
       anchorZeroGain(nEnv.gain, rawCtx.currentTime, t0);
       nEnv.gain.linearRampToValueAtTime(peak, t0 + 0.004);
-      nEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.145);
-      nEnv.gain.linearRampToValueAtTime(0, t0 + 0.16);
+      nEnv.gain.exponentialRampToValueAtTime(Math.max(0.0004, peak * 0.08), t0 + 0.16);
+      nEnv.gain.linearRampToValueAtTime(0, t0 + 0.19);
 
-      // Tight body punch around 195 Hz
+      // Tight body punch settling near 175 Hz
       const body = rawCtx.createOscillator();
       body.type = 'triangle';
-      body.frequency.setValueAtTime(240, t0);
-      body.frequency.exponentialRampToValueAtTime(162, t0 + 0.06);
+      body.frequency.setValueAtTime(236, t0);
+      body.frequency.exponentialRampToValueAtTime(168, t0 + 0.07);
       const bEnv = rawCtx.createGain();
       anchorZeroGain(bEnv.gain, rawCtx.currentTime, t0);
-      bEnv.gain.linearRampToValueAtTime(peak * 0.72, t0 + 0.003);
-      bEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.085);
-      bEnv.gain.linearRampToValueAtTime(0, t0 + 0.1);
+      bEnv.gain.linearRampToValueAtTime(peak * 0.55, t0 + 0.003);
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1);
+      bEnv.gain.linearRampToValueAtTime(0, t0 + 0.12);
 
+      const pan = createPanNode(rawCtx, 0.08);
       src.connect(hp);
       hp.connect(nEnv);
-      nEnv.connect(musicBus);
-      nEnv.connect(reverbSend);
+      hp.connect(bp);
+      bp.connect(bpGain);
+      bpGain.connect(nEnv);
+      nEnv.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
       body.connect(bEnv);
       bEnv.connect(musicBus);
 
-      trackVoice(src, [src, hp, nEnv, body, bEnv]);
+      trackVoice(src, [src, hp, bp, bpGain, nEnv, body, bEnv, pan]);
       src.start(t0);
       body.start(t0);
-      src.stop(t0 + 0.18);
-      body.stop(t0 + 0.12);
+      src.stop(t0 + 0.2);
+      body.stop(t0 + 0.13);
     },
 
     playHiHat(time, velocity, open = false) {
       if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
       const t0 = safeStartTime(rawCtx, time, 0.005);
       const vel = Math.max(0.04, Math.min(1, velocity));
-      const peak = (open ? 0.082 : 0.062) * vel;
-      const dur = open ? 0.22 : 0.052;
+      const peak = (open ? 0.8 : 0.72) * vel;
+      const dur = open ? 0.26 : 0.062;
 
+      // Steel hat: white noise, high-passed, with a narrow sheen near 9 kHz
       const src = rawCtx.createBufferSource();
-      src.buffer = sandBuffer;
+      src.buffer = cymbalBuffer;
       const hp = rawCtx.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.value = open ? 5600 : 6800;
-
+      hp.frequency.value = open ? 6200 : 7200;
+      hp.Q.value = 0.6;
+      const sheen = rawCtx.createBiquadFilter();
+      sheen.type = 'peaking';
+      sheen.frequency.value = 9000;
+      sheen.Q.value = 1.2;
+      sheen.gain.value = 7;
       const env = rawCtx.createGain();
       anchorZeroGain(env.gain, rawCtx.currentTime, t0);
       env.gain.linearRampToValueAtTime(peak, t0 + 0.002);
-      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.02);
+      // A hat decays to a shimmer, not to silence: ramping to 0.0001 inside 60 ms made it inaudible
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0004, peak * 0.2), t0 + dur);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.012);
 
-      const pan = createPanNode(rawCtx, 0.22);
+      const pan = createPanNode(rawCtx, 0.26);
       src.connect(hp);
-      hp.connect(env);
+      hp.connect(sheen);
+      sheen.connect(env);
       env.connect(pan);
       pan.connect(musicBus);
       if (open) pan.connect(reverbSend);
 
-      trackVoice(src, [src, hp, env, pan]);
+      trackVoice(src, [src, hp, sheen, env, pan]);
       src.start(t0);
       src.stop(t0 + dur + 0.04);
+    },
+
+    playKickDrum(time, velocity) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.005);
+      const vel = Math.max(0.05, Math.min(1, velocity));
+
+      // Round rock kick: a pitched sine dropping from ~130 Hz to ~46 Hz, plus a beater click
+      const osc = rawCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(132, t0);
+      osc.frequency.exponentialRampToValueAtTime(46, t0 + 0.075);
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(0.5 * vel, t0 + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+      env.gain.linearRampToValueAtTime(0, t0 + 0.26);
+
+      const click = rawCtx.createBufferSource();
+      click.buffer = sandBuffer;
+      const cbp = rawCtx.createBiquadFilter();
+      cbp.type = 'bandpass';
+      cbp.frequency.value = 3400;
+      cbp.Q.value = 1.1;
+      const cEnv = rawCtx.createGain();
+      anchorZeroGain(cEnv.gain, rawCtx.currentTime, t0);
+      cEnv.gain.linearRampToValueAtTime(0.055 * vel, t0 + 0.002);
+      cEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.014);
+      cEnv.gain.linearRampToValueAtTime(0, t0 + 0.016);
+
+      osc.connect(env);
+      env.connect(musicBus);
+      click.connect(cbp);
+      cbp.connect(cEnv);
+      cEnv.connect(musicBus);
+
+      trackVoice(osc, [osc, env, click, cbp, cEnv]);
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+      click.start(t0);
+      click.stop(t0 + 0.03);
+    },
+
+    playHum(note, duration, time, velocity, panBias = 0.08) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.03);
+      const dur = Math.max(0.16, Math.min(3.4, duration));
+      const freq = Math.max(160, Math.min(1200, resolveNoteFreq(note, 440)));
+      const vel = Math.max(0.06, Math.min(1, velocity));
+      const peak = 0.2 * vel;
+
+      // Closed-mouth hum: triangle body with a breath of octave, a nasal formant, a late vibrato
+      const body = rawCtx.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(freq, t0);
+      body.frequency.linearRampToValueAtTime(freq * 1.004, t0 + Math.min(0.08, dur * 0.3));
+      const air = rawCtx.createOscillator();
+      air.type = 'sine';
+      air.frequency.setValueAtTime(freq * 2, t0);
+      const airGain = rawCtx.createGain();
+      airGain.gain.value = 0.2;
+
+      const lfo = rawCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 4.6;
+      const lfoDepth = rawCtx.createGain();
+      lfoDepth.gain.setValueAtTime(0, t0);
+      lfoDepth.gain.linearRampToValueAtTime(freq * 0.0065, t0 + Math.min(0.7, dur * 0.6));
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(body.frequency);
+      lfoDepth.connect(air.frequency);
+
+      const lp = rawCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1050;
+      lp.Q.value = 0.7;
+      const formant = rawCtx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.frequency.value = 1150;
+      formant.Q.value = 3.2;
+      const formantGain = rawCtx.createGain();
+      formantGain.gain.value = 0.5;
+
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(peak * 0.7, t0 + 0.045);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.11);
+      env.gain.setValueAtTime(peak, t0 + dur * 0.7);
+      env.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.03);
+
+      const pan = createPanNode(rawCtx, panBias);
+      body.connect(lp);
+      air.connect(airGain);
+      airGain.connect(lp);
+      lp.connect(env);
+      lp.connect(formant);
+      formant.connect(formantGain);
+      formantGain.connect(env);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(chorusInput);
+      pan.connect(reverbSend);
+
+      trackVoice(body, [body, air, airGain, lfo, lfoDepth, lp, formant, formantGain, env, pan]);
+      const end = t0 + dur + 0.05;
+      body.start(t0);
+      air.start(t0);
+      lfo.start(t0);
+      body.stop(end);
+      air.stop(end);
+      lfo.stop(end);
+    },
+
+    playRiffGuitar(notes, duration, time, velocity, muted = false, panBias = 0.16) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES || notes.length === 0) return;
+      const t0 = safeStartTime(rawCtx, time, 0.006);
+      const vel = Math.max(0.06, Math.min(1, velocity));
+      const sustain = Math.max(0.16, Math.min(2.4, duration));
+      const dur = muted ? 0.105 : sustain;
+      const perVoice = (0.085 * vel) / Math.sqrt(notes.length);
+
+      // Choppy rhythm guitar: slightly detuned pair through a warm clipper and a cabinet
+      const shaper = rawCtx.createWaveShaper();
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = i / 127.5 - 1;
+        curve[i] = Math.tanh(x * 1.9);
+      }
+      shaper.curve = curve;
+      shaper.oversample = 'none';
+
+      const hp = rawCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 150;
+      const cab = rawCtx.createBiquadFilter();
+      cab.type = 'lowpass';
+      cab.Q.value = 0.8;
+      cab.frequency.setValueAtTime(muted ? 1250 : 3000, t0);
+      cab.frequency.linearRampToValueAtTime(muted ? 700 : 1900, t0 + Math.min(0.5, dur));
+
+      const env = rawCtx.createGain();
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(perVoice * notes.length * 0.8, t0 + 0.006);
+      if (muted) {
+        env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1);
+        env.gain.linearRampToValueAtTime(0, t0 + 0.12);
+      } else {
+        env.gain.linearRampToValueAtTime(perVoice * notes.length * 0.62, t0 + dur * 0.55);
+        env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        env.gain.linearRampToValueAtTime(0, t0 + dur + 0.03);
+      }
+
+      const pan = createPanNode(rawCtx, panBias);
+      shaper.connect(hp);
+      hp.connect(cab);
+      cab.connect(env);
+      env.connect(pan);
+      pan.connect(musicBus);
+      pan.connect(reverbSend);
+
+      const cleanup: AudioNode[] = [shaper, hp, cab, env, pan];
+      const oscs: OscillatorNode[] = [];
+      notes.slice(0, 2).forEach((n, idx) => {
+        const osc = rawCtx.createOscillator();
+        osc.type = idx === 0 ? 'sawtooth' : 'square';
+        osc.frequency.setValueAtTime(resolveNoteFreq(n, 220), t0);
+        osc.detune.setValueAtTime(idx === 0 ? -4 : 4, t0);
+        const g = rawCtx.createGain();
+        g.gain.value = idx === 0 ? 0.55 : 0.3;
+        osc.connect(g);
+        g.connect(shaper);
+        cleanup.push(osc, g);
+        oscs.push(osc);
+      });
+
+      trackVoice(oscs[0], cleanup);
+      oscs.forEach((o) => {
+        o.start(t0);
+        o.stop(t0 + dur + 0.05);
+      });
     },
 
     dispose() {

@@ -877,13 +877,14 @@ export function drawMoonChoirBoss(
     }
   }
 
-  // 5) Armored Melchor climbing the hydraulic rope tower in Phase 2
-  if (boss.phase === 2 && boss.choirMelchor && !boss.defeated) {
+  // 5) Melchor beside his scaffold in the verse, up on it cutting cables in the coda
+  if (boss.choirMelchor && boss.active && !boss.defeated) {
     const m = boss.choirMelchor;
     const faceDir = m.x < cx ? 1 : -1;
     ctx.save();
     ctx.translate(m.x, m.y);
-    ctx.scale(faceDir, 1);
+    // Sized to the engineer the pilgrim talks to, not a miniature
+    ctx.scale(faceDir * 1.32, 1.32);
     // Ceramic ivory suit + copper shoulder trim + dual vials (matches drawMelchor!)
     ctx.fillStyle = '#3a3f4c';
     ctx.fillRect(-19, -48, 9, 22);
@@ -916,18 +917,14 @@ export function drawMoonChoirBoss(
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       ctx.stroke();
-      // Subtle callout badge above Melchor
-      ctx.scale(faceDir, 1);
-      ctx.font = 'bold 12px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffe2a6';
-      ctx.fillText('CORTANDO CABLE…', 0, -78);
     }
     ctx.restore();
   }
 
   // 6) Diegetic beat pulse + anticipation charge ring around the projector/cradle
-  if (!boss.defeated) {
+  // The boy sleeps in the cradle until the Coro breaks; afterwards he is awake beside it
+  const childInCradle = boss.choirChildPresent !== false && !boss.defeated && boss.move !== 'mcBroken';
+  if (!boss.defeated && childInCradle) {
     ctx.save();
     const baseR = 88 + beatPulse * 22 + (vuln ? 20 : 0);
     const halo = ctx.createRadialGradient(cx, cy, 18, cx, cy, baseR * 1.55);
@@ -988,11 +985,19 @@ export function drawMoonChoirBoss(
     ctx.arc(px, py, 40, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (boss.choirBerceuseProgress ?? 0));
     ctx.stroke();
 
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff0cc';
-    const left = Math.max(1, 2 - (boss.choirBerceuseHits ?? 0));
-    ctx.fillText(`¡ATACA! (${left})`, px, py - 48);
+    // Two notches: one goes dark with each cut that snaps the thread
+    for (let k = 0; k < 2; k++) {
+      const lit = k < Math.max(0, 2 - (boss.choirBerceuseHits ?? 0));
+      const nx = px + (k === 0 ? -7 : 7);
+      ctx.beginPath();
+      ctx.moveTo(nx, py - 56);
+      ctx.lineTo(nx + 5, py - 50);
+      ctx.lineTo(nx, py - 44);
+      ctx.lineTo(nx - 5, py - 50);
+      ctx.closePath();
+      ctx.fillStyle = lit ? '#ffe2a6' : 'rgba(255, 226, 166, 0.22)';
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1014,26 +1019,28 @@ export function drawMoonChoirBoss(
   ctx.ellipse(cx, cy + 4, 48, 18, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  drawMoonChildNpc(
-    ctx,
-    {
-      id: 'cradle_moon_child',
-      name: 'El Niño de la Luna',
-      title: '',
-      x: cx,
-      y: cy + 16,
-      facing: 1,
-      visual: 'moonChild',
-      introLines: [],
-      repeatLines: [],
-      hostileLines: [],
-    },
-    time,
-    0
-  );
+  if (childInCradle) {
+    drawMoonChildNpc(
+      ctx,
+      {
+        id: 'cradle_moon_child',
+        name: 'El Niño de la Luna',
+        title: '',
+        x: cx,
+        y: cy + 16,
+        facing: 1,
+        visual: 'moonChild',
+        introLines: [],
+        repeatLines: [],
+        hostileLines: [],
+      },
+      time,
+      0
+    );
+  }
 
-  // Translucent protective harmonic glass dome so players instantly see the child is shielded & invulnerable
-  if (!boss.defeated) {
+  // Translucent protective dome: the child is shielded, and nothing in the fight asks otherwise
+  if (!boss.defeated && childInCradle) {
     const wardFlash = boss.choirChildGuardFlash ?? 0;
     const domeR = 62 + wardFlash * 12;
     const domeG = ctx.createRadialGradient(cx, cy - 10, 14, cx, cy - 10, domeR);
@@ -1050,25 +1057,39 @@ export function drawMoonChoirBoss(
   }
   ctx.restore();
 
-  // 9) Live energy cables & orbiting Song Rings (Aros del Coro — clearly marked targets!)
+  // 9) Live energy cables & orbiting Song Rings: the targets of the Coro. Dormant and dim while
+  //    the cradle is empty (the boy has not climbed yet)
   if (boss.choirNodes && !boss.defeated) {
     for (const node of boss.choirNodes) {
       if (node.shatteredTimer > 0) continue;
 
-      // Energy cable curving cleanly from each Song Ring straight into the protective dome
-      ctx.save();
-      const midX = (node.x + cx) * 0.5;
-      const midY = (node.y + cy) * 0.5 - 18 + Math.sin(time * 6 + node.wobble) * 6;
-      ctx.strokeStyle = vuln ? 'rgba(255, 222, 138, 0.72)' : 'rgba(138, 214, 255, 0.48)';
-      ctx.lineWidth = vuln ? 3 : 2;
-      ctx.beginPath();
-      ctx.moveTo(node.x, node.y);
-      ctx.quadraticCurveTo(midX, midY, cx, cy - 10);
-      ctx.stroke();
-      ctx.restore();
+      if (childInCradle) {
+        // Energy cable curving cleanly from each Song Ring straight into the protective dome
+        ctx.save();
+        const midX = (node.x + cx) * 0.5;
+        const midY = (node.y + cy) * 0.5 - 18 + Math.sin(time * 6 + node.wobble) * 6;
+        ctx.strokeStyle = vuln ? 'rgba(255, 222, 138, 0.72)' : 'rgba(138, 214, 255, 0.48)';
+        ctx.lineWidth = vuln ? 3 : 2;
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y);
+        ctx.quadraticCurveTo(midX, midY, cx, cy - 10);
+        ctx.stroke();
+        ctx.restore();
+      }
 
+      // (one save for both paths: a leaked save here would drift every later draw off-screen)
       ctx.save();
       ctx.translate(node.x, node.y);
+      if (!childInCradle) {
+        // Dormant silver hoop, cold and unlit
+        ctx.strokeStyle = 'rgba(150, 170, 198, 0.42)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, node.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       const flash = node.hitFlash > 0;
       const glow = ctx.createRadialGradient(0, 0, 5, 0, 0, node.radius * 2.1);
       glow.addColorStop(
@@ -1085,20 +1106,20 @@ export function drawMoonChoirBoss(
       ctx.arc(0, 0, node.radius * 2.1, 0, Math.PI * 2);
       ctx.fill();
 
-      // Solid inner luminous core (makes rings feel tangible & hittable instead of thin invisible wireframes)
+      // Solid luminous core: a ring you can hit, not a thin wireframe
       ctx.fillStyle = flash ? '#ffffff' : vuln ? '#ffe6a8' : '#b8e2ff';
       ctx.beginPath();
       ctx.arc(0, 0, node.radius * 0.48, 0, Math.PI * 2);
       ctx.fill();
 
-      // Thick outer brass/silver metallic ring
+      // Thick brass/silver hoop
       ctx.strokeStyle = flash ? '#ffffff' : vuln ? '#ffd670' : '#eef5ff';
       ctx.lineWidth = vuln ? 6 : 5;
       ctx.beginPath();
       ctx.arc(0, 0, node.radius + beatPulse * 4, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Crisp rotating targeting reticle ticks so player IMMEDIATELY recognizes "HIT THESE!"
+      // Retinue ticks turning with the beat
       ctx.save();
       ctx.rotate(time * (vuln ? 2.6 : 1.1) + node.wobble);
       ctx.strokeStyle = vuln ? '#ffe49e' : '#8ad6ff';
@@ -1116,14 +1137,10 @@ export function drawMoonChoirBoss(
 
   // 10) Subtle in-world diegetic hint / Melchor status cue above the cradle
   if (!boss.defeated && boss.active) {
-    const cue = boss.choirStatusBanner?.timer && boss.choirStatusBanner.timer > 0
-      ? boss.choirStatusBanner.text
-      : (boss.choirHintTimer ?? 0) > 0
-        ? 'El niño duerme protegido · Golpea los aros brillantes'
-        : null;
+    const cue = boss.choirStatusBanner && boss.choirStatusBanner.timer > 0 ? boss.choirStatusBanner.text : null;
     if (cue) {
       ctx.save();
-      ctx.font = 'bold 14px monospace';
+      ctx.font = '600 13.5px Georgia, "Times New Roman", serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(10, 18, 34, 0.78)';
       const w = ctx.measureText(cue).width + 26;

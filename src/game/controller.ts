@@ -9,7 +9,8 @@ import {
   updateEnemies,
   updateProjectiles,
 } from './controller/enemySystem';
-import { getEchoBanner, isSaltSeaCrossingReady } from './act2Progress';
+import { countAct2Echoes, getEchoBanner, isSaltSeaCrossingReady, type EchoEvent } from './act2Progress';
+import { CHOIR_BROKEN_FLAG, CHOIR_INTRO_LORE, CHOIR_WAKE_LORE } from './world/choirLore';
 import { triggerKabutoDuel } from './controller/kabutoBossSystem';
 import { startMistFleaFight } from './controller/mistFleaBossSystem';
 import { startMoonChoirFight } from './controller/moonChoirBossSystem';
@@ -125,6 +126,10 @@ export class GameController implements ControllerContext {
   public activeEchoBanner: HudSnapshot['activeEchoBanner'] = null;
   public echoBannerKey = 0;
   private echoBannerTimer = 0;
+  /** Banner waiting for the room's own title card to leave the shared slot */
+  private pendingEchoBanner: HudSnapshot['activeEchoBanner'] = null;
+  private echoBannerDelay = 0;
+  private zoneBannerAge = 99;
   public gateSceneMode: 'enter' | 'exit' = 'enter';
   public domeNpcMet = false;
   public domeWatcherKilled = false;
@@ -340,6 +345,9 @@ export class GameController implements ControllerContext {
     this.saltSeaReady = false;
     this.activeEchoBanner = null;
     this.echoBannerTimer = 0;
+    this.pendingEchoBanner = null;
+    this.echoBannerDelay = 0;
+    this.zoneBannerAge = 99;
     this.gateSceneMode = 'enter';
     this.domeNpcMet = false;
     this.domeWatcherKilled = false;
@@ -466,6 +474,9 @@ export class GameController implements ControllerContext {
     this.saltSeaReady = Boolean(save.saltSeaReady);
     this.activeEchoBanner = null;
     this.echoBannerTimer = 0;
+    this.pendingEchoBanner = null;
+    this.echoBannerDelay = 0;
+    this.zoneBannerAge = 99;
     this.gateSceneMode = 'enter';
     this.domeNpcMet = Boolean(save.domeNpcMet);
     this.domeWatcherKilled = Boolean(save.domeWatcherKilled);
@@ -521,6 +532,7 @@ export class GameController implements ControllerContext {
     this.phase = 'playing';
     this.syncBodyState();
     this.audio.setMood(this.room.music);
+    this.triggerAct2Beat0(this.player.x + 18, this.player.y + 12);
     this.emitHud();
   }
 
@@ -545,6 +557,7 @@ export class GameController implements ControllerContext {
     this.phase = 'playing';
     this.syncBodyState();
     this.audio.setMood(this.room.music);
+    this.triggerAct2Beat0(this.player.x + 18, this.player.y + 12);
     this.emitHud();
   }
 
@@ -813,6 +826,7 @@ export class GameController implements ControllerContext {
 
   public dismissOverlays(): void {
     const wasFinalMonument = this.activeLore?.id === 'lore_nido_final';
+    const wasChoirIntro = this.activeLore?.id === CHOIR_INTRO_LORE.id;
     if (this.activeDialogue) {
       const id = this.activeDialogue.npcId;
       const isHostile = this.starmakerChoice === 'yes';
@@ -833,8 +847,14 @@ export class GameController implements ControllerContext {
     this.activeLore = null;
     this.activeDialogue = null;
     this.activeDiscovery = null;
+    if (wasChoirIntro) {
+      // The Coro's panel closes on the first downbeat of the fight
+      this.audio.setDialogueDuck(false);
+      this.finishMoonChoirIntro();
+      return;
+    }
     if (this.queuedDiscovery) {
-      // The Avatar's speech gives way to the weapon card it preceded
+      // A post-boss speech (the Avatar's, the Moon Child's) gives way to the card it preceded
       this.activeDiscovery = this.queuedDiscovery;
       this.queuedDiscovery = null;
       this.audio.setDialogueDuck(false);
@@ -860,6 +880,7 @@ export class GameController implements ControllerContext {
     this.room = getRoom(roomId);
     this.visitedRooms.add(roomId);
     this.zoneBannerKey += 1;
+    this.zoneBannerAge = 0;
 
     this.player.x = spawnX;
     this.player.y = spawnY;
@@ -912,6 +933,10 @@ export class GameController implements ControllerContext {
               ? this.moonChoirDefeated
               : this.bossDefeated;
     this.boss = createBossState(this.room, bossAlreadyDefeated);
+    if (this.boss && this.boss.kind === 'moonChoir') {
+      // The Coro only assembles over the sleeping boy: he climbs once the pilgrim has heard him
+      this.boss.choirChildPresent = this.talkedNpcs.has('nino_luna_listened');
+    }
     syncCompanionForRoom(this);
     this.audio.setBossPhase(1);
     const resolvedMood =
@@ -934,18 +959,24 @@ export class GameController implements ControllerContext {
     if (this.room.biome === 'fungal' && this.phase !== 'title') {
       this.audio.playWatchfulGaze(1.0);
     }
-    if (this.room.id === 'umbral_escarlata' && !this.act2Beat0Seen && this.phase === 'playing') {
-      this.act2Beat0Seen = true;
-      this.audio.playLullabyMotif(1);
-      this.burstParticles(spawnX + 18, spawnY + 12, 16, '#84e5be', 120, -24, 'soul');
-      this.triggerEchoBanner('beat0');
-      this.persistSave();
-    }
+    // (walking in: the room loads while already playing. Continuing a save inside the Umbral
+    // loads it before the phase flips, so continue/retry call triggerAct2Beat0 themselves)
+    if (this.phase === 'playing') this.triggerAct2Beat0(spawnX + 18, spawnY + 12);
 
     if (snapCamera) {
       this.cameraX = this.clampCameraX(this.player.x + this.player.w / 2 - this.viewW / 2);
       this.cameraY = this.clampCameraY(this.player.y + this.player.h / 2 - this.viewH * 0.56);
     }
+  }
+
+  /** Act 2's question, asked the first time the pilgrim stands in the Umbral (walked in or resumed). */
+  private triggerAct2Beat0(px: number, py: number): void {
+    if (this.room.id !== 'umbral_escarlata' || this.act2Beat0Seen || this.phase !== 'playing') return;
+    this.act2Beat0Seen = true;
+    this.audio.playLullabyMotif(1);
+    this.burstParticles(px, py, 16, '#84e5be', 120, -24, 'soul');
+    this.triggerEchoBanner('beat0');
+    this.persistSave();
   }
 
   private clampCameraX(val: number): number {
@@ -1006,6 +1037,17 @@ export class GameController implements ControllerContext {
     }
 
     this.particlePool.update(dt);
+    this.zoneBannerAge += dt;
+    if (this.pendingEchoBanner) {
+      // The banner and the room's title card share one slot: the card goes first
+      this.echoBannerDelay -= dt;
+      if (this.echoBannerDelay <= 0) {
+        this.activeEchoBanner = this.pendingEchoBanner;
+        this.pendingEchoBanner = null;
+        this.echoBannerTimer = 4.6;
+        this.emitHud();
+      }
+    }
     if (this.echoBannerTimer > 0) {
       this.echoBannerTimer = Math.max(0, this.echoBannerTimer - dt);
       if (this.echoBannerTimer <= 0 && this.activeEchoBanner) {
@@ -1383,6 +1425,25 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
+  /** The Coro assembles: one panel, once per journey. Closing it starts the fight. */
+  public triggerMoonChoirIntro = (): void => {
+    if (this.moonChoirIntroSeen || this.activeLore?.id === CHOIR_INTRO_LORE.id) return;
+    this.clearInputs();
+    this.audio.setDialogueDuck(true);
+    this.activeLore = CHOIR_INTRO_LORE;
+    this.emitHud();
+  };
+
+  public finishMoonChoirIntro = (): void => {
+    this.moonChoirIntroSeen = true;
+    this.clearInputs();
+    this.player.vx = 0;
+    this.player.vy = 0;
+    startMoonChoirFight(this, true);
+    this.persistSave();
+    this.emitHud();
+  };
+
   public grantPoisonSabersRelic = (): void => {
     if (!this.collectedPickups.has('relic_duwuzimudao')) {
       this.collectedPickups.add('relic_duwuzimudao');
@@ -1423,34 +1484,44 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
-  public triggerEchoBanner = (
-    event: 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady'
-  ): void => {
-    const payload = getEchoBanner(event);
+  public triggerEchoBanner = (event: EchoEvent): void => {
     this.echoBannerKey += 1;
-    this.activeEchoBanner = {
+    this.pendingEchoBanner = {
       key: this.echoBannerKey,
-      ...payload,
+      ...getEchoBanner(event, { echoCount: countAct2Echoes(this), hasSabers: this.hasPoisonSabers }),
     };
-    this.echoBannerTimer = 4.6;
+    // Behind a fresh room card (its animation lasts 3.4 s); immediately otherwise
+    this.echoBannerDelay = Math.min(2.6, Math.max(0, 2.6 - this.zoneBannerAge));
   };
 
   public onMoonChoirDefeated = (): void => {
     this.moonChoirDefeated = true;
     this.moonChoirIntroSeen = true;
     this.laNotaFound = true;
+    // The boy wakes as an NPC of the Ocular from now on
+    this.talkedNpcs.add(CHOIR_BROKEN_FLAG);
     this.collectedPickups.add('pickup_la_nota');
     this.audio.setMood('moonStrings');
     this.audio.playFrostCrackSfx();
-    this.audio.playLullabyMotif(2);
+    this.audio.playLullabyMotif(3);
     this.triggerEchoBanner('laNota');
-    this.activeDiscovery = {
+    const discovery: NonNullable<HudSnapshot['activeDiscovery']> = {
       title: 'La Nota',
-      subtitle: 'Objeto clave del Acto 2 · La mitad sin cantar',
+      subtitle: 'La mitad que nadie cantó',
       description:
-        'El espejo de Melchor se ha quebrado, pero la Luna sigue arriba.\n• El niño despierta en silencio, sin daño.\n• Conservas la nota faltante de la nana: solo con ella los salineros del Mar de Sal dejarán zarpar una barca.\n• Regresa ante el Custodio Ahau, el Peregrino de Cobre y la Botera Zazil para preparar el Acto 2.5.',
+        'Salió del niño con el último bostezo: una nota sola, que tiembla cuando algo, muy lejos, escucha.\nLos salineros del este solo responden a quien la trae.',
       kind: 'relic',
     };
+    if (!this.talkedNpcs.has('moon_choir_woken')) {
+      // First time in the journey: the boy wakes on screen; the card follows the scene
+      this.talkedNpcs.add('moon_choir_woken');
+      this.clearInputs();
+      this.audio.setDialogueDuck(true);
+      this.activeLore = CHOIR_WAKE_LORE;
+      this.queuedDiscovery = discovery;
+    } else {
+      this.activeDiscovery = discovery;
+    }
     this.persistSave();
     this.emitHud();
   };
@@ -1464,6 +1535,7 @@ export class GameController implements ControllerContext {
       | 'aqueductGateOpened'
       | 'saltSeaReady'
       | 'melchorBeat3'
+      | 'ninoClimbed'
   ): void => {
     if (event === 'echoVoice' && !this.echoVoice) {
       this.echoVoice = true;
@@ -1479,6 +1551,9 @@ export class GameController implements ControllerContext {
       this.triggerEchoBanner('echoSilence');
     } else if (event === 'melchorBeat3') {
       this.talkedNpcs.add('act2_melchor_beat3');
+      this.audio.playLullabyMotif(2);
+    } else if (event === 'ninoClimbed') {
+      // The boy hums his two hanging notes and climbs, asleep, to the Ocular
       this.audio.playLullabyMotif(2);
     } else if (event === 'aqueductGateOpened' && !this.aqueductGateOpened) {
       this.aqueductGateOpened = true;

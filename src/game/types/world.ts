@@ -344,7 +344,7 @@ export interface DialogueOption {
   startsKabutoDuel?: boolean;
   /** Starts the mandatory El Coro de Plata boss fight in Ocular Mayor */
   startsMoonChoir?: boolean;
-  /** Grants an Act 2 Echo (voice | step | silence) or toll step */
+  /** Grants an Act 2 Echo (voice | step | silence) or toll step; `ninoClimbed` = the Moon Child leaves for the Ocular */
   act2Event?:
     | 'echoVoice'
     | 'echoStep'
@@ -352,7 +352,8 @@ export interface DialogueOption {
     | 'tideReaderReady'
     | 'aqueductGateOpened'
     | 'saltSeaReady'
-    | 'melchorBeat3';
+    | 'melchorBeat3'
+    | 'ninoClimbed';
 }
 
 /** Cosmetic accessory sold by the merchants; drawn on the pilgrim, equipped from the inventory */
@@ -446,6 +447,10 @@ export interface NpcDef {
   hostilePrompt?: string;
   /** NPC is hidden and cannot be talked to until this flag lives in `talkedNpcs` */
   requiresFlag?: string;
+  /** NPC leaves (hidden, not talkable) once this flag lives in `talkedNpcs` */
+  hidesWithFlag?: string;
+  /** NPC steps aside while the room's boss fight is running (its ally sprite takes over) */
+  hideWhileBossFight?: boolean;
   /** Merchant: talking offers the shop (food + accessories paid in Naureis) */
   isMerchant?: boolean;
 }

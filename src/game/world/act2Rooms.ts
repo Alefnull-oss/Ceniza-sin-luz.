@@ -437,6 +437,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         lines: [
           '«Antes de que los mercaderes del este nos hablaran del cristal rojo, bajábamos aquí a descansar sin miedo.»',
           '«El agua no promete salvación ni fiebre. Solo lava la ceniza de los ojos y nos deja oír el silencio.»',
+          '«Desde el frío, dicen, los ojos quietos ya no parpadean: escuchan. Y lo que escuchan, la sal lo guarda.»',
         ],
       },
     ],
