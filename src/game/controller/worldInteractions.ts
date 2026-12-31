@@ -1079,6 +1079,7 @@ export function buildNpcDialoguePayload(
           lines: [
             'Volviste con los ecos… entonces ya oíste lo que yo no quise anotar en la pizarra.',
             'La noche en que encendí el proyector nació una larva en el barrio de las cuerdas. Duerme poco y oye mucho: tararea la mitad de la nana que nadie ha cantado.',
+            'Una nana a medias es una promesa, peregrino. Una nana completa es una alarma: hay que romperla antes de que despierte lo que mece.',
             ctx.talkedNpcs.has(NINO_CLIMB_FLAG)
               ? 'Ya subió solo, dormido, por los veintisiete peldaños hasta el Ocular Mayor. Si el coro termina la canción antes de que llegues, despertará algo que lleva siglos meciéndose.'
               : 'Ve primero a oírlo: está abajo, entre las cuerdas. Luego sube los veintisiete peldaños hasta el Ocular Mayor.',
