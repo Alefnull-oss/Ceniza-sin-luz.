@@ -402,7 +402,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     ],
     pogoNodes: [
       // Lower & middle climbing resonators
-      { id: 'ln_vig_low_1', x: 1180, y: 840, radius: 20, moveAxis: 'y', moveRange: 26, moveSpeed: 1.5, pitch: 0.96 },
+      { id: 'ln_vig_low_1', x: 1220, y: 840, radius: 20, moveAxis: 'y', moveRange: 26, moveSpeed: 1.5, pitch: 0.96 },
       { id: 'ln_vig_mid_1', x: 820, y: 735, radius: 20, pitch: 1.04 },
       // Mandatory 3-node Harmonic Circuit: pogo all 3 across the great chasm to unseal gate_vigilia_pogo!
       { id: 'ln_vig_circuit_1', x: 945, y: 595, radius: 22, moveAxis: 'x', moveRange: 42, moveSpeed: 1.5, circuitId: 'vigilia_circuit', pitch: 0.92 },

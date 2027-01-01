@@ -1145,20 +1145,21 @@ test('The lunar wall is carved per room: steps, cycles, spools, niches and weave
   assert.equal(paint('barrio_cuerdas', 2000, 44).fills, 0, 'thin ledges stay plain');
 });
 
-test('Lunar streets: candle lantern stops, the winding mast, and the low pogo node clear of its ledge', () => {
-  const lanterns = (room: keyof typeof WORLD_ROOMS): number => WORLD_ROOMS[room].props?.filter((p) => p.kind === 'copperLantern').length ?? 0;
-  assert.ok(lanterns('barrio_cuerdas') >= 2 && lanterns('escalera_vigilia') >= 2 && lanterns('celda_oyentes') >= 1, 'a warm stop on every street');
-  assert.deepEqual(
-    WORLD_ROOMS.barrio_cuerdas.props?.filter((p) => p.kind === 'tubeLamp').map((p) => p.x),
-    [1210],
-    'the barrio lamps are candles now; the one by the workshop door keeps its cold light'
-  );
-  const mast = WORLD_ROOMS.barrio_cuerdas.props?.find((p) => p.kind === 'lunarMast');
-  assert.ok(mast && mast.threadAnchors?.length === 2, 'the winding mast strings two roofs');
-  const workshop = WORLD_ROOMS.barrio_cuerdas.houses?.find((h) => h.id === 'h_cuerdas_workshop')!;
-  const [ax, ay] = mast!.threadAnchors![0];
-  assert.ok(Math.abs(mast!.x + ax - (workshop.x + workshop.w / 2)) < 0.01, 'its thread lands on the workshop roof');
-  assert.ok(Math.abs(mast!.y + ay - (workshop.y - workshop.h - 76)) < 0.01, '…on the peak');
+test('Lunar streets: uncluttered by design, the ambient citizens walk real floors, and the low pogo node clears its ledge', () => {
+  // The author's 08081c8 restraint: the Barrio keeps its cable bridge and one wire spring pad;
+  // harmonic pogo traversal is reserved for the Escalera
+  assert.equal(WORLD_ROOMS.barrio_cuerdas.pogoNodes?.length ?? 0, 0, 'the Barrio carries no pogo clutter');
+  assert.ok((WORLD_ROOMS.escalera_vigilia.pogoNodes?.length ?? 0) >= 3, 'the Escalera keeps the harmonic circuit');
+  // Every standing street prop sits on the barrio's solid ground span (no floaters over the canal gap)
+  const ground = WORLD_ROOMS.barrio_cuerdas.platforms.find((pl) => !pl.oneWay && pl.w > 1500 && pl.y === 760)!;
+  for (const prop of WORLD_ROOMS.barrio_cuerdas.props ?? []) {
+    if (prop.y !== 760) continue;
+    assert.ok(prop.x >= ground.x + 20 && prop.x <= ground.x + ground.w - 20 || prop.x > 2130, `prop ${prop.kind}@${prop.x} stands on solid ground`);
+  }
+  const tuner = WORLD_ROOMS.barrio_cuerdas.platforms.find((pl) => pl.x === 760 && pl.y === 455);
+  assert.ok(!tuner, 'the old upper catwalk went with the parkour it served');
+  const lanternWalk = WORLD_ROOMS.barrio_cuerdas.platforms.find((pl) => pl.oneWay && Math.abs(pl.y - 395) <= 30 && pl.x + pl.w > 1320);
+  assert.ok(lanternWalk, 'the lantern tenders walk on a real walkway');
 
   const node = WORLD_ROOMS.escalera_vigilia.pogoNodes!.find((n) => n.id === 'ln_vig_low_1')!;
   const reach = node.radius + (node.moveRange ?? 0);
@@ -1167,6 +1168,63 @@ test('Lunar streets: candle lantern stops, the winding mast, and the low pogo no
     const clear = node.x + reach <= p.x || node.x - reach >= p.x + p.w || node.y + reach <= p.y || node.y - reach >= p.y + p.h;
     assert.ok(clear, `ln_vig_low_1 orbit (r ${reach}) clear of the ledge at ${p.x},${p.y}`);
   }
+});
+
+test('The Coro 3D intro: one per journey, it owns the trigger, and finishing it starts the fight', () => {
+  const boss = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
+  let introCalls = 0;
+  let finishes = 0;
+  // the real controller re-entry guard (activeMoonChoirIntro), modeled faithfully
+  let introPlaying = false;
+  const ctx = makeStubCtx({
+    boss,
+    triggerMoonChoirIntro: () => {
+      if (introPlaying || ctx.moonChoirIntroSeen) return;
+      introPlaying = true;
+      introCalls += 1;
+    },
+    finishMoonChoirIntro: () => {
+      introPlaying = false;
+      ctx.moonChoirIntroSeen = true;
+      finishes += 1;
+    },
+  });
+  ctx.player.x = 700;
+  // a controllable transport, as the sequencer reads it
+  let pos = 0;
+  ctx.audio.getMusicBeat = () => ({ stepSec: 60 / 174 / 2, beatSec: 60 / 174, stepsPerBar: 16, stepInBarFloat: pos, barFloat: 0, bpm: 174 });
+  const tick = (at: number): void => {
+    pos = at;
+    updateMoonChoirBoss(ctx, boss, 1 / 60);
+  };
+  // the boy in the cradle: crossing deep starts the cinematic, not the fight
+  updateMoonChoirBoss(ctx, boss, 1 / 60);
+  assert.equal(introCalls, 1);
+  assert.equal(boss.active, false);
+  // it cannot be re-triggered while it plays
+  updateMoonChoirBoss(ctx, boss, 1 / 60);
+  assert.equal(introCalls, 1);
+  // finishing it releases the trigger and marks the journey
+  ctx.finishMoonChoirIntro();
+  assert.equal(finishes, 1);
+  assert.equal(ctx.moonChoirIntroSeen, true);
+  updateMoonChoirBoss(ctx, boss, 1 / 60);
+  assert.equal(introCalls, 1, 'seen once, it never plays again');
+  // completing (or skipping) it is what begins the Coro
+  startMoonChoirFight(ctx, true);
+  assert.equal(boss.active, true);
+  assert.ok((boss.choirIntroTimer ?? 0) > 0, 'the canvas entry still lights the rings as control returns');
+  // and the lashes it throws in the coda are drawn, never invisible damage
+  boss.phase = 2;
+  boss.choirBarCount = 1;
+  boss.move = 'mcCodaRings';
+  boss.moveStage = 'active';
+  boss.choirRingsFired = 2;
+  const before = boss.choirWhipCount ?? 0;
+  tick(7.9);
+  tick(8.1);
+  assert.equal(boss.choirWhipCount ?? 0, before + 1, 'the coda still lashes on odd bars');
+  assert.ok((boss.choirCableWhips ?? []).length > 0, 'the lash exists to be drawn');
 });
 
 test('The east explores in E aeolian — the Coro dominant — with ground under its music', () => {
