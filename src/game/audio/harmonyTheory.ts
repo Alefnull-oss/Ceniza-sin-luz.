@@ -509,9 +509,9 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         subdivision: '8n',
         scaleName: 'F lydian',
         droneMidis: [29, 36, 41],
-        windLevel: 0.016,
-        droneLevel: 0.058,
-        reverbWet: 0.8,
+        windLevel: 0.04,
+        droneLevel: 0.08,
+        reverbWet: 0.7,
         delayWet: 0.5,
         progressionA: ['Fmaj7#11', 'G6', 'Am9', 'Cmaj7'],
         progressionB: ['D9', 'Em7', 'Fmaj7#11', 'G6'],
@@ -525,20 +525,21 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
 
     case 'moonStrings':
       // Barrio de las Cuerdas, Taller de Hilos, Escalera de Vigilia & Celda de los Oyentes:
-      // Dreamy 90s Chilean rock nocturnal exploration, the Coro's key (A minor) at half its pulse.
-      // Delayed chorus guitar arpeggios, hypnotic driving bass pulse, shimmering silver mist.
+      // Dreamy 90s Chilean rock nocturnal exploration at half the Coro's pulse, in E aeolian — the
+      // dominant of the Coro's A minor, so that entering the Ocular the music lands on its tonic.
+      // Delayed chorus guitar arpeggios, hypnotic driving bass pulse, and a drone with ground under it.
       return {
         bpm: 118,
         stepsPerBar: 16,
         subdivision: '8n',
-        scaleName: 'A aeolian',
-        droneMidis: [33, 40, 45],
-        windLevel: 0.024,
-        droneLevel: 0.046,
-        reverbWet: 0.72,
+        scaleName: 'E aeolian',
+        droneMidis: [40, 47, 52],
+        windLevel: 0.045,
+        droneLevel: 0.085,
+        reverbWet: 0.62,
         delayWet: 0.44,
-        progressionA: ['Am9', 'E7sus4', 'Dsus2', 'Am'],
-        progressionB: ['Am9', 'G6', 'Cmaj7', 'E7'],
+        progressionA: ['Em9', 'B7sus4', 'Asus2', 'Em'],
+        progressionB: ['Em9', 'D6', 'Gmaj7', 'B7'],
         melodyA: [4, null, 2, null, 0, null, null, 2, 4, null, 5, 4, 2, null, null, null],
         melodyB: [7, null, 6, 4, null, 2, 4, null, 5, null, 4, 2, 1, null, null, null],
         chimePattern: [null, 7, null, null, 11, null, null, 9, null, null, 12, null, null, 9, null, null],

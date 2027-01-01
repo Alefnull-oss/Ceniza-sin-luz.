@@ -644,9 +644,13 @@ export interface PropDeco {
     | 'tuningReel'
     | 'lunarCableDrain'
     | 'lunarChalkMark'
-    | 'vitrineCase';
+    | 'vitrineCase'
+    | 'copperLantern'
+    | 'lunarMast';
   id?: string;
   orderIndex?: number;
+  /** lunarMast: roof points (relative to the mast's foot) its silver threads are strung to */
+  threadAnchors?: [number, number][];
   scale?: number;
   flip?: boolean;
   /** Optional extra height for lanternPole / hangingMossCurtain / woodenArchBridge span width */

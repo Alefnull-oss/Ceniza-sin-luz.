@@ -166,8 +166,8 @@ export class DynamicLightingPass {
           addLight(prop.x, prop.y - 48, 220, 'rgba(255,176,98,0.28)');
         } else if (prop.kind === 'condenserColumn') {
           const pulse = 0.92 + Math.sin(state.time * 2.4 + prop.x * 0.03) * 0.08;
-          addLight(prop.x, prop.y - 110, 260 * pulse, 'rgba(138,214,255,0.52)');
-          addLight(prop.x, prop.y - 52, 160, 'rgba(255,174,104,0.26)');
+          addLight(prop.x, prop.y - 86, 150 * pulse, 'rgba(138,214,255,0.36)');
+          addLight(prop.x, prop.y - 52, 150, 'rgba(255,174,104,0.22)');
         } else if (prop.kind === 'draftingTable') {
           addLight(prop.x, prop.y - 68, 250, 'rgba(255,204,132,0.52)');
           addLight(prop.x + 18, prop.y - 52, 150, 'rgba(142,216,255,0.3)');
@@ -176,13 +176,18 @@ export class DynamicLightingPass {
           addLight(prop.x, prop.y - 98, 145, 'rgba(148,210,246,0.36)');
         } else if (prop.kind === 'relayDish') {
           const pulse = 0.9 + Math.sin(state.time * 1.9 + prop.x * 0.02) * 0.1;
-          addLight(prop.x, prop.y - 92, 230 * pulse, 'rgba(148,218,255,0.42)');
+          addLight(prop.x, prop.y - 92, 140 * pulse, 'rgba(200,220,244,0.24)');
         } else if (prop.kind === 'tubeLamp') {
           addLight(prop.x, prop.y - 96, 225, 'rgba(148,220,255,0.46)');
           addLight(prop.x, prop.y - 96, 120, 'rgba(255,196,126,0.24)');
         } else if (prop.kind === 'controlConsole') {
-          addLight(prop.x, prop.y - 58, 230, 'rgba(142,214,255,0.48)');
-          addLight(prop.x + 22, prop.y - 48, 130, 'rgba(255,96,112,0.28)');
+          addLight(prop.x, prop.y - 64, 120, 'rgba(200,220,244,0.2)');
+          addLight(prop.x, prop.y - 28, 90, 'rgba(255,96,112,0.2)');
+        } else if (prop.kind === 'copperLantern') {
+          const flick = 0.94 + Math.sin(state.time * 9 + prop.x) * 0.06;
+          addLight(prop.x + 12, prop.y - 96, 230 * flick, 'rgba(255,196,126,0.5)');
+        } else if (prop.kind === 'lunarMast') {
+          addLight(prop.x, prop.y - 300, 90, 'rgba(200,220,244,0.2)');
         } else if (prop.kind === 'silenceBowl') {
           addLight(prop.x, prop.y - 18, 175, 'rgba(130,224,228,0.48)');
         } else if (prop.kind === 'sunkenBoat') {

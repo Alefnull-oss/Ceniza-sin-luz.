@@ -228,17 +228,19 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     props: [
       { x: 140, y: 760, kind: 'silverWireReel', scale: 1.05 },
       { x: 320, y: 760, kind: 'moonBanner', scale: 1.05 },
-      { x: 480, y: 760, kind: 'tubeLamp', scale: 1.0 },
+      { x: 480, y: 760, kind: 'copperLantern', scale: 1.0 },
       { x: 680, y: 760, kind: 'silverSpool', scale: 0.95 },
       { x: 860, y: 760, kind: 'relayDish', scale: 1.0 },
       { x: 1050, y: 760, kind: 'watchStepChime', scale: 1.0 },
       { x: 1210, y: 760, kind: 'tubeLamp', scale: 0.95 },
       { x: 1620, y: 760, kind: 'silverWireReel', scale: 1.0, flip: true },
+      // the winding mast the roofs are strung from: the barrio's trade, in sight
+      { x: 1560, y: 760, kind: 'lunarMast', scale: 1.0, threadAnchors: [[-200, -296], [154, -229]] },
       { x: 1920, y: 760, kind: 'condenserColumn', scale: 0.92 },
       { x: 1985, y: 760, kind: 'moonBanner', scale: 1.1 },
       { x: 2340, y: 760, kind: 'relayDish', scale: 1.08, flip: true },
       { x: 2645, y: 760, kind: 'silverSpool', scale: 1.05 },
-      { x: 2695, y: 760, kind: 'tubeLamp', scale: 1.0 },
+      { x: 2700, y: 760, kind: 'copperLantern', scale: 1.0 },
       { x: 540, y: 50, kind: 'hangingLantern', scale: 1.05 },
       { x: 1480, y: 50, kind: 'hangingLantern', scale: 1.1 },
       { x: 2260, y: 50, kind: 'hangingLantern', scale: 1.05 },
@@ -417,7 +419,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     ],
     pogoNodes: [
       // Lower & middle climbing resonators
-      { id: 'ln_vig_low_1', x: 1180, y: 840, radius: 20, moveAxis: 'y', moveRange: 26, moveSpeed: 1.5, pitch: 0.96 },
+      { id: 'ln_vig_low_1', x: 1220, y: 840, radius: 20, moveAxis: 'y', moveRange: 26, moveSpeed: 1.5, pitch: 0.96 },
       { id: 'ln_vig_mid_1', x: 820, y: 735, radius: 20, pitch: 1.04 },
       // Mandatory 3-node Harmonic Circuit: pogo all 3 across the great chasm to unseal gate_vigilia_pogo!
       { id: 'ln_vig_circuit_1', x: 945, y: 595, radius: 22, moveAxis: 'x', moveRange: 42, moveSpeed: 1.5, circuitId: 'vigilia_circuit', pitch: 0.92 },
@@ -522,10 +524,11 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     ],
     props: [
       { x: 220, y: 1180, kind: 'watchStepChime', scale: 1.0 },
+      { x: 1000, y: 1180, kind: 'copperLantern', scale: 1.0 },
       { x: 1660, y: 1180, kind: 'condenserColumn', scale: 1.0 },
       { x: 1880, y: 1180, kind: 'condenserColumn', scale: 1.08, flip: true },
       { x: 1420, y: 920, kind: 'watchStepChime', scale: 0.95 },
-      { x: 1620, y: 920, kind: 'tubeLamp', scale: 0.92 },
+      { x: 1620, y: 920, kind: 'copperLantern', scale: 0.92 },
       { x: 560, y: 780, kind: 'moonBanner', scale: 0.95 },
       { x: 210, y: 400, kind: 'relayDish', scale: 0.92 },
       { x: 1815, y: 460, kind: 'brassAstrolabe', scale: 1.0 },
@@ -629,6 +632,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     props: [
       { x: 260, y: 740, kind: 'silenceBowl', scale: 1.1 },
       { x: 520, y: 740, kind: 'moonBanner', scale: 0.95 },
+      { x: 645, y: 740, kind: 'copperLantern', scale: 0.95 },
       { x: 760, y: 740, kind: 'controlConsole', scale: 1.0 },
       { x: 890, y: 740, kind: 'silverSpool', scale: 1.0 },
       { x: 1200, y: 740, kind: 'circularArch', scale: 1.0 },

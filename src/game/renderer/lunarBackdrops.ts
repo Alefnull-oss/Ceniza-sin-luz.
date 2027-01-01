@@ -445,8 +445,9 @@ export function drawLunarEastBackdrop(
     ctx.fill();
 
     // Giant interlocking revolving brass-and-silver astrolabes anchoring the vertical ascent
-    drawBgAstrolabe(ctx, 900 - camX * 0.35, 560 - camY * 0.35, 310, time, 0.36);
-    drawBgAstrolabe(ctx, 640 - camX * 0.5, 920 - camY * 0.45, 190, -time * 0.8, 0.28);
+    // The great astrolabe-bell of the stair: one enormous form across the shaft, not a whisper of one
+    drawBgAstrolabe(ctx, 900 - camX * 0.35, 560 - camY * 0.35, 310, time, 0.62);
+    drawBgAstrolabe(ctx, 640 - camX * 0.5, 920 - camY * 0.45, 190, -time * 0.8, 0.46);
 
     // Dual hydraulic counterweight pistons moving slowly up & down in the shaft
     for (const [bx, phase] of [[310, 0], [1420, Math.PI]] as const) {
@@ -535,7 +536,7 @@ export function drawLunarEastBackdrop(
 
     // Ribbed concentric brass parabolic sound-reflector rings framing the chamber
     for (let r = 110; r <= 390; r += 68) {
-      const pulse = 0.16 + 0.08 * Math.sin(time * 1.4 - r * 0.018);
+      const pulse = 0.3 + 0.1 * Math.sin(time * 1.4 - r * 0.018);
       ctx.strokeStyle = r === 246 ? `rgba(140,224,250,${pulse + 0.12})` : `rgba(223,158,90,${pulse})`;
       ctx.lineWidth = r === 314 ? 4 : 1.8;
       ctx.beginPath();
@@ -664,7 +665,9 @@ export function drawLunarEastBackdrop(
 
     // Rotating colossal brass-and-silver aperture iris centered directly behind the cradle!
     if (!defeated) {
-      drawBgAstrolabe(ctx, cx, floorY - 210, 270 + beatPulse * 14, time * (phase2 ? 1.8 : 0.75), phase2 ? 0.56 : 0.4);
+      // The dome's iris goes dim as the master cables snap: the arena dies with the Coro
+      const worn = 1 - Math.min(4, boss?.choirBrokenCables ?? 0) * 0.17;
+      drawBgAstrolabe(ctx, cx, floorY - 210, 270 + beatPulse * 14, time * (phase2 ? 1.8 : 0.75), (phase2 ? 0.56 : 0.4) * worn);
       // Radial aperture shutter blades reacting subtly to boss phase
       ctx.save();
       ctx.translate(cx, floorY - 210);

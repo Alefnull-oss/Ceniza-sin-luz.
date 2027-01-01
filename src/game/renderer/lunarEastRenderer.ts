@@ -1,6 +1,8 @@
 import type { BossState, HouseDeco, NpcDef, PropDeco } from '../types';
 import { drawMelchor } from './act2Renderer';
 import type { DrawGlowFn, RenderState } from './types';
+import { drawLunarCraftProp, groundContactShadow } from './lunarCraft';
+import { drawChoirCableLashes, drawChoirLensEye, drawChoirOutro } from './lunarChoirStage';
 
 const noopGlow: DrawGlowFn = () => {};
 
@@ -58,6 +60,31 @@ export function drawMoonChildNpc(
   ctx.quadraticCurveTo(0, -5, 10, -11);
   ctx.stroke();
 
+  // A blanket woven in the east over the swaddle: ivory wool, a silver-thread hem and the
+  // Común's crescent stitched where the heart beats
+  ctx.fillStyle = '#c9d2e0';
+  ctx.strokeStyle = '#8d9bb4';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-12.6, -14 + breathe * 0.5);
+  ctx.quadraticCurveTo(0, -9 + breathe * 0.5, 12.6, -14 + breathe * 0.5);
+  ctx.quadraticCurveTo(13, -2, 0, -0.4 + breathe * 0.5);
+  ctx.quadraticCurveTo(-13, -2, -12.6, -14 + breathe * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(238, 244, 255, 0.8)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-11.4, -12.6 + breathe * 0.5);
+  ctx.quadraticCurveTo(0, -8 + breathe * 0.5, 11.4, -12.6 + breathe * 0.5);
+  ctx.stroke();
+  ctx.fillStyle = '#8fa2c0';
+  ctx.beginPath();
+  ctx.arc(0, -6.5 + breathe * 0.5, 3.2, 0, Math.PI * 2);
+  ctx.arc(1.4, -7 + breathe * 0.5, 2.7, 0, Math.PI * 2, true);
+  ctx.fill('evenodd');
+
   // Head & closed serene eyes
   ctx.fillStyle = '#edf3fa';
   ctx.beginPath();
@@ -95,9 +122,23 @@ export function drawLunarEastProp(
   ctx: CanvasRenderingContext2D,
   prop: PropDeco,
   time: number,
-  options?: { moonChoirDefeated?: boolean; npcFlags?: Set<string>; collectedPickups?: Set<string> },
+  options?: {
+    moonChoirDefeated?: boolean;
+    npcFlags?: Set<string>;
+    collectedPickups?: Set<string>;
+    player?: { x: number; y: number; active: boolean };
+  },
   drawGlow: DrawGlowFn = noopGlow
 ): boolean {
+  if (
+    prop.kind === 'copperLantern' ||
+    prop.kind === 'lunarMast' ||
+    prop.kind === 'relayDish' ||
+    prop.kind === 'controlConsole' ||
+    prop.kind === 'condenserColumn'
+  ) {
+    return drawLunarCraftProp(ctx, prop, time, drawGlow, options?.player);
+  }
   if (
     prop.kind !== 'silverWireReel' &&
     prop.kind !== 'silverSpool' &&
@@ -106,12 +147,9 @@ export function drawLunarEastProp(
     prop.kind !== 'silenceBowl' &&
     prop.kind !== 'brokenMoonProjector' &&
     prop.kind !== 'silverRopeScaffold' &&
-    prop.kind !== 'condenserColumn' &&
     prop.kind !== 'draftingTable' &&
     prop.kind !== 'brassAstrolabe' &&
-    prop.kind !== 'relayDish' &&
     prop.kind !== 'tubeLamp' &&
-    prop.kind !== 'controlConsole' &&
     prop.kind !== 'tuningReel' &&
     prop.kind !== 'vitrineCase' &&
     prop.kind !== 'lunarCableDrain' &&
@@ -230,6 +268,7 @@ export function drawLunarEastProp(
     ctx.fill();
     drawGlow(ctx, 'silver', 0, -36, 62, 0.22 + pulse * 0.16);
   } else if (prop.kind === 'silverSpool') {
+    groundContactShadow(ctx, 22);
     ctx.fillStyle = '#252b3b';
     ctx.strokeStyle = '#c98c52';
     ctx.lineWidth = 1.8;
@@ -251,6 +290,7 @@ export function drawLunarEastProp(
     ctx.fillStyle = '#8ad6ff';
     ctx.fillRect(-4, -36, 8, 3);
   } else if (prop.kind === 'watchStepChime') {
+    groundContactShadow(ctx, 20);
     // Copper-and-steel acoustic tuning frame counting the 27 vigil steps
     const sway = Math.sin(time * 2.1 + prop.x * 0.02) * 0.08;
     ctx.strokeStyle = '#c98c52';
@@ -279,67 +319,8 @@ export function drawLunarEastProp(
       ctx.fillRect(xs[i] - 3, 2, 6, 3);
     }
     ctx.restore();
-  } else if (prop.kind === 'condenserColumn') {
-    // Tall glowing glass cryo-lunar condenser flanked by copper ribs & Melchor's dual vials
-    const pulse = 0.68 + Math.sin(time * 2.3 + prop.x * 0.015) * 0.2;
-    // Armored ivory base & cap
-    ctx.fillStyle = '#252a38';
-    ctx.strokeStyle = '#df9e5a';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-28, -16, 56, 16);
-    ctx.strokeRect(-28, -16, 56, 16);
-    ctx.fillStyle = '#e9e4da';
-    ctx.fillRect(-24, -148, 48, 14);
-    ctx.strokeRect(-24, -148, 48, 14);
-
-    // Tall cyan glass vacuum tube
-    const glass = ctx.createLinearGradient(-16, 0, 16, 0);
-    glass.addColorStop(0, `rgba(110, 185, 232, ${0.28 * pulse})`);
-    glass.addColorStop(0.5, `rgba(218, 244, 255, ${0.65 * pulse})`);
-    glass.addColorStop(1, `rgba(92, 162, 212, ${0.28 * pulse})`);
-    ctx.fillStyle = glass;
-    ctx.fillRect(-15, -134, 30, 118);
-    ctx.strokeStyle = 'rgba(220, 242, 255, 0.7)';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(-15, -134, 30, 118);
-
-    // Floating energy core & rising bubble
-    const coreY = -74 + Math.sin(time * 3.1 + prop.x) * 22;
-    ctx.fillStyle = `rgba(145, 228, 255, ${0.75 * pulse})`;
-    ctx.beginPath();
-    ctx.arc(0, coreY, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Brass coil rings wrapping the cylinder
-    ctx.strokeStyle = '#c98c52';
-    ctx.lineWidth = 2.6;
-    for (const ry of [-44, -76, -108]) {
-      ctx.beginPath();
-      ctx.moveTo(-20, ry);
-      ctx.lineTo(20, ry);
-      ctx.stroke();
-    }
-
-    // Dual crimson & lunar vials mounted at the base (matching Melchor's suit!)
-    ctx.fillStyle = '#ff4b5e';
-    ctx.fillRect(-24, -44, 5, 24);
-    ctx.fillStyle = '#f4f7fc';
-    ctx.fillRect(19, -44, 5, 24);
-    // Copper crown fin on top
-    ctx.strokeStyle = '#df9e5a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -148);
-    ctx.lineTo(0, -168);
-    ctx.stroke();
-    ctx.fillStyle = '#92d8ff';
-    ctx.beginPath();
-    ctx.arc(0, -170, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    drawGlow(ctx, 'silver', 0, -78, 124, 0.28 + pulse * 0.14);
-    drawGlow(ctx, 'crimson', -22, -32, 34, 0.22);
-    drawGlow(ctx, 'ivory', 22, -32, 34, 0.18);
   } else if (prop.kind === 'draftingTable') {
+    groundContactShadow(ctx, 44);
     // Cozy warm-lit brass engineering desk with glowing blueprint sheet & lens lamp
     ctx.strokeStyle = '#b5794a';
     ctx.lineWidth = 4;
@@ -387,6 +368,7 @@ export function drawLunarEastProp(
     drawGlow(ctx, 'amber', 16, -72, 118, 0.42);
     drawGlow(ctx, 'silver', -4, -54, 48, 0.18);
   } else if (prop.kind === 'brassAstrolabe') {
+    groundContactShadow(ctx, 24);
     // Rotating interlocking ivory/brass telemetry instrument on stone pedestal
     ctx.fillStyle = '#1f2433';
     ctx.strokeStyle = '#c98c52';
@@ -429,46 +411,8 @@ export function drawLunarEastProp(
     ctx.restore();
     drawGlow(ctx, 'silver', 0, -68, 76, 0.26);
     drawGlow(ctx, 'amber', 0, -68, 42, 0.14);
-  } else if (prop.kind === 'relayDish') {
-    // Armored optical signal dish angled toward El Ocular Mayor
-    ctx.fillStyle = '#1e2332';
-    ctx.strokeStyle = '#9ca6ba';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-16, -24, 32, 24);
-    ctx.strokeRect(-16, -24, 32, 24);
-    ctx.strokeStyle = '#b5794a';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(0, -64);
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(0, -72);
-    ctx.rotate(-0.48 + Math.sin(time * 0.7 + prop.x * 0.01) * 0.06);
-    ctx.fillStyle = '#e9e4da';
-    ctx.strokeStyle = '#df9e5a';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 28, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Signal antenna emitter
-    ctx.strokeStyle = '#252a38';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 4);
-    ctx.lineTo(0, 26);
-    ctx.stroke();
-    const blink = 0.55 + 0.45 * Math.sin(time * 4 + prop.x);
-    ctx.fillStyle = `rgba(130, 224, 255, ${blink})`;
-    ctx.beginPath();
-    ctx.arc(0, 28, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    drawGlow(ctx, 'silver', 12, -88, 62, 0.22);
   } else if (prop.kind === 'tubeLamp') {
+    groundContactShadow(ctx, 12);
     // Tall dark-iron & glowing cyan/ivory glass vacuum-tube streetlamp
     ctx.fillStyle = '#1a1f2c';
     ctx.fillRect(-10, -8, 20, 8);
@@ -495,51 +439,6 @@ export function drawLunarEastProp(
     ctx.fill();
     drawGlow(ctx, 'silver', 18, -118, 128, 0.34 * flick);
     drawGlow(ctx, 'ivory', 18, -118, 48, 0.28 * flick);
-  } else if (prop.kind === 'controlConsole') {
-    // Armored ivory-and-copper telemetry console with live oscilloscope waveform & dual vials
-    ctx.fillStyle = '#1f2432';
-    ctx.strokeStyle = '#c98c52';
-    ctx.lineWidth = 2.2;
-    ctx.fillRect(-34, -48, 68, 48);
-    ctx.strokeRect(-34, -48, 68, 48);
-
-    // Ceramic ivory upper hood
-    ctx.fillStyle = '#e9e4da';
-    ctx.beginPath();
-    ctx.moveTo(-38, -48);
-    ctx.lineTo(-28, -82);
-    ctx.lineTo(28, -82);
-    ctx.lineTo(38, -48);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing dark-blue CRT oscilloscope screen with animated sine wave
-    ctx.fillStyle = '#081b2a';
-    ctx.fillRect(-24, -76, 48, 24);
-    ctx.strokeStyle = '#80d2ff';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let i = 0; i <= 44; i += 4) {
-      const ox = -22 + i;
-      const oy = -64 + Math.sin(i * 0.35 + time * 4.5 + prop.x * 0.02) * 7;
-      if (i === 0) ctx.moveTo(ox, oy);
-      else ctx.lineTo(ox, oy);
-    }
-    ctx.stroke();
-
-    // Copper toggle dials + dual crimson/silver indicator lights
-    ctx.fillStyle = '#ff4b5e';
-    ctx.fillRect(-22, -36, 7, 16);
-    ctx.fillStyle = '#f4f7fc';
-    ctx.fillRect(-10, -36, 7, 16);
-    ctx.fillStyle = '#df9e5a';
-    ctx.beginPath();
-    ctx.arc(12, -28, 6, 0, Math.PI * 2);
-    ctx.arc(24, -28, 4, 0, Math.PI * 2);
-    ctx.fill();
-    drawGlow(ctx, 'silver', 0, -64, 78, 0.28);
-    drawGlow(ctx, 'crimson', -18, -28, 24, 0.2);
   } else if (prop.kind === 'sunkenBoat') {
     const tilt = Math.sin(time * 1.4) * 0.025;
     ctx.rotate(tilt);
@@ -669,6 +568,7 @@ export function drawLunarEastProp(
 
     drawGlow(ctx, revealed ? 'ivory' : 'silver', 0, -28, revealed ? 132 : 76, revealed ? 0.46 : 0.26);
   } else if (prop.kind === 'brokenMoonProjector') {
+    groundContactShadow(ctx, 64);
     const broken = Boolean(options?.moonChoirDefeated);
     // Heavy ivory-and-copper armored observatory projector pedestal matching Melchor's tech
     ctx.fillStyle = '#1f2636';
@@ -747,6 +647,7 @@ export function drawLunarEastProp(
       drawGlow(ctx, 'silver', 22, -62, 34, 0.24);
     }
   } else if (prop.kind === 'silverRopeScaffold') {
+    groundContactShadow(ctx, 26);
     // Tall armored hydraulic cable tower where Melchor climbs during Phase 2 ("Coda")
     ctx.fillStyle = '#1e2432';
     ctx.strokeStyle = '#c98c52';
@@ -1806,6 +1707,7 @@ export function drawLunarAmbientCitizens(
           { x: 430, y: floorY, kind: 'tuner', span: 68, speed: 0.55, facing: 1 },
           { x: 1120, y: floorY - 210, kind: 'lantern', span: 44, speed: 0.42, facing: -1 },
           { x: 1680, y: floorY, kind: 'splicer', span: 0, speed: 0, facing: -1 },
+          { x: 1470, y: floorY, kind: 'spinner', span: 0, speed: 0, facing: 1 },
         ]
       : [
           { x: 340, y: floorY, kind: 'spooler', span: 54, speed: 0.48, facing: 1 },
@@ -1821,6 +1723,21 @@ export function drawLunarAmbientCitizens(
     const stepPhase = walking ? t * 6.5 : 0;
     const bob = walking ? Math.abs(Math.sin(stepPhase)) * -2.2 : Math.sin(t * 2.2 + c.x * 0.02) * 1.3;
     const crouch = c.kind === 'splicer' ? 5 : 0;
+
+    if (c.kind === 'spinner') {
+      // the thread she winds climbs to the mast's pulley (the mast stands at 1560, 300 tall)
+      const mastTop = { x: 1560, y: c.y - 300 };
+      const wx = drawX + 12;
+      const wy = c.y - 30;
+      ctx.save();
+      ctx.strokeStyle = `rgba(226, 236, 248, ${0.45 + Math.sin(t * 9) * 0.1})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo((wx + mastTop.x) * 0.5, (wy + mastTop.y) * 0.5 + 14, mastTop.x, mastTop.y);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(drawX, c.y);
@@ -1975,6 +1892,40 @@ export function drawLunarAmbientCitizens(
         ctx.arc(24, -5, 3, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (c.kind === 'spinner') {
+      // a silver-thread hood, and a winding wheel that turns with the wheel of the east
+      const crank = t * 2.2;
+      ctx.fillStyle = '#dfe6f0';
+      ctx.strokeStyle = '#8d9bb4';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-9.5, -50 + bob);
+      ctx.quadraticCurveTo(-8, -61, 3, -58.5);
+      ctx.quadraticCurveTo(11, -56.5, 9.5, -48);
+      ctx.quadraticCurveTo(3, -53, -9.5, -50);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#c98c52';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(7, -33 + bob);
+      ctx.lineTo(18, -26);
+      ctx.stroke();
+      ctx.strokeStyle = '#d6e8ff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(18, -24, 8, 0, Math.PI * 2);
+      for (let s = 0; s < 6; s++) {
+        const a = crank + (s * Math.PI) / 3;
+        ctx.moveTo(18, -24);
+        ctx.lineTo(18 + Math.cos(a) * 8, -24 + Math.sin(a) * 8);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#c98c52';
+      ctx.beginPath();
+      ctx.arc(18, -24, 2, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       const crank = t * 2.6;
       ctx.strokeStyle = '#c98c52';
@@ -2022,6 +1973,9 @@ export function drawMoonChoirBoss(
   const hasDiapason = Boolean(boss.choirHasDiapason);
   const brokenCables = boss.choirBrokenCables ?? 0;
   const cradleTilt = boss.choirCradleTilt ?? 0;
+  // The cradle leans toward the pilgrim: the song has noticed them
+  const leanX = boss.active && !boss.defeated ? Math.max(-26, Math.min(26, (playerX - cx) * 0.055)) : 0;
+  const acx = cx + leanX;
 
   // 1) Safe-zone warm floor glow during Lanzas de Frecuencia (shows clearly where to stand!)
   if (boss.choirSafeZones && !boss.defeated) {
@@ -2126,6 +2080,9 @@ export function drawMoonChoirBoss(
     }
   }
 
+  // 4.1) Coda: the master cables lash to where the pilgrim stands
+  drawChoirCableLashes(ctx, boss, time, drawGlow);
+
   // 4.2) Phase 2 Pentagrama Cortante: 5 horizontal silver staff lines with 2 safe vertical gaps
   if (boss.choirPentagram && boss.choirPentagram.active && !boss.defeated) {
     const pg = boss.choirPentagram;
@@ -2223,15 +2180,22 @@ export function drawMoonChoirBoss(
     ctx.restore();
   }
 
-  // 4.8) Entry Cinematic Beam (3.2s projector spin-up)
+  // 4.8) Entry: the dome's light gathers on the cradle while the rings take it one by one
   if ((boss.choirIntroTimer ?? 0) > 0 && !boss.defeated) {
     const p = 1 - Math.min(1, (boss.choirIntroTimer ?? 0) / 3.2);
     ctx.save();
     const beamG = ctx.createLinearGradient(cx, boss.floorY, cx, 40);
-    beamG.addColorStop(0, `rgba(218, 244, 255, ${0.42 * (1 - p * 0.5)})`);
+    beamG.addColorStop(0, `rgba(218, 244, 255, ${0.12 + p * 0.3})`);
+    beamG.addColorStop(0.6, `rgba(160, 212, 255, ${p * 0.1})`);
     beamG.addColorStop(1, 'rgba(130, 198, 255, 0)');
     ctx.fillStyle = beamG;
-    ctx.fillRect(cx - (26 + p * 70), 40, (26 + p * 70) * 2, boss.floorY - 40);
+    ctx.beginPath();
+    ctx.moveTo(cx - 46, 40);
+    ctx.lineTo(cx + 46, 40);
+    ctx.lineTo(cx + (150 + p * 120), boss.floorY);
+    ctx.lineTo(cx - (150 + p * 120), boss.floorY);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -2272,13 +2236,15 @@ export function drawMoonChoirBoss(
     ctx.restore();
   }
 
-  // 6) Diegetic beat pulse + anticipation charge ring around the projector/cradle
-  // The boy sleeps in the cradle until the Coro breaks; afterwards he is awake beside it
-  const childInCradle = boss.choirChildPresent !== false && !boss.defeated && boss.move !== 'mcBroken';
+  // 6) Diegetic beat pulse + anticipation charge ring around the cradle, leaning toward the pilgrim.
+  // The boy sleeps in the cradle until the Coro breaks and he wakes; then the cradle is empty.
+  const dying = boss.move === 'mcBroken' ? Math.max(0, boss.koTimer / 2.8) : 1;
+  const childInCradle = boss.choirChildPresent !== false && !boss.defeated;
   if (!boss.defeated && childInCradle) {
     ctx.save();
+    ctx.globalAlpha = dying;
     const baseR = 88 + beatPulse * 22 + (vuln ? 20 : 0);
-    const halo = ctx.createRadialGradient(cx, cy, 18, cx, cy, baseR * 1.55);
+    const halo = ctx.createRadialGradient(acx, cy, 18, acx, cy, baseR * 1.55);
     halo.addColorStop(
       0,
       vuln ? 'rgba(255, 224, 152, 0.34)' : 'rgba(155, 210, 255, 0.24)'
@@ -2286,7 +2252,7 @@ export function drawMoonChoirBoss(
     halo.addColorStop(1, 'rgba(130, 180, 240, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR * 1.55, 0, Math.PI * 2);
+    ctx.arc(acx, cy, baseR * 1.55, 0, Math.PI * 2);
     ctx.fill();
 
     // Anticipation charge ring before shockwave release
@@ -2295,7 +2261,7 @@ export function drawMoonChoirBoss(
       ctx.strokeStyle = `rgba(255, 224, 158, ${0.4 + cr * 0.55})`;
       ctx.lineWidth = 3 + cr * 3;
       ctx.beginPath();
-      ctx.arc(cx, cy, 165 - cr * 105, 0, Math.PI * 2);
+      ctx.arc(acx, cy, 165 - cr * 105, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -2306,7 +2272,7 @@ export function drawMoonChoirBoss(
         : `rgba(255, 238, 188, ${0.42 * beatPulse})`;
       ctx.lineWidth = hasDiapason ? 5 : 2.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, baseR + 18 + (1 - beatPulse) * 20, 0, Math.PI * 2);
+      ctx.arc(acx, cy, baseR + 18 + (1 - beatPulse) * 20, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -2315,7 +2281,7 @@ export function drawMoonChoirBoss(
       : `rgba(170, 210, 250, ${0.32 + beatPulse * 0.35})`;
     ctx.lineWidth = vuln ? 3 : 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+    ctx.arc(acx, cy, baseR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -2381,32 +2347,74 @@ export function drawMoonChoirBoss(
     ctx.restore();
   }
 
-  // 8) Silver cradle cables (with progressive damage/tilt) + glass stasis dome protecting the sleeping Moon Child
+  // 8) Master tension cables + the glass stasis dome protecting the sleeping Moon Child
   ctx.save();
-  // 4 master tension cables: snap visually one by one every 25% HP lost
+  // 4 master cables carry the song: taut and humming while whole; each snaps at a quarter of the
+  // Coro's life and hangs loose from the ceiling, sparking. Nothing is left hanging from thin air.
   const cableOffsets = [-42, -22, 22, 42];
+  const fighting = boss.active && !boss.defeated;
   for (let i = 0; i < cableOffsets.length; i++) {
     const ox = cableOffsets[i];
-    const snapped = i < brokenCables || boss.defeated;
-    ctx.strokeStyle = snapped ? 'rgba(110, 125, 152, 0.28)' : 'rgba(223, 158, 90, 0.72)';
-    ctx.lineWidth = snapped ? 1.5 : 2.2;
-    ctx.beginPath();
-    if (snapped && !boss.defeated) {
+    const topX = cx + ox;
+    if (boss.defeated) {
+      // cut stubs: a dull end at the ceiling, a bent end on the cradle
+      ctx.strokeStyle = 'rgba(110, 125, 152, 0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(topX, 50);
+      ctx.lineTo(topX, 84);
+      ctx.moveTo(acx + ox, cy - 30);
+      ctx.lineTo(acx + ox + Math.sin(cradleTilt) * 10, cy - 10);
+      ctx.stroke();
+    } else if (i < brokenCables) {
       const sway = Math.sin(time * 3.1 + i * 1.9) * 14;
-      ctx.moveTo(cx + ox, 50);
-      ctx.quadraticCurveTo(cx + ox + sway * 0.5, cy * 0.55, cx + ox + sway, cy - 68);
+      // dead silver: no copper left in it, and a frayed end
+      ctx.strokeStyle = 'rgba(196, 206, 224, 0.7)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(topX, 50);
+      ctx.quadraticCurveTo(topX + sway * 0.5, cy * 0.55, topX + sway, cy - 68);
+      ctx.stroke();
+      if (Math.sin(time * 9 + i * 2.4) > 0.72) {
+        drawGlow(ctx, 'silver', topX + sway, cy - 66, 40, 0.5);
+        ctx.strokeStyle = '#eef7ff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(topX + sway, cy - 68);
+        ctx.lineTo(topX + sway + 7, cy - 78);
+        ctx.lineTo(topX + sway + 3, cy - 88);
+        ctx.stroke();
+      }
+      // the cradle's severed stub, bent by the list
+      ctx.strokeStyle = 'rgba(150, 162, 186, 0.5)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(acx + ox, cy - 30);
+      ctx.lineTo(acx + ox + Math.sin(cradleTilt) * 12, cy - 12);
+      ctx.stroke();
     } else {
-      ctx.moveTo(cx + ox, 50);
-      ctx.lineTo(cx + ox, cy - 30);
+      const hum = fighting ? 0.78 + Math.sin(time * 14 + i * 1.7) * 0.16 : 0.5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(223, 158, 90, ${hum * 0.85})`;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(topX, 50);
+      ctx.lineTo(acx + ox, cy - 30);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(238, 247, 255, ${hum * 0.5})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // copper clamp where it lands on the ceiling
+      ctx.fillStyle = '#c98c52';
+      ctx.fillRect(topX - 4, 50, 8, 6);
     }
-    ctx.stroke();
   }
 
   // Concentric brass & silver cradle hoop (MUST stay a single ellipse when empty/defeated!)
   ctx.strokeStyle = boss.defeated ? '#6f7e9a' : '#dbe9fb';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 4, 48, 18, boss.defeated ? 0 : cradleTilt, 0, Math.PI * 2);
+  ctx.ellipse(acx, cy + 4, 48, 18, boss.defeated ? 0 : cradleTilt, 0, Math.PI * 2);
   ctx.stroke();
 
   if (childInCradle) {
@@ -2416,7 +2424,7 @@ export function drawMoonChoirBoss(
         id: 'cradle_moon_child',
         name: 'El Niño de la Luna',
         title: '',
-        x: cx,
+        x: acx,
         y: cy + 16,
         facing: 1,
         visual: 'moonChild',
@@ -2433,24 +2441,42 @@ export function drawMoonChoirBoss(
   if (!boss.defeated && childInCradle) {
     const wardFlash = boss.choirChildGuardFlash ?? 0;
     const domeR = 62 + wardFlash * 12;
-    const domeG = ctx.createRadialGradient(cx, cy - 10, 14, cx, cy - 10, domeR);
+    const domeG = ctx.createRadialGradient(acx, cy - 10, 14, acx, cy - 10, domeR);
     domeG.addColorStop(0, `rgba(210, 238, 255, ${0.06 + wardFlash * 0.28})`);
     domeG.addColorStop(0.82, `rgba(148, 212, 255, ${0.14 + wardFlash * 0.32})`);
     domeG.addColorStop(1, `rgba(232, 246, 255, ${0.42 + wardFlash * 0.45})`);
+    ctx.save();
+    ctx.globalAlpha = dying;
     ctx.fillStyle = domeG;
     ctx.beginPath();
-    ctx.arc(cx, cy - 10, domeR, 0, Math.PI * 2);
+    ctx.arc(acx, cy - 10, domeR, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = wardFlash > 0 ? '#ffffff' : 'rgba(182, 224, 255, 0.56)';
     ctx.lineWidth = wardFlash > 0 ? 3.2 : 1.6;
     ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
+
+  // 8.2) El Ojo de la Lente: the projector's mirror watches the pilgrim while the Coro sings
+  if (boss.active && !boss.defeated) {
+    drawChoirLensEye(ctx, boss, cx, boss.floorY - 151.6, playerX, playerY, time, beatPulse, drawGlow);
+  }
+
+  // 8.4) The lullaby breaking: filaments fall, La Nota climbs out of the cradle with its chord
+  if (boss.move === 'mcBroken' && !boss.defeated) {
+    drawChoirOutro(ctx, acx, cy, time, Math.min(1, 1 - Math.max(0, boss.koTimer) / 2.8));
+  }
 
   // 9) Live energy cables & orbiting Song Rings: the targets of the Coro. Dormant and dim while
   //    the cradle is empty (the boy has not climbed yet)
   if (boss.choirNodes && !boss.defeated) {
-    for (const node of boss.choirNodes) {
+    // Entry: the rings take the light one at a time, half a second apart, and flash as they do
+    const introLive = (boss.choirIntroTimer ?? 0) > 0;
+    const introAge = 3.2 - (boss.choirIntroTimer ?? 0);
+    const introLit = introLive ? Math.min(5, Math.floor(introAge / 0.5) + 1) : 5;
+    for (let ni = 0; ni < boss.choirNodes.length; ni++) {
+      const node = boss.choirNodes[ni];
       if (node.shatteredTimer > 0) continue;
 
       if (childInCradle) {
@@ -2462,15 +2488,18 @@ export function drawMoonChoirBoss(
         ctx.lineWidth = vuln ? 3 : 2;
         ctx.beginPath();
         ctx.moveTo(node.x, node.y);
-        ctx.quadraticCurveTo(midX, midY, cx, cy - 10);
+        ctx.quadraticCurveTo(midX, midY, acx, cy - 10);
         ctx.stroke();
         ctx.restore();
       }
 
+      if (introLive && childInCradle && introAge - ni * 0.5 >= 0 && introAge - ni * 0.5 < 0.16) {
+        drawGlow(ctx, 'silver', node.x, node.y, 130, 0.7);
+      }
       // (one save for both paths: a leaked save here would drift every later draw off-screen)
       ctx.save();
       ctx.translate(node.x, node.y);
-      if (!childInCradle) {
+      if (!childInCradle || ni >= introLit) {
         // Dormant silver hoop, cold and unlit
         ctx.strokeStyle = 'rgba(150, 170, 198, 0.42)';
         ctx.lineWidth = 3;
@@ -2544,13 +2573,13 @@ export function drawMoonChoirBoss(
       ctx.fillStyle = 'rgba(10, 18, 34, 0.78)';
       const w = ctx.measureText(cue).width + 26;
       ctx.beginPath();
-      ctx.roundRect(cx - w * 0.5, cy - 224, w, 28, 6);
+      ctx.roundRect(acx - w * 0.5, cy - 224, w, 28, 6);
       ctx.fill();
       ctx.strokeStyle = vuln ? '#ffd97a' : '#9ad4ff';
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.fillStyle = vuln ? '#fff0c4' : '#e8f4ff';
-      ctx.fillText(cue, cx, cy - 205);
+      ctx.fillText(cue, acx, cy - 205);
       ctx.restore();
     }
   }

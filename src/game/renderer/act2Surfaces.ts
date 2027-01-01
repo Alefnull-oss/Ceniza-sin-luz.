@@ -1,6 +1,7 @@
 import type { Platform } from '../types';
 import { drawCircularRingMotif, drawGrecaBand } from './act2Renderer';
 import { drawLunarEastBackdrop } from './lunarBackdrops';
+import { paintMoonAshlarFrieze } from './lunarCraft';
 import type { RenderState } from './types';
 
 /**
@@ -197,7 +198,15 @@ function paintAntSeal(g: Ctx, cx: number, cy: number, r: number, color: string):
 
 // ───────────────────────────── platform tiles ─────────────────────────────
 
-function paintPlatform(g: Ctx, w: number, h: number, kind: string, isCenote: boolean, seed: number): void {
+function paintPlatform(
+  g: Ctx,
+  w: number,
+  h: number,
+  kind: string,
+  isCenote: boolean,
+  seed: number,
+  variant = ''
+): void {
   if (kind === 'crimsonstone') {
     paintAshlar(g, w, h, { base: '#1a0b11', mortar: '#070304', blockW: 74, courseH: 30, seed, lit: 0.04 });
     // veta glass seams meander between the blocks
@@ -294,7 +303,8 @@ function paintPlatform(g: Ctx, w: number, h: number, kind: string, isCenote: boo
       g.fillRect(0, y - 1, w, 1);
     }
     for (let i = 0, x = 30 + hash2(seed, 51) * 40; x < w - 24; i++, x += 118 + hash2(seed, i, 53) * 90) {
-      const cy = h >= 44 ? 40 + hash2(seed, i, 55) * Math.max(1, h - 56) : 10 + hash2(seed, i, 55) * 4;
+      // below the frieze band (24–48), which is carved per room
+      const cy = h >= 60 ? 62 + hash2(seed, i, 55) * Math.max(1, h - 78) : h >= 44 ? 40 + hash2(seed, i, 55) * Math.max(1, h - 56) : 10 + hash2(seed, i, 55) * 4;
       paintCrescent(g, x, cy, 6.5 + hash2(seed, i, 57) * 2.5, 'rgba(226,236,248,0.5)');
     }
     if (h >= 44) {
@@ -303,6 +313,8 @@ function paintPlatform(g: Ctx, w: number, h: number, kind: string, isCenote: boo
       g.fillStyle = 'rgba(0,0,0,0.26)';
       g.fillRect(0, 20.5, w, 1);
     }
+    // The frieze that tells this room from the next: spools, weave, steps, niches or cycles
+    paintMoonAshlarFrieze(g, w, h, variant, seed);
   } else if (kind === 'antbridge') {
     // Woven causeway: twin cables, chitin brackets, individual slats and rope lashings
     g.fillStyle = 'rgba(0,0,0,0.35)';
@@ -448,18 +460,20 @@ export function drawAct2Platform(ctx: Ctx, p: Platform, state: RenderState): boo
   const kind = p.kind;
   if (!ACT2_FLOOR_KINDS.has(kind)) return false;
   const isCenote = state.room.biome === 'cenote';
+  // The lunar ashlar is carved per room: the room id belongs in the tile's key
+  const variant = kind === 'moonashlar' ? state.room.id : '';
   const seed = Math.round(p.x * 0.37 + p.y * 0.11);
   const w = Math.round(p.w);
   const h = Math.round(p.h);
 
   ctx.save();
-  const key = `${kind}|${isCenote ? 'c' : 'n'}|${w}x${h}|${seed}`;
-  const tile = cachedTile(key, w, h, (g) => paintPlatform(g, w, h, kind, isCenote, seed));
+  const key = `${kind}|${isCenote ? 'c' : 'n'}|${variant}|${w}x${h}|${seed}`;
+  const tile = cachedTile(key, w, h, (g) => paintPlatform(g, w, h, kind, isCenote, seed, variant));
   if (tile) {
     ctx.drawImage(tile, p.x, p.y, p.w, p.h);
   } else {
     ctx.translate(p.x, p.y);
-    paintPlatform(ctx, w, h, kind, isCenote, seed);
+    paintPlatform(ctx, w, h, kind, isCenote, seed, variant);
     ctx.translate(-p.x, -p.y);
   }
 
@@ -526,6 +540,9 @@ export function drawAct2Platform(ctx: Ctx, p: Platform, state: RenderState): boo
       ctx.fillRect(p.x, p.y + 6, p.w, 2);
       ctx.fillStyle = '#f4f7fc';
       ctx.fillRect(p.x, p.y, p.w, 2);
+      // copper course line under the lip: the cornice that binds the east's ashlar
+      ctx.fillStyle = 'rgba(223, 158, 90, 0.6)';
+      ctx.fillRect(p.x, p.y + 8, p.w, 1.5);
     } else if (kind === 'cedarwood') {
       ctx.fillStyle = '#6e432b';
       ctx.fillRect(p.x, p.y, p.w, 6);

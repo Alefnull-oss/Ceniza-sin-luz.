@@ -579,6 +579,8 @@ export class AtmosphericMusicDirector {
   private rack: MusicInstrumentRack;
   private mood: MusicMood = 'title';
   private bossPhase: 1 | 2 = 1;
+  /** El Coro de Plata: master cables snapped so far (0..4); each adds a layer to the score */
+  private bossStrain = 0;
   private profile: MoodScoreProfile = getMoodScoreProfile('title');
   private currentBpm = 64;
   private targetBpm = 64;
@@ -746,6 +748,10 @@ export class AtmosphericMusicDirector {
     ) {
       this.setMood(this.mood, true);
     }
+  }
+
+  public setBossStrain(strain: number): void {
+    this.bossStrain = Math.max(0, Math.min(4, Math.round(strain)));
   }
 
   public playDiscoveryChord(): void {
@@ -1313,16 +1319,18 @@ export class AtmosphericMusicDirector {
   ): void {
     const harmony = this.currentHarmony;
     const hv = (base: number, spread = 0.07): number => humanizeVelocity(base, step, bar, spread);
+    // Each snapped master cable adds a layer: the song frays as the Coro comes apart
+    const strain = this.bossStrain;
 
     // ── Drums: kick, snare, hi-hat; crash at the turn of each phrase; a fill into every 8th bar
     if (step === 0 || step === 8 || step === (isPhase2 ? 6 : 10) || (isPhase2 && step === 10)) {
       this.rack.playKickDrum(time, hv(isPhase2 ? 0.74 : 0.62));
     }
     const fillBar = bar % 8 === 7;
-    if (step === 4 || step === 12 || (isPhase2 && (step === 15 || (fillBar && step === 13)))) {
+    if (step === 4 || step === 12 || (isPhase2 && (step === 15 || (fillBar && step === 13))) || (strain >= 3 && !isPhase2 && step === 8)) {
       this.rack.playPostPunkSnare(time, hv(isPhase2 ? 0.9 : 0.72, 0.06));
     }
-    if (isPhase2 || step % 2 === 0) {
+    if (isPhase2 || strain >= 1 || step % 2 === 0) {
       this.rack.playHiHat(time, hv(isPhase2 ? 0.5 : 0.42, 0.06), step === 14 && bar % 2 === 1);
     }
     if (step === 0 && bar % (isPhase2 ? 4 : 8) === 0) {
@@ -1330,7 +1338,7 @@ export class AtmosphericMusicDirector {
     }
 
     // ── Picked bass: driving eighths (every step in the coda), fifth + octave pickup at the bar end
-    if (isPhase2 || step % 2 === 0) {
+    if (isPhase2 || strain >= 2 || step % 2 === 0) {
       const bassNote =
         step === 14
           ? Note.transpose(harmony.bassNote, '5P') || harmony.bassNote
@@ -1360,6 +1368,10 @@ export class AtmosphericMusicDirector {
     // Wall of sound only once the coda reaches its minor turn
     if (isPhase2 && sectionB && (step === 0 || step === 8)) {
       this.rack.playOverdriveChord(harmony.padVoicing.slice(0, 3), stepSec * 7, time, hv(0.4));
+    }
+    // ...and, very softly, under the verse once the fourth cable is gone
+    if (strain >= 4 && step === 0) {
+      this.rack.playOverdriveChord(harmony.padVoicing.slice(0, 3), stepSec * 7, time, hv(0.24));
     }
 
     // ── Keyboards: a string pad on the minor turn (and through the whole coda), choir in the coda

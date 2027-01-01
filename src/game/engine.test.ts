@@ -2551,4 +2551,25 @@ test('Arrangement: koto lead and plucks are separated in register and stereo, fe
   const codaLead = (coda.calls.playHum ?? []).filter((c) => c.vel >= 0.5);
   assert.deepEqual(codaLead.map((c) => c.note), expectedLead, 'the same lullaby, quicker');
   coda.director.dispose();
+
+  // ── Strain: each snapped master cable adds a layer to the verse; the lullaby stays the lead
+  const eighthSteps = [0, 2, 4, 6, 8, 10, 12, 14];
+  const everyStep = [...Array(16).keys()];
+  for (const level of [0, 1, 2, 3, 4]) {
+    const frayed = choirRig(false);
+    frayed.director.setBossStrain(level);
+    frayed.director.renderOfflineWindow(0.05, 8);
+    const firstBar = Math.min(...(frayed.calls.playHiHat ?? []).map((c) => c.bar));
+    const inBar = (rows: Call[] | undefined): Call[] => (rows ?? []).filter((c) => c.bar === firstBar);
+    assert.deepEqual(stepsOf(inBar(frayed.calls.playHiHat)), level >= 1 ? everyStep : eighthSteps, `strain ${level}: hats`);
+    assert.equal(stepsOf(inBar(frayed.calls.playPostPunkBass)).length, level >= 2 ? 16 : 8, `strain ${level}: picked bass`);
+    assert.equal(stepsOf(inBar(frayed.calls.playPostPunkSnare)).includes(8), level >= 3, `strain ${level}: a second backbeat`);
+    assert.equal(inBar(frayed.calls.playOverdriveChord).length, level >= 4 ? 1 : 0, `strain ${level}: the song frays`);
+    assert.deepEqual(
+      inBar(frayed.calls.playHum).filter((c) => c.vel >= 0.5).map((c) => c.note),
+      CHOIR_LULLABY.slice((firstBar % 8) * 16, (firstBar % 8) * 16 + 16).filter((n): n is string => n !== null),
+      `strain ${level}: the lullaby untouched`
+    );
+    frayed.director.dispose();
+  }
 });

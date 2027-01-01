@@ -39,6 +39,7 @@ function makeStubCtx(overrides: Partial<ControllerContext> = {}): ControllerCont
     playHit: () => {},
     playHammerClang: () => {},
     setBossPhase: () => {},
+    setBossStrain: () => {},
     setMood: () => {},
     setDialogueDuck: () => {},
     isMuted: () => false,
@@ -923,3 +924,243 @@ test('Lunar East removes Atalaya bells, adds parkour routes, and gates Escalera 
   );
 });
 
+
+function distToLine(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / len2)) : 0;
+  return Math.hypot(px - (x0 + dx * t), py - (y0 + dy * t));
+}
+
+test('Coda: a master cable lashes to where the pilgrim stands, two beats after the dashed line', () => {
+  const boss = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
+  let pos = 0;
+  const strains: number[] = [];
+  const ctx = makeStubCtx({ boss });
+  (ctx.audio as unknown as { setBossStrain: (n: number) => void }).setBossStrain = (n) => {
+    strains.push(n);
+  };
+  const p = ctx.player;
+  p.x = 700;
+  p.y = boss.floorY - p.h;
+  ctx.audio.getMusicBeat = () => ({ stepSec: 60 / 174 / 2, beatSec: 60 / 174, stepsPerBar: 16, stepInBarFloat: pos, barFloat: 0, bpm: 174 });
+  startMoonChoirFight(ctx, true);
+  assert.deepEqual(strains, [0], 'the score begins whole');
+  boss.phase = 2;
+  boss.choirBarCount = 1;
+  boss.move = 'mcCodaRings';
+  boss.moveStage = 'active';
+  boss.choirRingsFired = 2;
+  const tick = (at: number, frames = 1): void => {
+    for (let i = 0; i < frames; i++) {
+      pos = at;
+      updateMoonChoirBoss(ctx, boss, 1 / 60);
+    }
+  };
+  tick(0.5);
+  tick(7.9);
+  assert.equal(boss.choirCableWhips?.length ?? 0, 0, 'nothing before the third beat');
+  tick(8.1);
+  const whip = boss.choirCableWhips?.[0];
+  assert.ok(whip, 'a cable is drawn back on the third beat of an odd coda bar');
+  assert.ok(Math.abs(whip.x0 - 918) < 0.01 || Math.abs(whip.x0 - 1002) < 0.01, 'it lashes from one of the two outer master cables');
+  assert.ok(whip.y0 === 50, 'from the ceiling clamp');
+  const pcx = p.x + p.w * 0.5;
+  const pcy = p.y + p.h * 0.4;
+  assert.ok(distToLine(pcx, pcy, whip.x0, whip.y0, whip.x1, whip.y1) < 2, 'aimed through the pilgrim');
+  assert.ok(Math.abs(whip.maxTelegraph - 4 * (60 / 174 / 2)) < 1e-6, 'two beats of dashed line');
+  assert.equal(boss.choirStatusBanner?.text, 'El cable cae donde estás parado. Muévete.', 'said once, in the world voice');
+  const hurtBefore = ctx.damageTaken;
+  tick(8.3, 20);
+  assert.equal(ctx.damageTaken, hurtBefore, 'the dashed line hurts nobody');
+  tick(8.3, 24);
+  assert.equal(ctx.damageTaken, hurtBefore + 1, 'standing on the line when it snaps costs one mask');
+  assert.equal(whip.hit, true, 'and only once');
+
+  // Dashing through the snap: untouched
+  p.invulnTimer = 0;
+  boss.choirBarCount = 3;
+  boss.choirStatusBanner = undefined;
+  tick(7.9);
+  p.dashTimer = 1;
+  tick(8.1);
+  assert.equal(boss.choirWhipCount, 2);
+  tick(8.3, 46);
+  assert.equal(ctx.damageTaken, hurtBefore + 1, 'the dash carries the pilgrim through the lash');
+  p.dashTimer = 0;
+
+  // The same instant without the dash costs the mask: the dash was what carried them through
+  p.invulnTimer = 0;
+  p.dashTimer = 0;
+  boss.choirBarCount = 5;
+  tick(7.9);
+  tick(8.1);
+  tick(8.3, 46);
+  assert.equal(ctx.damageTaken, hurtBefore + 2);
+  p.invulnTimer = 0;
+
+  // Even bars and the verse of the lances have no lash: the beat breathes
+  boss.choirBarCount = 2;
+  tick(7.9);
+  tick(8.1);
+  boss.choirBarCount = 3;
+  boss.move = 'mcChordPillars';
+  tick(7.9);
+  tick(8.1);
+  assert.equal(boss.choirWhipCount, 3, 'no lash on even bars nor over the lances');
+  assert.equal(boss.choirStatusBanner, undefined, 'and no second announcement');
+});
+
+test('Every snapped master cable lists the cradle further and frays the score one layer more', () => {
+  const boss = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
+  const strains: number[] = [];
+  const ctx = makeStubCtx({ boss });
+  (ctx.audio as unknown as { setBossStrain: (n: number) => void }).setBossStrain = (n) => {
+    strains.push(n);
+  };
+  startMoonChoirFight(ctx, true);
+  const tilts: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    damageMoonChoirNode(ctx, boss, boss.choirNodes![i].id, Math.round((boss.maxHp * 0.26) / 1.2));
+    assert.equal(boss.choirBrokenCables, i + 1, `cable ${i + 1} snaps at a quarter of the life`);
+    tilts.push(Math.abs(boss.choirCradleTilt ?? 0));
+  }
+  assert.ok(tilts[0] > 0.1 && tilts[1] > tilts[0] && tilts[2] > tilts[1], `the cradle lists further each time (${tilts.map((t) => t.toFixed(3)).join(', ')})`);
+  assert.deepEqual(strains, [0, 1, 2, 3], 'the score takes a layer per cable');
+});
+
+test('Coro renderer: the eye, the lashes and the breaking lullaby stay balanced and wordless', async () => {
+  const { drawMoonChoirBoss } = await import('./renderer/lunarEastRenderer');
+  const makeCtx = (): { ctx: CanvasRenderingContext2D; counts: Record<string, number>; texts: string[] } => {
+    const counts: Record<string, number> = {};
+    const texts: string[] = [];
+    const grad = { addColorStop() {} };
+    const base: Record<string, unknown> = {
+      save: () => { counts.save = (counts.save ?? 0) + 1; },
+      restore: () => { counts.restore = (counts.restore ?? 0) + 1; },
+      arc: () => { counts.arc = (counts.arc ?? 0) + 1; },
+      ellipse: () => { counts.ellipse = (counts.ellipse ?? 0) + 1; },
+      createRadialGradient: () => grad,
+      createLinearGradient: () => grad,
+      measureText: () => ({ width: 10 }),
+      fillText: (s: string) => { texts.push(s); },
+    };
+    const ctx = new Proxy(base, {
+      get: (t, k: string) => (k in t ? t[k] : () => {}),
+      set: (t, k: string, v) => { t[k] = v; return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    return { ctx, counts, texts };
+  };
+  const ctx = makeStubCtx();
+  ctx.boss = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
+  startMoonChoirFight(ctx, true);
+  const b = ctx.boss!;
+  const render = (): ReturnType<typeof makeCtx> => {
+    const m = makeCtx();
+    drawMoonChoirBoss(m.ctx, b, 1.25, 700, 700);
+    assert.equal(m.counts.save, m.counts.restore, `save/restore balanced (${m.counts.save}/${m.counts.restore})`);
+    return m;
+  };
+  // Mid-entry: the eye still shut, the rings half lit, nothing said
+  const entry = render();
+  assert.deepEqual(entry.texts, []);
+  assert.ok((b.choirIntroTimer ?? 0) > 3);
+  // The eye open in the coda, two cables gone, one lash drawn back and one snapping
+  b.choirIntroTimer = 0;
+  b.phase = 2;
+  b.choirBrokenCables = 2;
+  b.choirCableWhips = [
+    { id: 'a', x0: 918, y0: 50, x1: 300, y1: 700, telegraph: 0.3, maxTelegraph: 0.7, life: 0, hit: false },
+    { id: 'b', x0: 1002, y0: 50, x1: 1500, y1: 700, telegraph: 0, maxTelegraph: 0.7, life: 0.2, hit: false },
+  ];
+  const coda = render();
+  assert.deepEqual(coda.texts, [], 'no label over the lash');
+  // Breaking: filaments fall, La Nota climbs, the boy still rides the cradle down
+  b.choirCableWhips = [];
+  b.move = 'mcBroken';
+  b.koTimer = 1.4;
+  b.choirCradleDropY = 50;
+  const breaking = render();
+  assert.deepEqual(breaking.texts, []);
+  assert.ok(breaking.counts.ellipse! >= 2, 'the boy in his cradle as it comes down');
+  b.defeated = true;
+  assert.equal(render().counts.ellipse, 1, 'the cradle is empty once the boy has woken');
+});
+
+test('The lunar wall is carved per room: steps, cycles, spools, niches and weave under one cornice', async () => {
+  const { paintMoonAshlarFrieze } = await import('./renderer/lunarCraft');
+  const paint = (variant: string, w: number, h: number): { texts: string[]; fills: number; arcs: number } => {
+    const out = { texts: [] as string[], fills: 0, arcs: 0 };
+    const grad = { addColorStop() {} };
+    const g = new Proxy(
+      {
+        createLinearGradient: () => grad,
+        fillText: (s: string) => { out.texts.push(s); },
+        fill: () => { out.fills += 1; },
+        stroke: () => {},
+        fillRect: () => { out.fills += 1; },
+        arc: () => { out.arcs += 1; },
+        beginPath: () => {},
+        closePath: () => {},
+        moveTo: () => {},
+        lineTo: () => {},
+        quadraticCurveTo: () => {},
+        strokeRect: () => {},
+        save: () => {},
+        restore: () => {},
+      } as Record<string, unknown>,
+      { get: (t, k: string) => (k in t ? t[k] : () => {}), set: (t, k: string, v) => { t[k] = v; return true; } }
+    ) as unknown as CanvasRenderingContext2D;
+    paintMoonAshlarFrieze(g, w, h, variant, 7);
+    return out;
+  };
+  const floor = { w: 2000, h: 190 };
+  assert.deepEqual(paint('escalera_vigilia', floor.w, floor.h).texts, ['9', '18', '27'], 'the twenty-seven steps, with their quarters');
+  assert.deepEqual(paint('ocular_mayor', floor.w, floor.h).texts, ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], 'eleven cycle panels along the arena floor');
+  assert.equal(paint('barrio_cuerdas', floor.w, floor.h).texts.length, 0, 'spools, not letters');
+  const spools = paint('barrio_cuerdas', floor.w, floor.h).fills;
+  const weave = paint('taller_hilos', floor.w, floor.h).fills;
+  const plain = paint('comun_lunar', floor.w, floor.h).fills;
+  assert.ok(spools > plain && weave > plain, 'the spools and the weave are carved deeper than the plain ashlar');
+  assert.ok(paint('celda_oyentes', floor.w, floor.h).arcs > 30 && paint('comun_lunar', floor.w, floor.h).arcs === 0, 'the echo niches are arcs in the stone');
+  assert.equal(paint('escalera_vigilia', 60, 560).fills, 0, 'narrow jambs stay plain');
+  assert.equal(paint('barrio_cuerdas', 2000, 44).fills, 0, 'thin ledges stay plain');
+});
+
+test('Lunar streets: candle lantern stops, the winding mast, and the low pogo node clear of its ledge', () => {
+  const lanterns = (room: keyof typeof WORLD_ROOMS): number => WORLD_ROOMS[room].props?.filter((p) => p.kind === 'copperLantern').length ?? 0;
+  assert.ok(lanterns('barrio_cuerdas') >= 2 && lanterns('escalera_vigilia') >= 2 && lanterns('celda_oyentes') >= 1, 'a warm stop on every street');
+  assert.deepEqual(
+    WORLD_ROOMS.barrio_cuerdas.props?.filter((p) => p.kind === 'tubeLamp').map((p) => p.x),
+    [1210],
+    'the barrio lamps are candles now; the one by the workshop door keeps its cold light'
+  );
+  const mast = WORLD_ROOMS.barrio_cuerdas.props?.find((p) => p.kind === 'lunarMast');
+  assert.ok(mast && mast.threadAnchors?.length === 2, 'the winding mast strings two roofs');
+  const workshop = WORLD_ROOMS.barrio_cuerdas.houses?.find((h) => h.id === 'h_cuerdas_workshop')!;
+  const [ax, ay] = mast!.threadAnchors![0];
+  assert.ok(Math.abs(mast!.x + ax - (workshop.x + workshop.w / 2)) < 0.01, 'its thread lands on the workshop roof');
+  assert.ok(Math.abs(mast!.y + ay - (workshop.y - workshop.h - 76)) < 0.01, '…on the peak');
+
+  const node = WORLD_ROOMS.escalera_vigilia.pogoNodes!.find((n) => n.id === 'ln_vig_low_1')!;
+  const reach = node.radius + (node.moveRange ?? 0);
+  for (const p of WORLD_ROOMS.escalera_vigilia.platforms) {
+    if (p.y >= 1180 || p.x <= -20 || p.x + p.w >= 2200) continue;
+    const clear = node.x + reach <= p.x || node.x - reach >= p.x + p.w || node.y + reach <= p.y || node.y - reach >= p.y + p.h;
+    assert.ok(clear, `ln_vig_low_1 orbit (r ${reach}) clear of the ledge at ${p.x},${p.y}`);
+  }
+});
+
+test('The east explores in E aeolian — the Coro dominant — with ground under its music', () => {
+  const strings = getMoodScoreProfile('moonStrings');
+  const choir = getMoodScoreProfile('moonChoirBoss');
+  assert.equal(strings.scaleName, 'E aeolian');
+  assert.equal(choir.scaleName, 'A aeolian', 'the Coro lands on its tonic when the pilgrim enters the Ocular');
+  assert.deepEqual(strings.progressionA.map((c) => c.slice(0, 2)), ['Em', 'B7', 'As', 'Em']);
+  assert.ok(strings.droneLevel >= 0.08, `drone ${strings.droneLevel}`);
+  assert.ok(strings.windLevel >= 0.04, `wind ${strings.windLevel}`);
+  assert.ok(strings.reverbWet < 0.7, `reverb ${strings.reverbWet}`);
+  const commune = getMoodScoreProfile('moonCommune');
+  assert.ok(commune.droneLevel >= 0.08 && commune.windLevel >= 0.04 && commune.reverbWet < 0.75);
+});

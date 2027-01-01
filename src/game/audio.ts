@@ -235,6 +235,11 @@ export class SoundEngine {
     this.director?.setBossPhase(phase);
   }
 
+  /** El Coro de Plata: one more layer in the score for each master cable that snaps (0..4). */
+  public setBossStrain(strain: number): void {
+    this.director?.setBossStrain(Math.max(0, Math.min(4, Math.round(strain))));
+  }
+
   public setDialogueDuck(duck: boolean): void {
     if (!this.ctx || !this.musicGain) return;
     const target = duck ? 0.2 : 0.82;

@@ -2804,6 +2804,26 @@ export function drawAct2Npc(
     ctx.beginPath();
     ctx.arc(-17, -24 + breath * 0.6, 4, 0, Math.PI * 2);
     ctx.fill();
+    // and a spool of silver thread at the belt
+    ctx.save();
+    ctx.translate(-12, -12 + breath * 0.4);
+    ctx.rotate(-0.25 + Math.sin(time * 2.2 + npc.x) * 0.05);
+    ctx.fillStyle = '#e6ecf6';
+    ctx.strokeStyle = '#7c88a6';
+    ctx.lineWidth = 1;
+    ctx.fillRect(-3.5, -4, 7, 9);
+    ctx.strokeRect(-3.5, -4, 7, 9);
+    ctx.strokeStyle = '#9aa8c4';
+    ctx.beginPath();
+    for (const ly of [-2.2, 0, 2.2]) {
+      ctx.moveTo(-3.5, ly);
+      ctx.lineTo(3.5, ly);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#b5794a';
+    ctx.fillRect(-4.5, -5, 9, 1.8);
+    ctx.fillRect(-4.5, 4.2, 9, 1.8);
+    ctx.restore();
   }
 
   ctx.strokeStyle = '#150d10';
@@ -2848,6 +2868,31 @@ export function drawAct2Npc(
   ctx.ellipse(0, 0, 10.5, 11, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  if (isConvert) {
+    // A hood of woven silver thread over the crown (the convert dresses for the east)
+    ctx.fillStyle = '#dfe6f0';
+    ctx.strokeStyle = '#8d9bb4';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-11.2, -1.5);
+    ctx.quadraticCurveTo(-10, -15.5, 2, -13.5);
+    ctx.quadraticCurveTo(11.5, -11.5, 11, -2.5);
+    ctx.quadraticCurveTo(5, -8.5, -11.2, -1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(140, 158, 186, 0.6)';
+    ctx.beginPath();
+    ctx.moveTo(-8, -4.5);
+    ctx.quadraticCurveTo(-6, -12, 2, -11.5);
+    ctx.moveTo(-10, -2);
+    ctx.quadraticCurveTo(-8.5, -10.5, 0, -13);
+    ctx.stroke();
+    ctx.fillStyle = '#b5794a';
+    ctx.beginPath();
+    ctx.arc(-10.4, -2.6, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (isMerchant) {
     // Wide copper merchant's hat with a coin on the band
     ctx.fillStyle = '#b5794a';

@@ -526,6 +526,21 @@ export interface BossState {
   choirGoldenNoteFired?: boolean;
   /** Smoothly descends the cradle to floor during mcBroken */
   choirCradleDropY?: number;
+  /** Coda: master cables lashing from the ceiling to where the pilgrim stood when aimed */
+  choirCableWhips?: {
+    id: string;
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    telegraph: number;
+    maxTelegraph: number;
+    life: number;
+    hit: boolean;
+  }[];
+  choirWhipCount?: number;
+  /** The first lash announces itself in the world's voice, strictly once per encounter */
+  choirWhipCued?: boolean;
 }
 
 export interface MistCloudState {

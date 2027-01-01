@@ -163,7 +163,7 @@ export function drawProp(
     // rendered by towerRenderer
   } else if (drawAct2Prop(ctx, prop, time, drawGlow, crimsonGateExploded)) {
     // rendered by act2Renderer
-  } else if (drawLunarEastProp(ctx, prop, time, { moonChoirDefeated, npcFlags, collectedPickups }, drawGlow)) {
+  } else if (drawLunarEastProp(ctx, prop, time, { moonChoirDefeated, npcFlags, collectedPickups, player: playerLook }, drawGlow)) {
     // rendered by lunarEastRenderer
   } else if (drawBambooProp(ctx, prop, time, drawGlow)) {
     // rendered by bambooRenderer
@@ -653,17 +653,21 @@ export function drawPlatforms(
       ctx.translate(shakeX, 0);
 
       // Taut lateral & diagonal silver suspension guy-wires with turnbuckle clasps
-      const topAnchorY = Math.max(40, p.y - 210);
-      ctx.strokeStyle = isCounter ? 'rgba(255, 214, 132, 0.56)' : 'rgba(155, 214, 248, 0.36)';
-      ctx.lineWidth = isCounter ? 2 : 1.3;
+      // The guy-wires climb to the room's ceiling block: nothing in the east hangs from thin air
+      const topAnchorY = 52;
+      ctx.strokeStyle = isCounter ? 'rgba(255, 214, 132, 0.62)' : 'rgba(155, 214, 248, 0.5)';
+      ctx.lineWidth = isCounter ? 2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(p.x + 12, p.y + 4);
       ctx.lineTo(p.x - 10, topAnchorY);
       ctx.moveTo(p.x + p.w - 12, p.y + 4);
       ctx.lineTo(p.x + p.w + 10, topAnchorY);
       ctx.stroke();
-      // Turnbuckle sleeves mid-wire
       ctx.fillStyle = '#c98c52';
+      // copper clamps where the wires land on the ceiling
+      ctx.fillRect(p.x - 14, topAnchorY, 8, 5);
+      ctx.fillRect(p.x + p.w + 6, topAnchorY, 8, 5);
+      // Turnbuckle sleeves mid-wire
       ctx.fillRect(p.x + 2, p.y - 46, 5, 11);
       ctx.fillRect(p.x + p.w - 7, p.y - 46, 5, 11);
 

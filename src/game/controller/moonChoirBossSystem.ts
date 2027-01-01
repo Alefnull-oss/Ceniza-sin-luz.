@@ -52,6 +52,7 @@ function clearWave(b: BossState): void {
   b.choirBerceuseKnot = undefined;
   b.choirPentagram = undefined;
   b.choirLensBeam = undefined;
+  b.choirCableWhips = [];
   if (b.choirMelchorAnchor) b.choirMelchorAnchor.active = false;
 }
 
@@ -96,6 +97,9 @@ export function startMoonChoirFight(ctx: ControllerContext, skipIntro = false): 
   b.choirChildWarnedOnce = false;
   b.choirHasDiapason = Boolean(ctx.collectedPickups?.has('pickup_relic_diapason'));
   b.choirGoldenNoteFired = false;
+  b.choirCableWhips = [];
+  b.choirWhipCount = 0;
+  b.choirWhipCued = false;
   const echoes: ('voice' | 'step' | 'silence')[] = [];
   if (ctx.echoVoice) echoes.push('voice');
   if (ctx.echoStep) echoes.push('step');
@@ -141,6 +145,7 @@ export function startMoonChoirFight(ctx: ControllerContext, skipIntro = false): 
     cutsDone: 0,
     vulnTimer: 0,
   };
+  ctx.audio.setBossStrain(0);
   ctx.audio.setMood('moonChoirBoss');
   ctx.audio.setBossPhase(1);
   ctx.audio.playLullabyMotif(3);
@@ -196,11 +201,15 @@ export function damageMoonChoirNode(
   const targetBroken = Math.min(4, Math.floor(hpLostFrac * 4));
   if (targetBroken > (boss.choirBrokenCables ?? 0)) {
     boss.choirBrokenCables = targetBroken;
-    boss.choirCradleTilt = (targetBroken % 2 === 0 ? -1 : 1) * (0.04 + targetBroken * 0.025);
+    // The cradle lists a little further with each cable: the arena dies with the Coro
+    boss.choirCradleTilt = (targetBroken % 2 === 0 ? -1 : 1) * (0.07 + targetBroken * 0.045);
     const cxW = boss.x + boss.w * 0.5;
     const cyW = boss.choirCradleY ?? boss.floorY - 195;
-    ctx.burstParticles(cxW, cyW - 34, 18, '#ffd97a', 240, 180, 'spark');
+    ctx.burstParticles(cxW, cyW - 34, 26, '#ffd97a', 300, 220, 'spark');
     ctx.audio.playHammerClang(0.75);
+    ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.3 + targetBroken * 0.08);
+    // and the score takes one more layer
+    ctx.audio.setBossStrain(targetBroken);
   }
   if (phaseChanged) {
     boss.move = 'mcCodaTransition';
@@ -444,6 +453,47 @@ function spawnFrostPool(boss: BossState, x: number, width: number, life: number,
   });
 }
 
+function distToSegment(px: number, py: number, wp: { x0: number; y0: number; x1: number; y1: number }): number {
+  const dx = wp.x1 - wp.x0;
+  const dy = wp.y1 - wp.y0;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - wp.x0) * dx + (py - wp.y0) * dy) / len2)) : 0;
+  return Math.hypot(px - (wp.x0 + dx * t), py - (wp.y0 + dy * t));
+}
+
+/** Coda: a master cable lashes from the ceiling to where the pilgrim stands, and past them. */
+function spawnCableWhip(ctx: ControllerContext, boss: BossState, cx: number): void {
+  if (!boss.choirCableWhips) boss.choirCableWhips = [];
+  const side: 1 | -1 = (boss.choirWhipCount ?? 0) % 2 === 0 ? -1 : 1;
+  boss.choirWhipCount = (boss.choirWhipCount ?? 0) + 1;
+  const x0 = cx + side * 42;
+  const y0 = 50;
+  const px = ctx.player.x + ctx.player.w * 0.5;
+  const py = ctx.player.y + ctx.player.h * 0.4;
+  const dx = px - x0;
+  const dy = py - y0;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  // it runs past the pilgrim, stopping short of the floor without bending off its aim
+  const reach = Math.min(900, len + 220, dy > 0 ? (boss.floorY - 4 - y0) / (dy / len) : Infinity);
+  const stepSec = getChoirStepDuration(2);
+  boss.choirCableWhips.push({
+    id: `choir_whip_${boss.choirWhipCount}`,
+    x0,
+    y0,
+    x1: x0 + (dx / len) * reach,
+    y1: y0 + (dy / len) * reach,
+    telegraph: 4 * stepSec,
+    maxTelegraph: 4 * stepSec,
+    life: 0.3,
+    hit: false,
+  });
+  if (!boss.choirWhipCued) {
+    boss.choirWhipCued = true;
+    cue(boss, 'El cable cae donde estás parado. Muévete.', 8);
+  }
+  ctx.audio.playSilverChordSfx(0.7);
+}
+
 /** Downbeat: the next verse of the fight begins on the one. Three verses per phase, in turn. */
 function beginNextAttack(ctx: ControllerContext, b: BossState, cx: number, stepSec: number): void {
   const wave = b.choirWaveIndex ?? 0;
@@ -570,6 +620,20 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
     const maxDrop = Math.max(0, b.floorY - 36 - baseCradleY);
     const frac = 1 - b.koTimer / 2.8;
     b.choirCradleDropY = Math.min(maxDrop, maxDrop * Math.max(0, Math.min(1, frac * 1.15)));
+    // The cables come down as falling filaments
+    if (Math.random() < dt * 16) {
+      ctx.spawnParticle(
+        cx + (Math.random() - 0.5) * 96,
+        b.choirCradleY + (Math.random() - 0.5) * 40,
+        (Math.random() - 0.5) * 30,
+        40 + Math.random() * 50,
+        3,
+        0.9,
+        '#dcebff',
+        12,
+        'silk'
+      );
+    }
     if (b.koTimer <= 0 && !b.choirEnded) {
       b.choirEnded = true;
       b.defeated = true;
@@ -731,6 +795,34 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
       if (lb.timer <= 0 || lb.x < b.arenaMinX + 60 || lb.x > b.arenaMaxX - 60) {
         b.choirLensBeam = undefined;
       }
+    }
+  }
+
+  // Coda, every other bar: a master cable lashes to where the pilgrim stands — aimed two beats
+  // ahead (a dashed line), snapped on the fourth. Step out of the line, or dash through the instant.
+  if (b.phase === 2 && b.move !== 'mcCodaTransition' && b.move !== 'mcBroken') {
+    if (b.choirCableWhips && b.choirCableWhips.length > 0) {
+      for (let i = b.choirCableWhips.length - 1; i >= 0; i--) {
+        const wp = b.choirCableWhips[i];
+        if (wp.telegraph > 0) {
+          wp.telegraph = Math.max(0, wp.telegraph - dt);
+        } else {
+          wp.life -= dt;
+          if (!wp.hit && !p.dashTimer && distToSegment(pcx, pcy, wp) <= 40) {
+            if (applyDamageToPlayer(p, 1)) {
+              wp.hit = true;
+              ctx.damageTaken++;
+              ctx.audio.playPlayerHurt();
+              ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.42);
+              ctx.handlePlayerPostHit();
+            }
+          }
+          if (wp.life <= 0) b.choirCableWhips.splice(i, 1);
+        }
+      }
+    }
+    if (crossed(8) && b.move !== 'mcChordPillars' && (b.choirBarCount ?? 0) % 2 === 1) {
+      spawnCableWhip(ctx, b, cx);
     }
   }
 
