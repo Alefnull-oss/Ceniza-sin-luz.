@@ -159,6 +159,7 @@ export interface HudSnapshot {
   echoSilence: boolean;
   echoCount: number;
   moonChoirDefeated: boolean;
+  activeMoonChoirIntro: boolean;
   laNotaFound: boolean;
   boatRecovered: boolean;
   tideReaderReady: boolean;

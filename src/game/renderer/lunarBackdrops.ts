@@ -164,6 +164,7 @@ export function drawLunarEastBackdrop(
 ): boolean {
   const id = state.room.id;
   if (
+    id !== 'comun_lunar' &&
     id !== 'barrio_cuerdas' &&
     id !== 'taller_hilos' &&
     id !== 'escalera_vigilia' &&
@@ -184,6 +185,99 @@ export function drawLunarEastBackdrop(
   const floorY = floorWorldY - camY;
 
   ctx.save();
+
+  // ══════════════════ 0) COMÚN DE LA LUNA (PLAZA OBSERVATORIO DE TRANSICIÓN) ══════════════════
+  // Bridges the warm stone edge of the Ant Canals cleanly into Melchor's silver-and-copper
+  // observatory plaza beneath a vaulted skylight framing his projected pale Moon.
+  if (id === 'comun_lunar') {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#060a14');
+    bg.addColorStop(0.42, '#10192b');
+    bg.addColorStop(0.84, '#192234');
+    bg.addColorStop(1, '#1e2636');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle warm copper-amber glow lingering from the western canals fading quickly into lunar night
+    const westWarmth = ctx.createLinearGradient(0, 0, w * 0.45, 0);
+    westWarmth.addColorStop(0, `rgba(180,92,62,${Math.max(0, 0.14 - (camX / 2400) * 0.12)})`);
+    westWarmth.addColorStop(1, 'rgba(180,92,62,0)');
+    ctx.fillStyle = westWarmth;
+    ctx.fillRect(0, 0, w * 0.45, h);
+
+    drawCrispStars(ctx, w, h, camX, time, 46, h * 0.52);
+
+    // Far parallax vaulted silver colonnade & subtle distant astrolabe silhouette (0.16x)
+    const p1 = -(camX * 0.16) % 480;
+    for (let x = p1 - 480; x < w + 480; x += 480) {
+      ctx.fillStyle = '#0d1422';
+      ctx.fillRect(x + 48, floorY - 360, 32, 400);
+      ctx.fillRect(x + 360, floorY - 360, 32, 400);
+      ctx.strokeStyle = 'rgba(165,198,236,0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + 220, floorY - 360, 156, Math.PI, 0);
+      ctx.stroke();
+
+      // Quiet recessed circular silver window in each arch
+      ctx.fillStyle = 'rgba(14,22,38,0.85)';
+      ctx.beginPath();
+      ctx.arc(x + 220, floorY - 260, 48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(223,158,90,0.22)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    drawBgAstrolabe(ctx, 1780 - camX * 0.45, floorY - 270, 210, time * 0.45, 0.24);
+
+    // Midground ashlar wall & vaulted copper ribs framing the plaza (0.35x)
+    const p2 = -(camX * 0.35) % 420;
+    for (let x = p2 - 420; x < w + 420; x += 420) {
+      ctx.strokeStyle = 'rgba(195,204,222,0.14)';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(x, floorY + 20);
+      ctx.quadraticCurveTo(x + 210, -70, x + 420, floorY + 20);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(223,158,90,0.24)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+
+    // Melchor's projected Moon hovering cleanly above the projector dais (x = 1780)
+    const moonX = 1780 - camX * 0.85;
+    const moonY = Math.max(115, floorY - 430);
+    const col = ctx.createLinearGradient(moonX - 160, moonY, moonX + 160, floorY);
+    col.addColorStop(0, `rgba(218,236,255,${0.14 + Math.sin(time * 0.9) * 0.025})`);
+    col.addColorStop(0.75, 'rgba(162,208,248,0.06)');
+    col.addColorStop(1, 'rgba(162,208,248,0)');
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(moonX - 88, moonY);
+    ctx.lineTo(moonX + 88, moonY);
+    ctx.lineTo(moonX + 170, floorY);
+    ctx.lineTo(moonX - 170, floorY);
+    ctx.closePath();
+    ctx.fill();
+    drawRealMoonDisc(ctx, moonX, moonY, 82, 0.95);
+
+    // Subtle overhead tensioned silver wires leading east toward Barrio de las Cuerdas
+    const wireOff = -(camX * 0.5) % 360;
+    ctx.strokeStyle = 'rgba(182,222,250,0.26)';
+    ctx.lineWidth = 1.4;
+    for (let x = wireOff - 360; x < w + 360; x += 360) {
+      const sag = 34 + Math.sin(time * 1.8 + x * 0.01) * 3;
+      ctx.beginPath();
+      ctx.moveTo(x, floorY - 470);
+      ctx.quadraticCurveTo(x + 180, floorY - 470 + sag, x + 360, floorY - 470);
+      ctx.stroke();
+    }
+
+    drawLunarAtmosphere(ctx, w, h, camX, time, 20, false);
+    ctx.restore();
+    return true;
+  }
 
   // ══════════════════ 1) BARRIO DE LAS CUERDAS ══════════════════
   // High-tech aerial transit viaduct of copper trusses, relay towers, vibrating silver fiber cables

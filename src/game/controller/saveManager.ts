@@ -178,6 +178,7 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     echoSilence: ctx.echoSilence,
     echoCount: countAct2Echoes(ctx),
     moonChoirDefeated: ctx.moonChoirDefeated,
+    activeMoonChoirIntro: ctx.activeMoonChoirIntro,
     laNotaFound: ctx.laNotaFound,
     boatRecovered: ctx.boatRecovered,
     tideReaderReady: ctx.tideReaderReady,

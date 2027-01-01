@@ -119,6 +119,7 @@ export class GameController implements ControllerContext {
   public echoSilence = false;
   public moonChoirDefeated = false;
   public moonChoirIntroSeen = false;
+  public activeMoonChoirIntro = false;
   public laNotaFound = false;
   public boatRecovered = false;
   public tideReaderReady = false;
@@ -340,6 +341,7 @@ export class GameController implements ControllerContext {
     this.echoSilence = false;
     this.moonChoirDefeated = false;
     this.moonChoirIntroSeen = false;
+    this.activeMoonChoirIntro = false;
     this.laNotaFound = false;
     this.boatRecovered = false;
     this.tideReaderReady = false;
@@ -469,6 +471,7 @@ export class GameController implements ControllerContext {
     this.echoSilence = Boolean(save.echoSilence);
     this.moonChoirDefeated = Boolean(save.moonChoirDefeated);
     this.moonChoirIntroSeen = Boolean(save.moonChoirIntroSeen);
+    this.activeMoonChoirIntro = false;
     this.laNotaFound = Boolean(save.laNotaFound);
     this.boatRecovered = Boolean(save.boatRecovered);
     this.tideReaderReady = Boolean(save.tideReaderReady);
@@ -596,6 +599,7 @@ export class GameController implements ControllerContext {
     this.activeDomeScene = false;
     this.activeGateIntro = false;
     this.activeMistFleaIntro = false;
+    this.activeMoonChoirIntro = false;
     this.mistClouds = [];
     this.gateSceneMode = 'enter';
     this.audio.setDialogueDuck(false);
@@ -1045,7 +1049,8 @@ export class GameController implements ControllerContext {
       this.activeBossOutro ||
       this.activeDomeScene ||
       this.activeGateIntro ||
-      this.activeMistFleaIntro
+      this.activeMistFleaIntro ||
+      this.activeMoonChoirIntro
     ) {
       this.rafId = requestAnimationFrame(this.loop);
       return;
@@ -1459,16 +1464,17 @@ export class GameController implements ControllerContext {
     this.emitHud();
   };
 
-  /** The Coro assembles: one panel, once per journey. Closing it starts the fight. */
+  /** The Coro assembles in 3D inside El Ocular Mayor, once per journey. Completing/skipping it starts the fight. */
   public triggerMoonChoirIntro = (): void => {
-    if (this.moonChoirIntroSeen || this.activeLore?.id === CHOIR_INTRO_LORE.id) return;
+    if (this.activeMoonChoirIntro || this.moonChoirIntroSeen || this.moonChoirDefeated) return;
     this.clearInputs();
-    this.audio.setDialogueDuck(true);
-    this.activeLore = CHOIR_INTRO_LORE;
+    this.activeMoonChoirIntro = true;
+    this.audio.setMood('moonChoirBoss');
     this.emitHud();
   };
 
   public finishMoonChoirIntro = (): void => {
+    this.activeMoonChoirIntro = false;
     this.moonChoirIntroSeen = true;
     this.clearInputs();
     this.player.vx = 0;

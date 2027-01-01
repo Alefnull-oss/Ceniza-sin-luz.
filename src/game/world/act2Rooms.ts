@@ -1389,8 +1389,8 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       // Right wall opening y=560..760 east to Barrio de las Cuerdas
       { x: 3140, y: 0, w: 100, h: 560, kind: 'moonashlar' },
       { x: 3140, y: 760, w: 100, h: 200, kind: 'moonashlar' },
-      // Ceiling
-      { x: -40, y: -40, w: 3280, h: 100, kind: 'crimsonbrick' },
+      // Ceiling (consistent silvered lunar ashlar)
+      { x: -40, y: -40, w: 3280, h: 100, kind: 'moonashlar' },
       // Main plaza floor
       { x: -40, y: 760, w: 3280, h: 200, kind: 'moonashlar' },
       // West entry terrace flush with the canals
@@ -1455,7 +1455,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         lines: [
           '«Ciclo n.º 29: el disco menguó un sexto. Repite cada 27 pasos de vigilia. No parpadea: responde.»',
           '«Las estrellas cosidas pierden pulso cuando el disco crece. La Luna no fue hecha por manos de Starmaker: es anterior a ellos, y les sobrevivirá.»',
-          '«El frío de la ceniza baja de los ojos falsos, no de la rueda pálida. Nota: preguntar a la colmena si las antenas sueñan.»',
+          '«El gran espejo del Ocular Mayor amplifica algo más que luz desde los 27 peldaños del este. Los salineros no zarpan mientras ese zumbido cierre el canal.»',
         ],
       },
     ],
@@ -1476,7 +1476,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     ],
     gates: [],
     enemies: [
-      { id: 'e_comun_sentinel_1', kind: 'prismaticSentinel', x: 820, y: 714, patrolMinX: 640, patrolMaxX: 1040 },
+      { id: 'e_comun_sentinel_1', kind: 'prismaticSentinel', x: 860, y: 714, patrolMinX: 640, patrolMaxX: 1050 },
     ],
     npcs: [
       {
@@ -1490,13 +1490,12 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         introLines: [
           'Ah… un visitante que camina en dos patas y huele a ceniza. No temas a mis vigías: solo desconfían de quien trae el calor rojo de la veta.',
           'Mira hacia arriba, forastero. ¿Ves esa rueda pálida? No es una estrella cosida ni un ojo que acecha. Es la Luna. Yo la traje aquí.',
-          'Estudié a los que tejieron astros falsos. Aprendí a medir la luz que llega de verdad a través de la ceniza: un solo cuerpo, redondo, que calla y que vuelve cada noche.',
-          'Este traje me mantiene vivo en los pozos fríos donde aún se ve el cielo. Y este proyector la reproduce para mis hermanos hormiga, que nacieron sin techo y sin luna.',
-          'Los de la veta roja prometen calor. Yo no prometo calor: prometo verdad. ¿Y tú? ¿Qué es para ti la Luna?',
+          'Este proyector solo es una lente menor. Más al este, sobre el barrio de las cuerdas, levanté el Ocular Mayor para atrapar su luz entera… pero algo empezó a cantar a través de él.',
+          'Desde entonces los salineros no se atreven a soltar las barcas hacia el Mar de Sal. Los de la veta prometen calor; yo prometo verdad. ¿Qué es para ti la Luna?',
         ],
         repeatLines: [
           'La Luna crece y mengua, pero nunca miente. Cuando la niebla baja, vuelve. Eso enseño a mis oyentes.',
-          'Mis vigías olfatean la veta en quien pasa. Diles que vienes de mi parte… si es que vienes de mi parte.',
+          'Al este sube el Barrio de las Cuerdas hacia el Ocular Mayor. Si oyes un tarareo entre los cables, escucha con calma.',
         ],
         hostileLines: [
           'Tú… tú cosiste esos ojos muertos que aterrorizan a las hormigas. Reconozco el hilo de la Estrella Lejana en tu capa.',
@@ -1538,20 +1537,20 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
       },
     ],
     props: [
+      { x: 430, y: 760, kind: 'tubeLamp', scale: 0.98 },
+      { x: 960, y: 760, kind: 'silverWireReel', scale: 0.96 },
+      { x: 1210, y: 760, kind: 'watchStepChime', scale: 0.95 },
+      { x: 1350, y: 730, kind: 'moonBanner', scale: 1.05 },
+      { x: 1495, y: 700, kind: 'condenserColumn', scale: 0.92 },
       { x: 1780, y: 700, kind: 'moonProjector', scale: 1.0 },
-      { x: 1300, y: 760, kind: 'moonBanner', scale: 1.1 },
-      { x: 2220, y: 760, kind: 'moonBanner', scale: 1.1, flip: true },
+      { x: 2025, y: 700, kind: 'condenserColumn', scale: 0.92, flip: true },
+      { x: 2170, y: 730, kind: 'moonBanner', scale: 1.05, flip: true },
+      { x: 2340, y: 760, kind: 'brassAstrolabe', scale: 1.0 },
+      { x: 2540, y: 760, kind: 'silverSpool', scale: 1.0 },
+      { x: 2940, y: 760, kind: 'tubeLamp', scale: 1.0, flip: true },
       { x: 2600, y: 470, kind: 'moonChalk', scale: 1.0 },
-      { x: 1470, y: 760, kind: 'mesoColumn', scale: 1.05 },
-      { x: 2050, y: 760, kind: 'mesoColumn', scale: 1.05 },
-      { x: 380, y: 760, kind: 'crystalClusterBig', scale: 1.0 },
-      { x: 1020, y: 760, kind: 'crystalClusterBig', scale: 0.9, flip: true },
-      { x: 1240, y: 760, kind: 'clayPots', scale: 1.0 },
-      { x: 2460, y: 760, kind: 'clayPots', scale: 1.0 },
-      { x: 2320, y: 760, kind: 'moonBanner', scale: 0.95 },
-      { x: 420, y: 50, kind: 'hangingRoots', scale: 1.2 },
-      { x: 980, y: 50, kind: 'hangingRoots', scale: 1.1 },
-      { x: 2300, y: 50, kind: 'hangingLantern', scale: 1.0 },
+      { x: 1120, y: 60, kind: 'hangingLantern', scale: 1.05 },
+      { x: 2300, y: 60, kind: 'hangingLantern', scale: 1.05 },
     ],
   },
 

@@ -72,6 +72,7 @@ export interface ControllerContext {
   echoSilence: boolean;
   moonChoirDefeated: boolean;
   moonChoirIntroSeen: boolean;
+  activeMoonChoirIntro: boolean;
   laNotaFound: boolean;
   boatRecovered: boolean;
   tideReaderReady: boolean;
@@ -178,8 +179,9 @@ export interface ControllerContext {
   triggerAct2Event: (
     event: 'echoVoice' | 'echoStep' | 'echoSilence' | 'tideReaderReady' | 'aqueductGateOpened' | 'saltSeaReady' | 'melchorBeat3' | 'ninoClimbed'
   ) => void;
-  /** Shows the Coro's assembly once (lore panel); its dismissal begins the fight */
+  /** Shows the Coro's 3D observatory intro once per journey; completing/skipping begins the fight */
   triggerMoonChoirIntro: () => void;
+  finishMoonChoirIntro: () => void;
   triggerEchoBanner: (event: 'beat0' | 'echoVoice' | 'echoStep' | 'echoSilence' | 'laNota' | 'feverHalted' | 'saltSeaReady') => void;
   enterActTwo: () => void;
 }

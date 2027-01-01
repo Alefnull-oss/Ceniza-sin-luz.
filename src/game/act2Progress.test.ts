@@ -101,6 +101,7 @@ function makeStubCtx(overrides: Partial<ControllerContext> = {}): ControllerCont
     echoSilence: false,
     moonChoirDefeated: false,
     moonChoirIntroSeen: false,
+    activeMoonChoirIntro: false,
     laNotaFound: false,
     boatRecovered: false,
     tideReaderReady: false,
@@ -172,6 +173,7 @@ function makeStubCtx(overrides: Partial<ControllerContext> = {}): ControllerCont
     triggerAct2Event: () => {},
     triggerEchoBanner: () => {},
     triggerMoonChoirIntro: () => {},
+    finishMoonChoirIntro: () => {},
     enterActTwo: () => {},
     ...overrides,
   };
@@ -850,10 +852,25 @@ test('Lunar East removes Atalaya bells, adds parkour routes, and gates Escalera 
     assert.equal(WORLD_ROOMS[id].bells?.length ?? 0, 0, `${id} must not contain Sacred Bells from La Atalaya`);
   }
 
-  // Parkour courses in Barrio de las Cuerdas and Escalera de Vigilia
-  assert.ok((WORLD_ROOMS.barrio_cuerdas.pogoNodes?.length ?? 0) >= 3, 'barrio_cuerdas has suspended pogo parkour nodes');
+  // Purposeful parkour restraint: Barrio de las Cuerdas keeps its crumbling cable bridge and wire spring pad
+  // without gratuitous mid-street pogo clutter, reserving harmonic pogo traversal for Escalera de Vigilia
+  assert.equal(WORLD_ROOMS.barrio_cuerdas.pogoNodes?.length ?? 0, 0, 'barrio_cuerdas avoids gratuitous pogo clutter');
   assert.ok(WORLD_ROOMS.barrio_cuerdas.platforms.some((p) => p.crumble), 'barrio_cuerdas includes crumbling cable spans');
-  assert.ok((WORLD_ROOMS.barrio_cuerdas.bouncePads?.length ?? 0) >= 1, 'barrio_cuerdas includes lunar wire spring pads');
+  assert.ok((WORLD_ROOMS.barrio_cuerdas.bouncePads?.length ?? 0) >= 1, 'barrio_cuerdas includes a purposeful lunar wire spring pad');
+  for (const h of WORLD_ROOMS.barrio_cuerdas.houses ?? []) {
+    for (const px of [h.x + 40, h.x + h.w - 40]) {
+      const ground = WORLD_ROOMS.barrio_cuerdas.platforms.find(
+        (pl) => !pl.oneWay && pl.x <= px && pl.x + pl.w >= px && Math.abs(pl.y - h.y) <= 2
+      );
+      assert.ok(ground, `house ${h.id} pier at x=${px} sits flush on solid ground`);
+    }
+  }
+  for (const bp of WORLD_ROOMS.barrio_cuerdas.bouncePads ?? []) {
+    const rest = WORLD_ROOMS.barrio_cuerdas.platforms.find(
+      (pl) => bp.x + bp.w > pl.x && bp.x < pl.x + pl.w && Math.abs(pl.y - (bp.y + 14)) <= 4
+    );
+    assert.ok(rest, `bouncePad ${bp.id} sits flush on a real platform`);
+  }
 
   const escalera = WORLD_ROOMS.escalera_vigilia;
   const circuitNodes = (escalera.pogoNodes ?? []).filter((n) => n.circuitId === 'vigilia_circuit');

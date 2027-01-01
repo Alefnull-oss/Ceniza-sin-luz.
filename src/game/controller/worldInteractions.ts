@@ -304,18 +304,18 @@ export function buildCompanionDialogue(
         'Aquí nadie teme a un dios ni mira al cielo buscando señales… solo viven el día con sus oficios.',
       ],
       comun_lunar: [
-        'Telescopios de cobre contra el miedo a las estrellas falsas… Melchor tiene agallas para desafiar al cielo entero.',
-        'Me gusta este rincón: aquí miran arriba con números y sin hoguera.',
+        'Telescopios de cobre contra el miedo a las estrellas falsas… Melchor levantó todo este barrio mirando al este.',
+        'Algo en lo alto de su observatorio amplifica un zumbido que llega hasta los muelles; conviene averiguar qué encendieron.',
       ],
       barrio_cuerdas: [
-        '¿Oyes ese zumbido? Son los alambres tensos sobre los tejados… vibran solos cuando baja la brisa.',
+        '¿Oyes ese zumbido? Son los alambres tensos sobre los tejados: bajan desde el Ocular Mayor como si toda la torre cantara.',
         ctx.talkedNpcs.has(NINO_CLIMB_FLAG)
-          ? 'El niño ya subió dormido por los veintisiete peldaños. Alcancémoslo antes de que esa nana lo atrape.'
-          : 'Dicen que entre las cuerdas vive un pequeño que oye la otra mitad del canto. Conviene escucharlo antes de subir.',
+          ? 'El niño subió dormido por los veintisiete peldaños hacia el espejo. Si el coro cierra la nana allá arriba, nadie volverá a cruzar el muelle.'
+          : 'Dicen que entre estas cuerdas vive un niño que escucha la mitad que falta del canto. Habla con él antes de subir al Ocular.',
       ],
       taller_hilos: [
-        'Planos de bronce, bobinas de aceite frío y cinco aros afinados en la menor… qué obsesión la de Melchor.',
-        'Me da escalofrío pensar que fabricaron un coro entero solo para que cierta canción no terminara nunca.',
+        'Planos de bronce, bobinas de aceite frío y cinco aros afinados en la menor… aquí fabricaron la máquina del canto.',
+        'Si logramos romper esos cinco aros arriba sin herir al pequeño, soltarán al fin la nota que destraba la salida del Mar de Sal.',
       ],
       escalera_vigilia: [
         'Veintisiete peldaños hasta el gran ojo… y qué vértigo entre estas pasarelas de cobre.',
@@ -323,20 +323,20 @@ export function buildCompanionDialogue(
       ],
       celda_oyentes: [
         'Shh… baja la voz, hermano. En esta celda hasta el agua del cuenco parece guardar la respiración.',
-        'Entiendo por qué nadie quiere despertar al niño de golpe: cuando el sueño sostiene a tantos, romperlo da miedo.',
+        'Entiendo por qué nadie quiere despertar al niño de golpe: la plata lo envuelve, y solo rompiendo el coro se librará sin daño.',
       ],
       ocular_mayor: ctx.moonChoirDefeated
         ? [
             'Por fin calló la cúpula… qué alivio respirar sin ese zumbido de plata encima.',
-            'El niño respira tranquilo y la costa de sal ya nos espera al otro lado del canal.',
+            'El niño descansa y nos dejó La Nota que abre el paso hacia el Mar de Sal.',
           ]
         : [
-            'Los cinco aros giran como cuchillas afinadas… mantén el compás con los pies.',
-            'Rompe el metal, hermano, no al pequeño.',
+            'Aquí nace el canto que frena el muelle entero: cinco aros de plata meciendo al niño bajo el espejo.',
+            'Rompe el metal al compás cuando brille, hermano, jamás al pequeño.',
           ],
       embarcadero_hundido: [
-        'Brea, cables rotos y el agua quieta del cenote oriental… qué bien que la última barca siga a flote.',
-        'Si encuentras la escotilla de drenaje, nos ahorra toda la vuelta hasta el barrio de las cuerdas.',
+        'Brea, cables rotos y el agua quieta del cenote oriental… aquí espera la última barca hacia el Mar de Sal.',
+        'Solo zarpará cuando callemos el coro del Ocular y llevemos la Nota correcta al canal.',
       ],
     };
     return {
@@ -675,72 +675,6 @@ export function buildNpcDialoguePayload(
       title: npc.title,
       lines: alreadyTalked ? npc.repeatLines : npc.introLines,
       options: npc.question?.options,
-    };
-  }
-
-  // Act 2 — Tejedor Olin reacts to the tuning vitrine, Carrete de Plata Muda, and 3 Echoes
-  if (npc.id === 'npc_tejedor_olin') {
-    const allEchoes = Boolean(ctx.echoVoice && ctx.echoStep && ctx.echoSilence);
-    const hasCarrete = ctx.collectedPickups.has('pickup_vessel_taller');
-    const vitrineOpen = ctx.talkedNpcs.has('taller_vitrine_open');
-    const lines: string[] = [];
-    if (hasCarrete) {
-      lines.push(
-        'Te llevaste el Carrete de Plata Muda… bien. Al menos en tus manos servirá para callar el espejo y no para seguir estirando cables.'
-      );
-      if (ctx.talkedNpcs.has('taller_automaton_released')) {
-        lines.push('Siento lo del autómata tejedor: dejé su escotilla enlazada al seguro de la vitrina.');
-      }
-    } else if (vitrineOpen) {
-      lines.push(
-        '¡Lo afinaste en orden! La vitrina de bronce ya cedió: el Carrete de Plata Muda es tuyo si lo necesitas.'
-      );
-    } else {
-      lines.push(...(alreadyTalked ? npc.repeatLines : npc.introLines));
-      lines.push(
-        'Si buscas el carrete de aceite frío, está bajo llave en la vitrina. Tañe los tres carretes marcados con tiza en orden ascendente: I, II y III.'
-      );
-    }
-    if (allEchoes) {
-      lines.push(
-        'Espera… sientes ese pulso bajo tu manto, ¿verdad? Traes los tres ecos juntos: la voz, el paso y el silencio. Cuando entres al Ocular, los cinco aros lo van a notar antes de que empieces.'
-      );
-    }
-    return {
-      title: hasCarrete ? 'Taller sin seguro' : npc.title,
-      lines,
-    };
-  }
-
-  // Act 2 — Oyente Tlaloc reacts to the Diapasón de Plata and 3 Echoes
-  if (npc.id === 'npc_oyente_tlaloc') {
-    const allEchoes = Boolean(ctx.echoVoice && ctx.echoStep && ctx.echoSilence);
-    const hasDiapason = ctx.collectedPickups.has('pickup_relic_diapason');
-    const bowlRevealed = ctx.talkedNpcs.has('celda_bowl_revealed');
-    const lines: string[] = [];
-    if (hasDiapason) {
-      lines.push(
-        'Llevas el Diapasón de Plata… se nota hasta en el agua. Si algún hilo de la nana se tensa en el Ocular, una sola vibra del diapasón lo quiebra.'
-      );
-      lines.push('Y cuando golpees al compás allá arriba, te devolverá un hilo de Lucidez.');
-    } else if (bowlRevealed) {
-      lines.push(
-        '¡El cuenco cantó! Mira la pared: las marcas despertaron y el nicho del Diapasón de Plata quedó abierto encima.'
-      );
-    } else {
-      lines.push(...(alreadyTalked ? npc.repeatLines : npc.introLines));
-      lines.push(
-        'Si te atreves, roza suavemente el cuenco de agua: guarda una nota dormida que desvela lo que escondemos tras la cal.'
-      );
-    }
-    if (allEchoes) {
-      lines.push(
-        'Has reunido los tres ecos… qué silencio tan lleno cargas ahora. Ni siquiera la cúpula de plata podrá sostener su armonía entera frente a ti.'
-      );
-    }
-    return {
-      title: hasDiapason ? 'Nota guardada' : npc.title,
-      lines,
     };
   }
 
@@ -1245,12 +1179,12 @@ export function buildNpcDialoguePayload(
         return {
           title: 'Ciclo n.º 30',
           lines: [
-            'Volviste con los ecos… entonces ya oíste lo que yo no quise anotar en la pizarra.',
-            'La noche en que encendí el proyector nació una larva en el barrio de las cuerdas. Duerme poco y oye mucho: tararea la mitad de la nana que nadie ha cantado.',
-            'Una nana a medias es una promesa, peregrino. Una nana completa es una alarma: hay que romperla antes de que despierte lo que mece.',
+            'Volviste con los ecos… entonces ya entendiste por qué este barrio entero tiembla como una cuerda tensa.',
+            'El gran proyector del Ocular Mayor atrapó la nana que sueña el niño del barrio. Sus cinco aros amplifican ese canto sobre la ciudad y paralizan las aguas del este: mientras el coro suene, ninguna barca podrá cruzar al Mar de Sal.',
+            'Hay que silenciar esos cinco aros antes de que la canción termine sola y despierte lo que lleva siglos meciéndose.',
             ctx.talkedNpcs.has(NINO_CLIMB_FLAG)
-              ? 'Ya subió solo, dormido, por los veintisiete peldaños hasta el Ocular Mayor. Si el coro termina la canción antes de que llegues, despertará algo que lleva siglos meciéndose.'
-              : 'Ve primero a oírlo: está abajo, entre las cuerdas. Luego sube los veintisiete peldaños hasta el Ocular Mayor.',
+              ? 'El niño ya subió dormido por los veintisiete peldaños hasta el Ocular Mayor. Sube y rompe el coro sin dañarlo: cuando los aros cedan, soltará la Nota que abre el muelle.'
+              : 'Baja primero al Barrio de las Cuerdas a escucharlo. Cuando suba al Ocular Mayor, rompe los aros de plata para liberar en paz la Nota que abre el muelle.',
           ],
           options: [
             {
@@ -1260,8 +1194,8 @@ export function buildNpcDialoguePayload(
               act2Event: 'melchorBeat3',
               nextSubtitle: 'Rumbo al Ocular Mayor',
               nextLines: [
-                'Jamás toques al niño: él solo duerme. Los aros de plata cargan el canto. Rompe los aros cuando brillen.',
-                'Nos vemos en la cúpula.',
+                'Jamás toques al niño: él solo duerme bajo el espejo. Los cinco aros cargan el canto. Rompe los aros cuando brillen.',
+                'Te espero al pie del andamio en la cúpula.',
               ],
             },
           ],
@@ -1408,28 +1342,6 @@ export function collectItem(ctx: ControllerContext, item: PickupItem): void {
     ctx.audio.playLullabyMotif(2);
   } else if (item.kind === 'laNota') {
     ctx.laNotaFound = true;
-  }
-
-  // Taller de los Hilos: taking the Carrete unseals a maintenance loomAutomaton
-  if (item.id === 'pickup_vessel_taller' && ctx.room.id === 'taller_hilos' && !ctx.talkedNpcs.has('taller_automaton_released')) {
-    ctx.talkedNpcs.add('taller_automaton_released');
-    const spawned = spawnEnemiesForRoom({
-      ...ctx.room,
-      enemies: [
-        {
-          id: 'e_taller_automaton',
-          kind: 'loomAutomaton',
-          x: 690,
-          y: 726,
-          patrolMinX: 520,
-          patrolMaxX: 900,
-        },
-      ],
-    });
-    ctx.enemies.push(...spawned);
-    ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.35);
-    ctx.audio.playHammerClang(0.55);
-    ctx.burstParticles(690, 726, 18, '#ffd98a', 210, -40, 'spark');
   }
 
   // Taller de los Hilos: taking the Carrete unseals a maintenance loomAutomaton
@@ -1754,103 +1666,6 @@ export function updateInteractables(ctx: ControllerContext): void {
             }
             ctx.shakeTrauma = 0.45;
             ctx.persistSave();
-            ctx.emitHud();
-          },
-        };
-        break;
-      }
-    }
-  }
-
-  // Interactive Lunar props: silenceBowl, draftingTable blueprint, locked vitrineCase hint
-  if (!found) {
-    for (const prop of ctx.room.props) {
-      if (prop.kind === 'silenceBowl' && Math.hypot(px - prop.x, py - (prop.y - 30)) < 80) {
-        found = {
-          x: prop.x,
-          y: prop.y,
-          label: ctx.talkedNpcs.has('celda_bowl_revealed') ? 'Tañer cuenco' : 'Rozar cuenco',
-          action: () => {
-            if (!ctx.talkedNpcs.has('celda_bowl_revealed')) {
-              ctx.talkedNpcs.add('celda_bowl_revealed');
-              ctx.audio.playSacredBell(1.12, 0.9);
-              ctx.audio.playLullabyMotif(2);
-              ctx.spawnParticle(prop.x, prop.y - 24, 0, 0, 96, 0.78, '#a8e4ff', 0, 'ring');
-              ctx.burstParticles(prop.x, prop.y - 24, 20, '#d6f2ff', 170, -60, 'spark');
-              ctx.activeLore = {
-                id: 'lore_celda_bowl_secret',
-                x: prop.x,
-                y: prop.y,
-                title: 'Cuenco del Silencio',
-                subtitle: 'Inscripción bajo la cal',
-                kind: 'lunarLectern',
-                lines: [
-                  'El agua del cuenco traza dos ondas limpias y despierta la cal del muro.',
-                  'Bajo la piedra resuena una vieja advertencia: «Quien lleve el diapasón al compás escuchará el hilo antes de que tense».',
-                  'En lo alto del nicho brilla ahora el Diapasón de Plata.',
-                ],
-              };
-              ctx.clearInputs();
-              ctx.persistSave();
-              ctx.emitHud();
-            } else {
-              ctx.audio.playSacredBell(1.24, 0.5);
-              ctx.spawnParticle(prop.x, prop.y - 24, 0, 0, 68, 0.5, '#a8e4ff', 0, 'ring');
-            }
-          },
-        };
-        break;
-      }
-      if (prop.kind === 'draftingTable' && Math.hypot(px - prop.x, py - (prop.y - 36)) < 84) {
-        found = {
-          x: prop.x,
-          y: prop.y,
-          label: 'Ver plano',
-          action: () => {
-            ctx.activeLore = {
-              id: 'lore_taller_blueprint',
-              x: prop.x,
-              y: prop.y,
-              title: 'Plano del Proyector',
-              subtitle: 'Lámina de cobre de Melchor',
-              kind: 'lunarLectern',
-              lines: [
-                'Esquema del proyector lunar trazado con tiza blanca sobre lámina de cobre.',
-                'Cinco aros numerados rodean un espejo partido: tres de plata corta, dos de acorde largo.',
-                'Al pie del margen, Melchor anotó una llave: «Afinar los tres carretes del taller en orden ascendente: I → II → III».',
-              ],
-            };
-            ctx.clearInputs();
-            ctx.audio.playTabletOpen();
-            ctx.emitHud();
-          },
-        };
-        break;
-      }
-      if (
-        prop.kind === 'vitrineCase' &&
-        !ctx.talkedNpcs.has('taller_vitrine_open') &&
-        Math.hypot(px - prop.x, py - (prop.y - 42)) < 82
-      ) {
-        found = {
-          x: prop.x,
-          y: prop.y,
-          label: 'Vitrina sellada',
-          action: () => {
-            ctx.activeLore = {
-              id: 'lore_taller_vitrine',
-              x: prop.x,
-              y: prop.y,
-              title: 'Vitrina de Bronce',
-              subtitle: 'Seguro de tres carretes',
-              kind: 'lunarLectern',
-              lines: [
-                'El cristal frío vibra ligeramente pero el pestillo de bronce sigue echado.',
-                'Tres cables de plata corren desde la cerradura hasta los carretes tensores marcados con números romanos.',
-              ],
-            };
-            ctx.clearInputs();
-            ctx.audio.playHammerClang(0.28);
             ctx.emitHud();
           },
         };

@@ -8,6 +8,7 @@ import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TowerBossIntro } from './components/TowerBossIntro';
 import { MistFleaIntro3D } from './components/MistFleaIntro3D';
+import { MoonChoirIntro3D } from './components/MoonChoirIntro3D';
 import { TowerDomeSceneOverlay } from './components/TowerDomeScene';
 import { TowerGateIntro } from './components/TowerGateIntro';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -177,6 +178,15 @@ export default function App() {
           onMistHiss={() => controllerRef.current?.audio.playPoisonMistSfx()}
           onSaberDraw={() => controllerRef.current?.audio.playSaberSlashSfx(true, true)}
           onComplete={() => controllerRef.current?.finishMistFleaIntro()}
+        />
+      )}
+
+      {hud?.activeMoonChoirIntro && (
+        <MoonChoirIntro3D
+          onFootstep={() => controllerRef.current?.audio.playFootstep(0.22)}
+          onRingIgnite={(idx) => controllerRef.current?.audio.playSilverChordSfx(0.86 + idx * 0.14)}
+          onChoirPulse={() => controllerRef.current?.audio.playLullabyMotif(3)}
+          onComplete={() => controllerRef.current?.finishMoonChoirIntro()}
         />
       )}
 
