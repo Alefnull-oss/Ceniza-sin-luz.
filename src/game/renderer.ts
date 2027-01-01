@@ -12,7 +12,7 @@ import {
   drawCenoteCrimsonRays,
 } from './renderer/bambooRenderer';
 import { drawKabutoWardenBoss } from './renderer/kabutoRenderer';
-import { drawMoonChoirBoss } from './renderer/lunarEastRenderer';
+import { drawLunarAmbientCitizens, drawLunarPogoNodes, drawMoonChoirBoss } from './renderer/lunarEastRenderer';
 import { drawMistClouds, drawMistFleaBoss } from './renderer/mistFleaRenderer';
 import { drawDashGhost, drawPlayer } from './renderer/playerRenderer';
 import {
@@ -176,7 +176,9 @@ export class GameRenderer {
         this.drawGlow,
         playerLook,
         state.crimsonGateExploded,
-        Boolean(state.moonChoirDefeated || (state.boss?.kind === 'moonChoir' && state.boss.defeated))
+        Boolean(state.moonChoirDefeated || (state.boss?.kind === 'moonChoir' && state.boss.defeated)),
+        state.npcFlags,
+        state.collectedPickups
       );
     }
 
@@ -188,6 +190,7 @@ export class GameRenderer {
     drawBambooBouncePads(ctx, state, this.drawGlow);
     drawWaterZones(ctx, state, this.drawGlow);
     drawBambooAmbientCitizens(ctx, state, this.drawGlow);
+    drawLunarAmbientCitizens(ctx, state, this.drawGlow);
     // 7.5 Hot spring basins (steaming stone pools with a copper sign)
     for (const spring of state.room.hotSprings ?? []) {
       drawHotSpringBasin(ctx, spring, state.time, this.drawGlow);
@@ -206,6 +209,7 @@ export class GameRenderer {
     drawLoreTablets(ctx, state, this.art, this.drawGlow);
     drawBraziers(ctx, state, this.drawGlow);
     drawSacredBells(ctx, state, this.drawGlow);
+    drawLunarPogoNodes(ctx, state, this.drawGlow);
 
     // 12. Pickups & Ability Shrines
     for (const p of state.room.pickups) {
@@ -214,6 +218,9 @@ export class GameRenderer {
         continue;
       }
       if (p.id === 'pickup_nail_atalaya' && state.room.id === 'atalaya_trono' && !state.towerBossDefeated) {
+        continue;
+      }
+      if (p.id === 'pickup_relic_diapason' && !state.npcFlags?.has('celda_bowl_revealed')) {
         continue;
       }
       if (p.kind === 'questCrystal' && !state.questMarkAccepted) {
@@ -236,7 +243,7 @@ export class GameRenderer {
       } else if (state.boss.kind === 'mistFlea' && !state.boss.defeated) {
         drawMistFleaBoss(ctx, state.boss, state.time, this.drawGlow);
       } else if (state.boss.kind === 'moonChoir') {
-        drawMoonChoirBoss(ctx, state.boss, state.time, state.player.x, state.player.y);
+        drawMoonChoirBoss(ctx, state.boss, state.time, state.player.x, state.player.y, this.drawGlow);
       } else if (!state.boss.defeated) {
         if (state.boss.kind === 'bellKnight') {
           drawBellKnightBoss(ctx, state.boss, state.time, this.drawGlow);

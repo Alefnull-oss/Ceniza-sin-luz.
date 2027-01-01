@@ -277,13 +277,14 @@ export function drawLunarEastBackdrop(
       ctx.stroke();
     }
 
-    // Live vibrating taut silver fiber-optic cables crossing the whole district (0.48x)
+    // Live vibrating taut silver fiber-optic cables anchored to world height (relative to floorY, NOT fixed screen Y!)
     const cables = [
-      { y: 120, sag: 52, freq: 3.1, color: 'rgba(205,232,255,0.48)' },
-      { y: 175, sag: 68, freq: 2.3, color: 'rgba(223,158,90,0.34)' },
-      { y: 235, sag: 46, freq: 3.8, color: 'rgba(138,214,255,0.36)' },
+      { dy: -560, sag: 52, freq: 3.1, color: 'rgba(205,232,255,0.48)' },
+      { dy: -460, sag: 68, freq: 2.3, color: 'rgba(223,158,90,0.34)' },
+      { dy: -365, sag: 46, freq: 3.8, color: 'rgba(138,214,255,0.36)' },
     ];
     for (const c of cables) {
+      const cy = floorY + c.dy;
       ctx.strokeStyle = c.color;
       ctx.lineWidth = 1.6;
       const segW = 340;
@@ -291,13 +292,13 @@ export function drawLunarEastBackdrop(
       for (let x = off - segW; x < w + segW; x += segW) {
         const vib = Math.sin(time * c.freq + x * 0.01) * 5;
         ctx.beginPath();
-        ctx.moveTo(x, c.y);
-        ctx.quadraticCurveTo(x + segW * 0.5, c.y + c.sag + vib, x + segW, c.y);
+        ctx.moveTo(x, cy);
+        ctx.quadraticCurveTo(x + segW * 0.5, cy + c.sag + vib, x + segW, cy);
         ctx.stroke();
         // Travelling harmonic light packet pulsing along the cable
         const t = ((time * 0.35 + (x * 0.001)) % 1 + 1) % 1;
         const bx = x + t * segW;
-        const by = (1 - t) * (1 - t) * c.y + 2 * (1 - t) * t * (c.y + c.sag + vib) + t * t * c.y;
+        const by = (1 - t) * (1 - t) * cy + 2 * (1 - t) * t * (cy + c.sag + vib) + t * t * cy;
         ctx.fillStyle = 'rgba(215,244,255,0.85)';
         ctx.beginPath();
         ctx.arc(bx, by, 2.4, 0, Math.PI * 2);
@@ -485,12 +486,23 @@ export function drawLunarEastBackdrop(
       ctx.fillRect(sx - 12, wy + 6, 24, 10);
     }
 
-    // Illuminated step tick marks along the far shaft walls (counting the 27 vigil steps)
-    for (let i = 0; i < 14; i++) {
-      const ty = h - 40 - i * 54 - ((camY * 0.25) % 54);
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(223,158,90,0.52)' : 'rgba(162,216,250,0.34)';
-      ctx.fillRect(w * 0.16, ty, i % 3 === 0 ? 36 : 18, 2.5);
-      ctx.fillRect(w * 0.84 - (i % 3 === 0 ? 36 : 18), ty, i % 3 === 0 ? 36 : 18, 2.5);
+    // Illuminated step tick marks anchored to world height (counting the 27 vigil steps)
+    for (let i = 1; i <= 27; i++) {
+      const ty = floorY - i * 31;
+      if (ty < -20 || ty > h + 20) continue;
+      const major = i % 9 === 0;
+      ctx.fillStyle = major ? 'rgba(223,158,90,0.72)' : i % 3 === 0 ? 'rgba(223,158,90,0.44)' : 'rgba(162,216,250,0.32)';
+      ctx.fillRect(w * 0.14, ty, major ? 42 : i % 3 === 0 ? 28 : 16, major ? 3.5 : 2.2);
+      ctx.fillRect(w * 0.86 - (major ? 42 : i % 3 === 0 ? 28 : 16), ty, major ? 42 : i % 3 === 0 ? 28 : 16, major ? 3.5 : 2.2);
+      if (major) {
+        ctx.save();
+        ctx.font = '600 11px Georgia, serif';
+        ctx.fillStyle = 'rgba(235,196,136,0.78)';
+        ctx.fillText(String(i), w * 0.14 + 48, ty + 4);
+        ctx.textAlign = 'right';
+        ctx.fillText(String(i), w * 0.86 - 48, ty + 4);
+        ctx.restore();
+      }
     }
 
     drawLunarAtmosphere(ctx, w, h, camX, time, 32, false);
@@ -539,6 +551,39 @@ export function drawLunarEastBackdrop(
     ctx.beginPath();
     ctx.arc(rcx, rcy + 140, waveR, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Hidden harmonic inscriptions revealed once the player resonates the silence bowl!
+    if (state.npcFlags?.has('celda_bowl_revealed')) {
+      const pulse = 0.65 + Math.sin(time * 2.2) * 0.2;
+      ctx.save();
+      ctx.strokeStyle = `rgba(154,234,255,${pulse * 0.72})`;
+      ctx.fillStyle = `rgba(226,248,255,${pulse * 0.85})`;
+      ctx.lineWidth = 1.6;
+      // Five horizontal staff lines & illuminated tuning marks across the curved chamber
+      for (let s = 0; s < 5; s++) {
+        const sy = rcy - 120 + s * 16;
+        ctx.beginPath();
+        ctx.moveTo(rcx - 190, sy);
+        ctx.quadraticCurveTo(rcx, sy + Math.sin(time * 1.4 + s) * 4, rcx + 190, sy);
+        ctx.stroke();
+      }
+      // 5 golden/cyan note nodes corresponding to the 5 rings of the choir (la menor)
+      const noteOffsets = [[-130, 1], [-65, 3], [0, 2], [65, 0], [130, 4]];
+      for (const [nx, lineIdx] of noteOffsets) {
+        const ny = rcy - 120 + lineIdx * 16;
+        ctx.beginPath();
+        ctx.arc(rcx + nx, ny, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(rcx + nx, ny, 10 + Math.sin(time * 3 + nx) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.font = 'italic 13px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = `rgba(232,248,255,${pulse * 0.82})`;
+      ctx.fillText('«No despiertes al que sueña la mitad que falta.»', rcx, rcy - 34);
+      ctx.restore();
+    }
 
     drawLunarAtmosphere(ctx, w, h, camX, time, 22, false);
     ctx.restore();

@@ -111,7 +111,10 @@ export type EnemyKind =
   | 'crystalMite'
   | 'cenoteSkimmer'
   | 'crystalScarab'
-  | 'moonAcolyte';
+  | 'moonAcolyte'
+  | 'loomAutomaton'
+  | 'tuningMoth'
+  | 'prismaticSentinel';
 
 export type WeaponId = 'greatsword' | 'harkenbell' | 'poisonSabers';
 
@@ -164,7 +167,8 @@ export interface Platform extends Rect {
     | 'bamboobridge'
     | 'japanesewood'
     | 'tatamistone'
-    | 'sanctuaryStone';
+    | 'sanctuaryStone'
+    | 'moonWalkway';
   oneWay?: boolean;
   /** Optional cracked appearance hinting at hidden paths */
   hintGlow?: boolean;
@@ -176,6 +180,12 @@ export interface Platform extends Rect {
   crumbleDelay?: number;
   /** Ground Y coordinate to draw vertical cedar/bamboo support stilts down to */
   supportsToY?: number;
+  /** Optional vigil step label etched in chalk/brass (e.g. 1..27 on Escalera de Vigilia) */
+  stepMark?: number;
+  /** Optional counterweight moving platform metadata (Escalera de Vigilia) */
+  isCounterweight?: boolean;
+  counterweightRestY?: number;
+  counterweightDropY?: number;
 }
 
 export interface BouncePad {
@@ -185,6 +195,8 @@ export interface BouncePad {
   w: number;
   /** Upward launch velocity (positive magnitude, e.g. 880) */
   power: number;
+  /** Visual & audio style ('bamboo' default or 'lunarWire' elastic silver cable) */
+  kind?: 'bamboo' | 'lunarWire';
 }
 
 export interface CrumbleRuntimeState {
@@ -194,6 +206,29 @@ export interface CrumbleRuntimeState {
 
 export interface BouncePadRuntimeState {
   compress: number; // 0..1 spring compression flash
+}
+
+export interface LunarPogoNode {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  /** Optional smooth sinusoidal travel */
+  moveAxis?: 'x' | 'y';
+  moveRange?: number;
+  moveSpeed?: number;
+  phaseOffset?: number;
+  /** Shared circuit ID: down-slashing all linked nodes opens matching 'harmonicSeal' gate */
+  circuitId?: string;
+  /** Musical pitch multiplier for ascending silver chord scale */
+  pitch?: number;
+}
+
+export interface PogoNodeRuntimeState {
+  x: number;
+  y: number;
+  bounce: number; // 0..1 pogo strike ripple flash
+  activeTimer: number; // >0 while harmonized in circuit
 }
 
 export interface WaterZone extends Rect {
@@ -246,7 +281,7 @@ export interface LoreTablet {
   title: string;
   subtitle: string;
   lines: string[];
-  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'bellAltar' | 'mesoStele' | 'bambooScroll';
+  kind: 'stele' | 'echo' | 'monument' | 'reliquary' | 'brassLog' | 'starLoom' | 'bellAltar' | 'mesoStele' | 'bambooScroll' | 'lunarLectern';
 }
 
 export interface BellNode {
@@ -289,8 +324,10 @@ export interface ShortcutGate extends Rect {
   leverX: number;
   leverY: number;
   label: string;
-  /** 'seedDoor' renders La Atalaya's great silver Seed-of-Life door instead of a portcullis */
-  variant?: 'portcullis' | 'seedDoor';
+  /** 'seedDoor' for La Atalaya's Seed Door, 'harmonicSeal' for Lunar East pogo-circuit locks */
+  variant?: 'portcullis' | 'seedDoor' | 'harmonicSeal';
+  /** Circuit ID matching LunarPogoNodes that unseal a 'harmonicSeal' gate */
+  circuitId?: string;
 }
 
 export interface EnemySpawn {
@@ -488,6 +525,7 @@ export interface HouseDeco {
     | 'bathhouse'
     | 'moonWorkshop'
     | 'moonCell'
+    | 'moonWindingTower'
     | 'dockShack'
     | 'jpGatehouse'
     | 'jpTeahouse'
@@ -602,7 +640,13 @@ export interface PropDeco {
     | 'brassAstrolabe'
     | 'relayDish'
     | 'tubeLamp'
-    | 'controlConsole';
+    | 'controlConsole'
+    | 'tuningReel'
+    | 'lunarCableDrain'
+    | 'lunarChalkMark'
+    | 'vitrineCase';
+  id?: string;
+  orderIndex?: number;
   scale?: number;
   flip?: boolean;
   /** Optional extra height for lanternPole / hangingMossCurtain / woodenArchBridge span width */
@@ -646,8 +690,10 @@ export interface RoomDef {
   waterZones?: WaterZone[];
   /** Paid hot springs where the pilgrim and the Explorer soak together */
   hotSprings?: HotSpringDef[];
-  /** Elastic bamboo drum bounce pads for Act 2 parkour */
+  /** Elastic bamboo drum / silver cable bounce pads for Act 2 parkour */
   bouncePads?: BouncePad[];
+  /** Suspended Lunar tuning-fork resonators activated strictly by down-slash pogo */
+  pogoNodes?: LunarPogoNode[];
   bossKind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir';
   bossSpawn?: { x: number; y: number; arenaMinX: number; arenaMaxX: number; floorY: number };
 }

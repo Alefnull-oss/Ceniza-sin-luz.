@@ -17,6 +17,7 @@ import type {
   NpcAnimState,
   Particle,
   PlayerState,
+  PogoNodeRuntimeState,
   ProjectileState,
   RoomDef,
   RoomId,
@@ -86,6 +87,7 @@ export interface ControllerContext {
   bellStates: Record<string, BellRuntimeState>;
   crumbleStates: Record<string, CrumbleRuntimeState>;
   bounceStates: Record<string, BouncePadRuntimeState>;
+  pogoNodeStates?: Record<string, PogoNodeRuntimeState>;
   endingReached: boolean;
   elapsedSeconds: number;
   relicsFound: number;

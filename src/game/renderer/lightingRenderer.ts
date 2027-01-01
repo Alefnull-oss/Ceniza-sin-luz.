@@ -189,6 +189,14 @@ export class DynamicLightingPass {
           addLight(prop.x + 68, prop.y - 36, 180, 'rgba(170,228,232,0.52)');
         }
       }
+      for (const node of state.room.pogoNodes ?? []) {
+        const st = state.pogoNodeStates?.[node.id];
+        const nx = st?.x ?? node.x;
+        const ny = st?.y ?? node.y;
+        const active = (st?.activeTimer ?? 0) > 0;
+        const boost = active ? 1.35 : 0.95;
+        addLight(nx, ny, 195 * boost, active ? 'rgba(255,224,144,0.62)' : 'rgba(148,218,255,0.48)');
+      }
       for (const e of state.enemies) {
         if (e.kind === 'crimsonGate' && e.state !== 'ko') {
           const boost = 1 + (e.frenzyCharges ?? 0) * 0.28;

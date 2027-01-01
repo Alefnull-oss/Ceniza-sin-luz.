@@ -873,6 +873,29 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
     }
   }
 
+  // Lunar counterweight platform (Escalera de Vigilia step 19–27): stepping on it releases the brass weight
+  for (const plat of ctx.room.platforms) {
+    if (!plat.isCounterweight || plat.counterweightRestY === undefined || plat.counterweightDropY === undefined) continue;
+    const isDown = ctx.talkedNpcs.has('vigilia_counterweight_down');
+    const footY = p.y + p.h;
+    if (
+      !isDown &&
+      p.grounded &&
+      p.x + p.w > plat.x + 6 &&
+      p.x < plat.x + plat.w - 6 &&
+      Math.abs(footY - plat.y) <= 8
+    ) {
+      ctx.talkedNpcs.add('vigilia_counterweight_down');
+      ctx.audio.playHammerClang(0.55);
+      ctx.audio.playSilverChordSfx(0.92);
+      ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.25);
+      ctx.burstParticles(plat.x + plat.w * 0.5, plat.y + 8, 12, '#ffd97a', 140, 40, 'spark');
+      ctx.persistSave();
+    }
+    const targetY = ctx.talkedNpcs.has('vigilia_counterweight_down') ? plat.counterweightDropY : plat.counterweightRestY;
+    plat.y += (targetY - plat.y) * Math.min(1, dt * 3.5);
+  }
+
   // Elastic bamboo bounce pads (step-on launch + animation decay)
   for (const pad of ctx.room.bouncePads ?? []) {
     let bst = ctx.bounceStates[pad.id];
@@ -896,10 +919,17 @@ export function updatePlayerState(ctx: ControllerContext, dt: number): void {
       p.squashX = 0.72;
       p.squashY = 1.28;
       bst.compress = 1;
-      ctx.audio.playBambooClack(1.25);
-      ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.14);
-      ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 34, 0.28, '#95f0b6', 0, 'ring');
-      ctx.burstParticles(pad.x + pad.w * 0.5, pad.y - 2, 10, '#78dfa0', 170, -140, 'silk');
+      if (pad.kind === 'lunarWire') {
+        ctx.audio.playSilverChordSfx(1.24);
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.14);
+        ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 38, 0.3, '#a8e4ff', 0, 'ring');
+        ctx.burstParticles(pad.x + pad.w * 0.5, pad.y - 2, 10, '#c8eeff', 175, -140, 'spark');
+      } else {
+        ctx.audio.playBambooClack(1.25);
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.14);
+        ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 34, 0.28, '#95f0b6', 0, 'ring');
+        ctx.burstParticles(pad.x + pad.w * 0.5, pad.y - 2, 10, '#78dfa0', 170, -140, 'silk');
+      }
     }
   }
 
@@ -1327,15 +1357,191 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         p.pogoBounceCount = 0;
         p.squashX = 0.74;
         p.squashY = 1.25;
-        ctx.audio.playBambooClack(1.38);
-        ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 34, 0.26, '#a8f8c4', 0, 'ring');
-        ctx.burstParticles(pad.x + pad.w * 0.5, pad.y, 8, '#76df9b', 160, -120, 'silk');
+        if (pad.kind === 'lunarWire') {
+          ctx.audio.playSilverChordSfx(1.38);
+          ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 38, 0.28, '#a8e4ff', 0, 'ring');
+          ctx.burstParticles(pad.x + pad.w * 0.5, pad.y, 8, '#c8eeff', 165, -120, 'spark');
+        } else {
+          ctx.audio.playBambooClack(1.38);
+          ctx.spawnParticle(pad.x + pad.w * 0.5, pad.y, 0, 0, 34, 0.26, '#a8f8c4', 0, 'ring');
+          ctx.burstParticles(pad.x + pad.w * 0.5, pad.y, 8, '#76df9b', 160, -120, 'silk');
+        }
+      }
+    }
+  }
+
+  // Suspended Lunar Pogo Nodes (Diapasones Suspendidos): require down-slash pogo to launch & unlock harmonic seals
+  for (const node of ctx.room.pogoNodes ?? []) {
+    const hitKey = `pogoNode_${node.id}`;
+    if (p.slashHitIds.has(hitKey)) continue;
+    const states = ctx.pogoNodeStates ?? (ctx.pogoNodeStates = {});
+    const st = states[node.id] ?? (states[node.id] = { x: node.x, y: node.y, bounce: 0, activeTimer: 0 });
+    const nx = st.x;
+    const ny = st.y;
+    const r = node.radius + 12;
+    const nodeRect = { x: nx - r, y: ny - r, w: r * 2, h: r * 2 };
+    if (!rectsOverlap(box, nodeRect)) continue;
+    p.slashHitIds.add(hitKey);
+
+    if (p.slashDir !== 'down') {
+      // Non-pogo hit gives crisp metallic feedback hinting to pogo downward onto the resonator
+      st.bounce = Math.max(st.bounce, 0.35);
+      ctx.audio.playHammerClang(0.24);
+      ctx.burstParticles(nx, ny, 5, '#b8d4ea', 120, 40, 'spark');
+      continue;
+    }
+
+    // Crisp down-slash pogo launch (consistent across weapons so parkour never locks anyone out)
+    p.vy = isBell ? -670 : -735;
+    p.diveActive = false;
+    p.doubleJumpUsed = false;
+    p.airDashesUsed = 0;
+    p.pogoBounceCount = 0;
+    p.maxAirFallSpeed = 0;
+    p.squashX = 0.76;
+    p.squashY = 1.24;
+    p.lucidez = Math.min(p.maxLucidez, p.lucidez + 5);
+    st.bounce = 1.0;
+    st.activeTimer = 18.0;
+
+    ctx.audio.playSilverChordSfx(node.pitch ?? 1.15);
+    ctx.hitstopTimer = Math.max(ctx.hitstopTimer, 0.025);
+    ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.16);
+    ctx.spawnParticle(nx, ny, 0, 0, 50, 0.36, '#9fe4ff', 0, 'ring');
+    ctx.burstParticles(nx, ny, 12, '#ffe59c', 190, -40, 'spark');
+
+    if (node.circuitId) {
+      const group = (ctx.room.pogoNodes ?? []).filter((n) => n.circuitId === node.circuitId);
+      const allLit = group.length > 0 && group.every((n) => (states[n.id]?.activeTimer ?? 0) > 0);
+      if (allLit) {
+        let unlockedAny = false;
+        for (const gate of ctx.room.gates) {
+          if (gate.circuitId === node.circuitId && !ctx.openedGates.has(gate.id)) {
+            ctx.openedGates.add(gate.id);
+            unlockedAny = true;
+            ctx.burstParticles(gate.x + gate.w * 0.5, gate.y + gate.h * 0.5, 28, '#ffe696', 240, 20, 'spark');
+            ctx.spawnParticle(gate.x + gate.w * 0.5, gate.y + gate.h * 0.5, 0, 0, 84, 0.54, '#9fe4ff', 0, 'ring');
+          }
+        }
+        if (unlockedAny) {
+          ctx.audio.playDiscovery();
+          ctx.audio.playSilverChordSfx(1.58);
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.42);
+          ctx.persistSave();
+          ctx.emitHud();
+        }
+      }
+    }
+  }
+
+  // Interactive Lunar props: tuningReel sequence (I -> II -> III) & silenceBowl resonance
+  for (const prop of ctx.room.props) {
+    if (prop.kind !== 'tuningReel' && prop.kind !== 'silenceBowl') continue;
+    const hitKey = `prop_${prop.id ?? prop.kind}_${prop.x}`;
+    if (p.slashHitIds.has(hitKey)) continue;
+    const propRect = { x: prop.x - 32, y: prop.y - 68, w: 64, h: 68 };
+    if (!rectsOverlap(box, propRect)) continue;
+    p.slashHitIds.add(hitKey);
+
+    if (prop.kind === 'tuningReel') {
+      if (ctx.talkedNpcs.has('taller_vitrine_open')) {
+        ctx.audio.playSilverChordSfx(1.3 + (prop.orderIndex ?? 1) * 0.12);
+        continue;
+      }
+      const order = prop.orderIndex ?? 1;
+      const done1 = ctx.talkedNpcs.has('taller_reel_1_done');
+      const done2 = ctx.talkedNpcs.has('taller_reel_2_done');
+      if (order === 1 && !done1) {
+        ctx.talkedNpcs.add('taller_reel_1_done');
+        ctx.audio.playSilverChordSfx(0.95);
+        ctx.burstParticles(prop.x, prop.y - 38, 12, '#ffe49e', 160, -30, 'spark');
+        ctx.persistSave();
+      } else if (order === 2 && done1 && !done2) {
+        ctx.talkedNpcs.add('taller_reel_2_done');
+        ctx.audio.playSilverChordSfx(1.18);
+        ctx.burstParticles(prop.x, prop.y - 38, 14, '#ffe49e', 180, -30, 'spark');
+        ctx.persistSave();
+      } else if (order === 3 && done1 && done2) {
+        ctx.talkedNpcs.add('taller_vitrine_open');
+        ctx.audio.playSilverChordSfx(1.48);
+        ctx.audio.playLullabyMotif(3);
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.35);
+        ctx.burstParticles(prop.x, prop.y - 38, 22, '#fff0b8', 220, -20, 'spark');
+        ctx.spawnParticle(prop.x, prop.y - 38, 0, 0, 68, 0.45, '#ffd97a', 0, 'ring');
+        ctx.persistSave();
+      } else {
+        // Out of order: reset sequence with soft dull clink
+        ctx.talkedNpcs.delete('taller_reel_1_done');
+        ctx.talkedNpcs.delete('taller_reel_2_done');
+        ctx.audio.playHammerClang(0.35);
+        ctx.burstParticles(prop.x, prop.y - 38, 6, '#8ea6c8', 110, 40, 'spark');
+      }
+    } else if (prop.kind === 'silenceBowl') {
+      if (!ctx.talkedNpcs.has('celda_bowl_revealed')) {
+        ctx.talkedNpcs.add('celda_bowl_revealed');
+        ctx.audio.playSacredBell(1.12, 0.9);
+        ctx.audio.playLullabyMotif(2);
+        ctx.spawnParticle(prop.x, prop.y - 24, 0, 0, 92, 0.72, '#a8e4ff', 0, 'ring');
+        ctx.burstParticles(prop.x, prop.y - 24, 18, '#d6f2ff', 160, -60, 'spark');
+        ctx.persistSave();
+      } else {
+        ctx.audio.playSacredBell(1.24, 0.45);
+        ctx.spawnParticle(prop.x, prop.y - 24, 0, 0, 64, 0.45, '#a8e4ff', 0, 'ring');
       }
     }
   }
 
   for (const e of ctx.enemies) {
-    if (e.state === 'ko' || p.slashHitIds.has(e.id)) continue;
+    if (e.state === 'ko') continue;
+    // Loom Automaton: slashing its stretched silver tripwire snaps the thread & stuns the weaver!
+    if (
+      e.kind === 'loomAutomaton' &&
+      e.tetherActive &&
+      e.tetherX !== undefined &&
+      e.tetherY !== undefined &&
+      !p.slashHitIds.has(`tether_${e.id}`)
+    ) {
+      const ecx = e.x + e.w * 0.5;
+      const ecy = e.y + e.h * 0.5;
+      let wireHit = false;
+      for (let s = 0; s <= 5; s++) {
+        const u = s / 5;
+        const wx = e.tetherX + (ecx - e.tetherX) * u;
+        const wy = e.tetherY + (ecy - e.tetherY) * u;
+        if (wx >= box.x - 8 && wx <= box.x + box.w + 8 && wy >= box.y - 8 && wy <= box.y + box.h + 8) {
+          wireHit = true;
+          break;
+        }
+      }
+      if (wireHit) {
+        p.slashHitIds.add(`tether_${e.id}`);
+        e.tetherActive = false;
+        e.snareTimer = 0;
+        e.cutTetherCooldown = 1.2;
+        e.stunTimer = 1.35;
+        e.state = 'recover';
+        e.stateTimer = 1.35;
+        e.hp -= 14;
+        e.hitFlashTimer = 0.08;
+        p.lucidez = Math.min(p.maxLucidez, p.lucidez + 14);
+        ctx.audio.playSilverChordSfx(1.62);
+        ctx.hitstopTimer = 0.045;
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.28);
+        const mx = (e.tetherX + ecx) * 0.5;
+        const my = (e.tetherY + ecy) * 0.5;
+        ctx.burstParticles(mx, my, 14, '#bdeaff', 220, 120, 'spark');
+        ctx.spawnParticle(mx, my, 0, 0, 44, 0.3, '#e8f7ff', 0, 'ring');
+        if (e.hp <= 0) {
+          e.state = 'ko';
+          e.koTimer = 0.35;
+          spawnEnemyDeathBurst(ctx, e);
+          awardNaureisForKill(ctx, e);
+          continue;
+        }
+      }
+    }
+
+    if (p.slashHitIds.has(e.id)) continue;
     if (rectsOverlap(box, e)) {
       p.slashHitIds.add(e.id);
       if (e.kind === 'crimsonGate') {
@@ -1353,29 +1559,63 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         }
         continue;
       }
-      if (e.kind === 'shieldAnt' && p.slashDir !== 'down' && !isBell && (e.frenzyTimer ?? 0) <= 0 && (e.stunTimer ?? 0) <= 0) {
-        const hitFromFront =
-          (e.facing === 1 && p.x + p.w * 0.5 > e.x + e.w * 0.5) ||
-          (e.facing === -1 && p.x + p.w * 0.5 < e.x + e.w * 0.5);
+      const hitFromFront =
+        (e.facing === 1 && p.x + p.w * 0.5 > e.x + e.w * 0.5) ||
+        (e.facing === -1 && p.x + p.w * 0.5 < e.x + e.w * 0.5);
+      if (
+        (e.kind === 'shieldAnt' || e.kind === 'prismaticSentinel') &&
+        p.slashDir !== 'down' &&
+        !isBell &&
+        (e.frenzyTimer ?? 0) <= 0 &&
+        (e.stunTimer ?? 0) <= 0 &&
+        e.state !== 'recover'
+      ) {
         if (hitFromFront) {
-          ctx.audio.playHammerClang(0.55);
+          ctx.audio.playHammerClang(e.kind === 'prismaticSentinel' ? 0.96 : 0.55);
           ctx.hitstopTimer = 0.028;
           ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.18);
-          ctx.burstParticles(e.x + (e.facing === 1 ? e.w - 4 : 4), e.y + e.h * 0.45, 9, '#ffd08e', 180, 200, 'spark');
+          ctx.burstParticles(
+            e.x + (e.facing === 1 ? e.w - 4 : 4),
+            e.y + e.h * 0.45,
+            10,
+            e.kind === 'prismaticSentinel' ? '#ffe59c' : '#ffd08e',
+            180,
+            200,
+            'spark'
+          );
           p.vx = e.facing * 200;
           e.knockVx = -e.facing * 75;
+          if (e.kind === 'prismaticSentinel') {
+            // Blocking frontal hits charges its concave mirror & cues an immediate prismatic volley!
+            e.mirrorCharge = (e.mirrorCharge ?? 0) + 1;
+            e.state = 'telegraph';
+            e.stateTimer = Math.min(e.stateTimer || 0.36, 0.36);
+            ctx.spawnParticle(e.x + (e.facing === 1 ? e.w : 0), e.y + e.h * 0.45, 0, 0, 34, 0.25, '#ffe59c', 0, 'ring');
+          }
           continue;
         }
       }
-      e.hp -= Math.round(slashDmg * scarabVulnerability(e));
+      const prismBonus =
+        e.kind === 'prismaticSentinel' && (p.slashDir === 'down' || !hitFromFront) ? 1.4 : 1;
+      e.hp -= Math.round(slashDmg * scarabVulnerability(e) * prismBonus);
       e.hitFlashTimer = 0.07;
       e.knockVx = (p.slashDir === 'left' ? -1 : p.slashDir === 'right' ? 1 : e.x + e.w / 2 >= p.x + p.w / 2 ? 1 : -1) * (isBell ? 200 : 260);
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 11);
 
+      if (e.kind === 'prismaticSentinel' && p.slashDir === 'down' && e.hp > 0) {
+        // Pogoing its dorsal crystal prism cracks its focus cleanly!
+        e.stunTimer = Math.max(e.stunTimer ?? 0, 0.85);
+        e.mirrorCharge = 0;
+        ctx.spawnParticle(e.x + e.w * 0.5, e.y + 8, 0, 0, 46, 0.32, '#9fe2ff', 0, 'ring');
+      }
+
       if (p.slashDir === 'down') {
-        p.vy = pogoVel;
+        p.vy = e.kind === 'tuningMoth' ? pogoVel * 1.08 : pogoVel;
         p.doubleJumpUsed = false;
         p.airDashesUsed = 0;
+        if (e.kind === 'tuningMoth') {
+          ctx.audio.playSilverChordSfx(1.52);
+        }
       }
 
       const killed = e.hp <= 0;
@@ -1403,8 +1643,59 @@ export function resolveSlashHits(ctx: ControllerContext): void {
   for (let i = ctx.projectiles.length - 1; i >= 0; i--) {
     const pr = ctx.projectiles[i];
     if (!pr.parryable || pr.fromPlayer) continue;
-    const prRect = { x: pr.x - pr.radius, y: pr.y - pr.radius, w: pr.radius * 2, h: pr.radius * 2 };
+    const prRect = { x: pr.x - pr.radius - 6, y: pr.y - pr.radius - 6, w: (pr.radius + 6) * 2, h: (pr.radius + 6) * 2 };
     if (rectsOverlap(box, prRect)) {
+      if (pr.style === 'goldenNote' && !pr.deflected) {
+        // Deflect the golden note right back at its origin Song Ring!
+        pr.deflected = true;
+        pr.fromPlayer = true;
+        pr.fromBoss = false;
+        pr.life = 2.2;
+        pr.damage = 58;
+        ctx.audio.playSilverChordSfx(1.56);
+        ctx.hitstopTimer = 0.06;
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.28);
+        p.lucidez = Math.min(p.maxLucidez, p.lucidez + 14);
+        if (p.slashDir === 'down') {
+          p.vy = pogoVel;
+          p.doubleJumpUsed = false;
+          p.airDashesUsed = 0;
+        }
+        ctx.burstParticles(pr.x, pr.y, 16, '#ffe696', 240, 60, 'spark');
+        ctx.spawnParticle(pr.x, pr.y, 0, 0, 48, 0.3, '#fff0b8', 0, 'ring');
+        continue;
+      }
+      if ((pr.style === 'sonicCrescent' || pr.style === 'prismOrb') && !pr.deflected) {
+        // Counter-deflect lunar projectiles back toward their caster or slash direction!
+        pr.deflected = true;
+        pr.fromPlayer = true;
+        pr.fromBoss = false;
+        pr.life = 2.0;
+        pr.damage = 28;
+        const caster = pr.ownerId ? ctx.enemies.find((en) => en.id === pr.ownerId && en.state !== 'ko') : undefined;
+        if (caster) {
+          const dcx = caster.x + caster.w * 0.5 - pr.x;
+          const dcy = caster.y + caster.h * 0.5 - pr.y;
+          const clen = Math.max(1, Math.hypot(dcx, dcy));
+          pr.vx = (dcx / clen) * 440;
+          pr.vy = (dcy / clen) * 440;
+        } else {
+          pr.vx = -pr.vx * 1.85;
+          pr.vy = -pr.vy * 1.85;
+        }
+        ctx.audio.playSilverChordSfx(1.48);
+        ctx.hitstopTimer = 0.045;
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.24);
+        p.lucidez = Math.min(p.maxLucidez, p.lucidez + 12);
+        if (p.slashDir === 'down') {
+          p.vy = pogoVel;
+          p.doubleJumpUsed = false;
+          p.airDashesUsed = 0;
+        }
+        ctx.burstParticles(pr.x, pr.y, 14, '#ffe696', 230, 80, 'spark');
+        ctx.spawnParticle(pr.x, pr.y, 0, 0, 42, 0.26, '#bfeaff', 0, 'ring');
+        continue;
+      }
       ctx.audio.playHit(false);
       ctx.hitstopTimer = 0.03;
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 8);
@@ -1425,8 +1716,27 @@ export function resolveSlashHits(ctx: ControllerContext): void {
   ) {
     // Canon rule: the sleeping Moon Child in the center is NEVER damaged — strike the orbiting Song Rings!
     if (ctx.boss.choirBerceuseActive) {
-      interruptBerceuse(ctx, ctx.boss);
+      const knot = ctx.boss.choirBerceuseKnot;
+      const hitKnot =
+        knot &&
+        rectsOverlap(box, { x: knot.x - 24, y: knot.y - 24, w: 48, h: 48 });
+      interruptBerceuse(ctx, ctx.boss, { hitKnot: Boolean(hitKnot) });
       p.lucidez = Math.min(p.maxLucidez, p.lucidez + 6);
+    }
+    // Active Melchor anchor: slashing it finishes Melchor's cable cut immediately!
+    if (ctx.boss.choirMelchorAnchor && ctx.boss.choirMelchorAnchor.active && ctx.boss.choirMelchor?.cutting) {
+      const anc = ctx.boss.choirMelchorAnchor;
+      const ancRect = { x: anc.x - 26, y: anc.y - 26, w: 52, h: 52 };
+      if (!p.slashHitIds.has('choir_melchor_anchor') && rectsOverlap(box, ancRect)) {
+        p.slashHitIds.add('choir_melchor_anchor');
+        ctx.boss.choirMelchor.cutTimer = 0;
+        anc.active = false;
+        ctx.audio.playSilverChordSfx(1.62);
+        ctx.hitstopTimer = 0.06;
+        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.36);
+        ctx.burstParticles(anc.x, anc.y, 18, '#ffe696', 250, 90, 'spark');
+        ctx.spawnParticle(anc.x, anc.y, 0, 0, 62, 0.34, '#ffd97a', 0, 'ring');
+      }
     }
     let hitAnyRing = false;
     if (ctx.boss.choirNodes) {
@@ -1438,7 +1748,8 @@ export function resolveSlashHits(ctx: ControllerContext): void {
           p.slashHitIds.add(node.id);
           const res = damageMoonChoirNode(ctx, ctx.boss, node.id, slashDmg, { poisoned: saberPoisoned, isBell });
           if (res.hit) {
-            p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10);
+            const diapasonBonus = ctx.boss.choirHasDiapason && (ctx.boss.choirBeatPhase ?? 1) < 0.28 ? 6 : 0;
+            p.lucidez = Math.min(p.maxLucidez, p.lucidez + 10 + diapasonBonus);
             if (p.slashDir === 'down') {
               p.vy = pogoVel;
               p.doubleJumpUsed = false;
@@ -1453,7 +1764,7 @@ export function resolveSlashHits(ctx: ControllerContext): void {
     }
     if (!hitAnyRing && !p.slashHitIds.has('choir_child_ward')) {
       const cx = ctx.boss.x + ctx.boss.w * 0.5;
-      const cy = ctx.boss.choirCradleY ?? ctx.boss.floorY - 195;
+      const cy = (ctx.boss.choirCradleY ?? ctx.boss.floorY - 195) + (ctx.boss.choirCradleDropY ?? 0);
       const cradleRect = { x: cx - 44, y: cy - 42, w: 88, h: 84 };
       if (rectsOverlap(box, cradleRect)) {
         p.slashHitIds.add('choir_child_ward');

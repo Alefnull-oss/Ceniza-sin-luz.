@@ -35,8 +35,10 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     starDensity: 0.08,
     music: 'moonStrings',
     houses: [
+      { id: 'h_cuerdas_cell_w', x: 180, y: 760, w: 280, h: 210, variant: 'moonCell', hasWarmLight: true },
       { id: 'h_cuerdas_workshop', x: 1200, y: 760, w: 320, h: 220, variant: 'moonWorkshop', hasWarmLight: true, doorX: 1360 },
-      { id: 'h_cuerdas_rot_e', x: 2140, y: 760, w: 360, h: 260, variant: 'antCircular', hasWarmLight: false },
+      { id: 'h_cuerdas_cell_mid', x: 1700, y: 760, w: 260, h: 195, variant: 'moonCell', hasWarmLight: true },
+      { id: 'h_cuerdas_tower_e', x: 2140, y: 760, w: 220, h: 310, variant: 'moonWindingTower', hasWarmLight: true, doorX: 2250 },
     ],
     platforms: [
       // Left wall opening y=560..760 back to Común de la Luna
@@ -47,20 +49,45 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       { x: 2740, y: 760, w: 80, h: 240, kind: 'moonashlar' },
       // Ceiling
       { x: -40, y: -40, w: 2880, h: 90, kind: 'moonashlar' },
-      // Main street floor
-      { x: -40, y: 760, w: 2880, h: 220, kind: 'moonashlar' },
-      // Taut silver-wire elevated rooftop walkways
-      { x: 360, y: 590, w: 300, h: 22, kind: 'silverledge', oneWay: true },
-      { x: 760, y: 470, w: 290, h: 22, kind: 'silverledge', oneWay: true },
-      { x: 1620, y: 575, w: 290, h: 22, kind: 'silverledge', oneWay: true },
-      { x: 1990, y: 455, w: 300, h: 22, kind: 'silverledge', oneWay: true },
+      // Floor: western plaza -> crumbling cable span -> wind-tower island -> electrified pogo trench -> east pier
+      { x: -40, y: 760, w: 2060, h: 220, kind: 'moonashlar' },
+      { id: 'cuerdas_gap_bridge', x: 2025, y: 760, w: 90, h: 20, kind: 'moonWalkway', oneWay: true, crumble: true, crumbleDelay: 0.7 },
+      { x: 2020, y: 840, w: 100, h: 140, kind: 'moonashlar' },
+      { x: 2120, y: 760, w: 265, h: 220, kind: 'moonashlar' },
+      { x: 2385, y: 860, w: 230, h: 120, kind: 'moonashlar' },
+      { x: 2615, y: 760, w: 225, h: 220, kind: 'moonashlar' },
+      // Continuous upper rooftop route (copper & ceramic moonWalkway catwalks)
+      { x: 320, y: 580, w: 320, h: 22, kind: 'moonWalkway', oneWay: true },
+      { x: 740, y: 455, w: 310, h: 22, kind: 'moonWalkway', oneWay: true },
+      { x: 1140, y: 390, w: 380, h: 22, kind: 'moonWalkway', oneWay: true },
+      { x: 1620, y: 465, w: 300, h: 22, kind: 'moonWalkway', oneWay: true },
+      { x: 1990, y: 380, w: 310, h: 22, kind: 'moonWalkway', oneWay: true },
+      // High rooftop sky-pogo parkour vault (wire bounce -> crumbling beam -> 3 pogo nodes -> treasury perch)
+      { id: 'cuerdas_sky_1', x: 1100, y: 270, w: 140, h: 20, kind: 'moonWalkway', oneWay: true, crumble: true, crumbleDelay: 0.68 },
+      { x: 1965, y: 245, w: 280, h: 22, kind: 'moonWalkway', oneWay: true },
+      // Secret coil chamber upper niche (sealed by bw_cuerdas_secret)
+      { x: 2370, y: 380, w: 370, h: 24, kind: 'moonashlar' },
+      { x: 2370, y: 140, w: 370, h: 24, kind: 'moonashlar' },
     ],
     bouncePads: [
-      { id: 'bp_cuerdas_1', x: 520, y: 746, w: 120, power: 820 },
-      { id: 'bp_cuerdas_2', x: 1730, y: 746, w: 120, power: 840 },
+      { id: 'bp_cuerdas_1', x: 520, y: 746, w: 120, power: 830, kind: 'lunarWire' },
+      { id: 'bp_cuerdas_2', x: 1030, y: 746, w: 110, power: 880, kind: 'lunarWire' },
+      { id: 'bp_cuerdas_high', x: 920, y: 441, w: 86, power: 760, kind: 'lunarWire' },
+      { id: 'bp_cuerdas_3', x: 1730, y: 746, w: 120, power: 840, kind: 'lunarWire' },
+      { id: 'bp_cuerdas_4', x: 2050, y: 540, w: 96, power: 720, kind: 'lunarWire' },
     ],
-    breakableWalls: [],
-    spikes: [],
+    pogoNodes: [
+      { id: 'ln_cuerdas_sky_1', x: 1365, y: 265, radius: 20, moveAxis: 'y', moveRange: 26, moveSpeed: 1.5, pitch: 0.95 },
+      { id: 'ln_cuerdas_sky_2', x: 1585, y: 235, radius: 20, moveAxis: 'x', moveRange: 38, moveSpeed: 1.6, pitch: 1.12 },
+      { id: 'ln_cuerdas_sky_3', x: 1805, y: 255, radius: 20, pitch: 1.3 },
+      { id: 'ln_cuerdas_chasm', x: 2500, y: 695, radius: 20, pitch: 1.0 },
+    ],
+    breakableWalls: [
+      { id: 'bw_cuerdas_secret', x: 2370, y: 164, w: 36, h: 216, hp: 3, maxHp: 3, orientation: 'vertical' },
+    ],
+    spikes: [
+      { x: 2395, y: 842, w: 210, h: 18, orientation: 'up', pogoable: true },
+    ],
     exits: [
       {
         id: 'exit_cuerdas_to_comun',
@@ -97,33 +124,61 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         targetX: 220,
         targetY: 705,
       },
+      {
+        id: 'door_cuerdas_to_embarcadero',
+        x: 2210,
+        y: 630,
+        w: 84,
+        h: 130,
+        label: 'Desagüe · Embarcadero Hundido',
+        targetRoom: 'embarcadero_hundido',
+        targetX: 1520,
+        targetY: 605,
+      },
     ],
     loreTablets: [
       {
         id: 'lore_cuerdas_ritmo',
         x: 910,
-        y: 470,
-        title: 'Estela de la Cuerda Tensa',
+        y: 455,
+        title: 'Partitura de la Cuerda Tensa',
         subtitle: 'Grabada con marcas de pulso',
-        kind: 'mesoStele',
+        kind: 'lunarLectern',
         lines: [
           '«Templamos hilo de plata sobre los techos para oír si el viento traía frío antes de que bajara a la plaza.»',
           '«Desde la noche en que el proyector brilló por primera vez, las cuerdas vibran solas cada veintisiete pasos. Nadie las toca.»',
           '«Dicen los viejos tejedores que el pavimento recuerda los talones pacientes y los devuelve más alto.»',
         ],
       },
+      {
+        id: 'lore_cuerdas_bobina',
+        x: 2560,
+        y: 380,
+        title: 'Nota de Bobinado Secreto',
+        subtitle: 'Escrita con tiza de plata',
+        kind: 'lunarLectern',
+        lines: [
+          '«Tres carretes afinan el taller: grave primero, medio después, agudo al final. Si cantan al revés, la vitrina no cede.»',
+          '«Dejamos aquí el sobrante de plata para quien sepa oír una grieta detrás del yeso.»',
+        ],
+      },
     ],
     braziers: [{ id: 'brazier_cuerdas', x: 240, y: 760, name: 'Brasero de las Cuerdas' }],
     pickups: [
-      coin('coin_cuerdas_west', 490, 568, 8),
-      coin('coin_cuerdas_east', 2140, 433, 10),
+      coin('coin_cuerdas_west', 490, 558, 8),
+      coin('coin_cuerdas_mid', 1320, 368, 12),
+      coin('coin_cuerdas_east', 2140, 358, 10),
+      coin('coin_cuerdas_sky_1', 2060, 223, 12),
+      coin('coin_cuerdas_sky_2', 2160, 223, 15),
+      coin('coin_cuerdas_secret', 2640, 345, 25),
       coin('coin_cuerdas_floor', 1940, 738, 8),
     ],
     gates: [],
     enemies: [
       { id: 'e_cuerdas_acolyte_1', kind: 'moonAcolyte', x: 760, y: 702, patrolMinX: 650, patrolMaxX: 1020 },
-      { id: 'e_cuerdas_acolyte_2', kind: 'moonAcolyte', x: 2240, y: 702, patrolMinX: 2040, patrolMaxX: 2560 },
-      { id: 'e_cuerdas_scarab_1', kind: 'crystalScarab', x: 1840, y: 531, patrolMinX: 1640, patrolMaxX: 1900 },
+      { id: 'e_cuerdas_loom_1', kind: 'loomAutomaton', x: 1680, y: 726, patrolMinX: 1520, patrolMaxX: 1960 },
+      { id: 'e_cuerdas_sentinel_1', kind: 'prismaticSentinel', x: 1840, y: 419, patrolMinX: 1640, patrolMaxX: 1900 },
+      { id: 'e_cuerdas_acolyte_2', kind: 'moonAcolyte', x: 1320, y: 332, patrolMinX: 1165, patrolMaxX: 1485 },
     ],
     npcs: [
       {
@@ -180,10 +235,10 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       { x: 1210, y: 760, kind: 'tubeLamp', scale: 0.95 },
       { x: 1620, y: 760, kind: 'silverWireReel', scale: 1.0, flip: true },
       { x: 1920, y: 760, kind: 'condenserColumn', scale: 0.92 },
-      { x: 2040, y: 760, kind: 'moonBanner', scale: 1.1 },
+      { x: 1985, y: 760, kind: 'moonBanner', scale: 1.1 },
       { x: 2340, y: 760, kind: 'relayDish', scale: 1.08, flip: true },
-      { x: 2480, y: 760, kind: 'silverSpool', scale: 1.05 },
-      { x: 2630, y: 760, kind: 'tubeLamp', scale: 1.0 },
+      { x: 2645, y: 760, kind: 'silverSpool', scale: 1.05 },
+      { x: 2695, y: 760, kind: 'tubeLamp', scale: 1.0 },
       { x: 540, y: 50, kind: 'hangingLantern', scale: 1.05 },
       { x: 1480, y: 50, kind: 'hangingLantern', scale: 1.1 },
       { x: 2260, y: 50, kind: 'hangingLantern', scale: 1.05 },
@@ -211,7 +266,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       { x: -40, y: -40, w: 1580, h: 95, kind: 'moonashlar' },
       { x: -40, y: 760, w: 1580, h: 120, kind: 'moonashlar' },
       // Work loft shelf
-      { x: 640, y: 580, w: 460, h: 22, kind: 'silverledge', oneWay: true },
+      { x: 640, y: 580, w: 460, h: 22, kind: 'moonWalkway', oneWay: true },
     ],
     breakableWalls: [],
     spikes: [],
@@ -236,7 +291,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         y: 580,
         title: 'Pliego de Pulido',
         subtitle: 'Notas al margen de Melchor',
-        kind: 'mesoStele',
+        kind: 'lunarLectern',
         lines: [
           '«El espejo cóncavo debía reflejar únicamente la rueda pálida. No está diseñado para amplificar voces.»',
           '«Sin embargo, cuando la larva duerme debajo del haz, la plata recoge algo que está DETRÁS de la Luna, no en ella.»',
@@ -283,25 +338,27 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     props: [
       { x: 222, y: 760, kind: 'circularArch', scale: 1.0 },
       { x: 470, y: 760, kind: 'draftingTable', scale: 1.05 },
-      { x: 635, y: 760, kind: 'silverWireReel', scale: 1.08 },
+      { id: 'reel_taller_1', orderIndex: 1, x: 585, y: 760, kind: 'tuningReel', scale: 1.0 },
+      { id: 'reel_taller_2', orderIndex: 2, x: 765, y: 580, kind: 'tuningReel', scale: 0.95 },
+      { id: 'reel_taller_3', orderIndex: 3, x: 1090, y: 760, kind: 'tuningReel', scale: 1.0 },
       { x: 890, y: 760, kind: 'controlConsole', scale: 0.95 },
-      { x: 1050, y: 760, kind: 'silverSpool', scale: 1.0 },
-      { x: 1170, y: 760, kind: 'moonChalk', scale: 1.05 },
-      { x: 1320, y: 760, kind: 'silverWireReel', scale: 0.95, flip: true },
+      { x: 1170, y: 760, kind: 'lunarChalkMark', scale: 1.0 },
+      { x: 1240, y: 760, kind: 'vitrineCase', scale: 1.0 },
+      { x: 1365, y: 760, kind: 'silverWireReel', scale: 0.95, flip: true },
       { x: 690, y: 580, kind: 'brassAstrolabe', scale: 0.85 },
-      { x: 1075, y: 580, kind: 'tubeLamp', scale: 0.88 },
+      { x: 1055, y: 580, kind: 'tubeLamp', scale: 0.88 },
       { x: 480, y: 55, kind: 'hangingLantern', scale: 1.05 },
       { x: 960, y: 55, kind: 'hangingLantern', scale: 1.05 },
     ],
   },
 
-  // 3) Escalera de Vigilia — 27-step climb to El Ocular Mayor
+  // 3) Escalera de Vigilia — 27-step Lunar parkour climb & Harmonic Pogo Seal to El Ocular Mayor
   escalera_vigilia: {
     id: 'escalera_vigilia',
     name: 'Escalera de Vigilia',
     subtitle: 'Veintisiete peldaños entre el Común y el gran ojo de plata',
     biome: 'moonObservatory',
-    width: 1800,
+    width: 2200,
     height: 1280,
     mapX: 24,
     mapY: 1,
@@ -315,26 +372,65 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       { x: -40, y: 0, w: 60, h: 980, kind: 'moonashlar' },
       { x: -40, y: 1180, w: 60, h: 140, kind: 'moonashlar' },
       // Right wall: upper opening y=260..460 east to Ocular Mayor
-      { x: 1740, y: 0, w: 80, h: 260, kind: 'moonashlar' },
-      { x: 1740, y: 460, w: 80, h: 860, kind: 'moonashlar' },
+      { x: 2140, y: 0, w: 100, h: 260, kind: 'moonashlar' },
+      { x: 2140, y: 460, w: 100, h: 860, kind: 'moonashlar' },
       // Ceiling & Floor
-      { x: -40, y: -40, w: 1880, h: 90, kind: 'moonashlar' },
-      { x: -40, y: 1180, w: 1880, h: 140, kind: 'moonashlar' },
-      // Climbing terraces marking the 27 vigil steps
-      { x: 340, y: 1050, w: 340, h: 22, kind: 'silverledge', oneWay: true },
-      { x: 820, y: 925, w: 360, h: 22, kind: 'silverledge', oneWay: true },
-      { x: 240, y: 780, w: 460, h: 24, kind: 'moonashlar', oneWay: true }, // holds door to Celda de Oyentes
-      { x: 880, y: 690, w: 340, h: 22, kind: 'silverledge', oneWay: true },
-      { x: 460, y: 560, w: 340, h: 22, kind: 'silverledge', oneWay: true },
-      // Top terrace (Step 27) leading to Ocular Mayor
-      { x: 960, y: 460, w: 840, h: 28, kind: 'moonashlar' },
+      { x: -40, y: -40, w: 2280, h: 90, kind: 'moonashlar' },
+      { x: -40, y: 1180, w: 2280, h: 140, kind: 'moonashlar' },
+      // Stage 1 (Peldaños 1–9): crumbling lunar walkways -> wire catapult -> floating pogo ascent
+      { id: 'vigilia_step_3', x: 400, y: 1055, w: 170, h: 22, kind: 'moonWalkway', oneWay: true, crumble: true, crumbleDelay: 0.65, stepMark: 3 },
+      { x: 620, y: 1055, w: 150, h: 22, kind: 'moonWalkway', oneWay: true },
+      { id: 'vigilia_step_6', x: 850, y: 895, w: 175, h: 22, kind: 'moonWalkway', oneWay: true, crumble: true, crumbleDelay: 0.65, stepMark: 6 },
+      { x: 1320, y: 920, w: 380, h: 24, kind: 'moonashlar', oneWay: true, stepMark: 9 },
+      // Stage 2 (Peldaños 10–14): return traverse west across insulator + pogo node to Celda de Oyentes
+      { id: 'vigilia_step_11', x: 1000, y: 805, w: 165, h: 22, kind: 'moonWalkway', oneWay: true, crumble: true, crumbleDelay: 0.65, stepMark: 11 },
+      { x: 760, y: 810, w: 120, h: 22, kind: 'moonWalkway', oneWay: true },
+      { x: 160, y: 780, w: 500, h: 24, kind: 'moonashlar', oneWay: true, stepMark: 12 },
+      // Counterweight & high reward nook (Step 15–24)
+      {
+        id: 'vigilia_cw_21',
+        x: 455,
+        y: 615,
+        w: 130,
+        h: 20,
+        kind: 'moonWalkway',
+        oneWay: true,
+        isCounterweight: true,
+        counterweightRestY: 615,
+        counterweightDropY: 745,
+        stepMark: 15,
+      },
+      { x: 140, y: 400, w: 210, h: 20, kind: 'moonWalkway', oneWay: true, stepMark: 24 },
+      // Stage 3 (Peldaños 18–27): Mandatory 3-node Harmonic Pogo Chasm unlocking gate_vigilia_pogo!
+      { x: 690, y: 665, w: 150, h: 22, kind: 'moonWalkway', oneWay: true, stepMark: 18 },
+      { x: 1130, y: 708, w: 120, h: 20, kind: 'moonWalkway', oneWay: true },
+      // Sealed arch lintel above gate_vigilia_pogo + Top Terrace Step 27 leading to Ocular Mayor
+      { x: 1620, y: 40, w: 76, h: 220, kind: 'moonashlar' },
+      { x: 1545, y: 460, w: 615, h: 28, kind: 'moonashlar', stepMark: 27 },
+      // Return pulley elevator landing behind gate_vigilia_shortcut
+      { x: 1996, y: 740, w: 144, h: 20, kind: 'moonWalkway', oneWay: true },
     ],
-    bells: [
-      { id: 'bell_vigilia_9', x: 990, y: 810, radius: 22, stunRadius: 210, stunDuration: 2.2, cooldown: 3.0, pitch: 0.92, hanging: true, chainTopY: 50 },
-      { id: 'bell_vigilia_18', x: 630, y: 455, radius: 22, stunRadius: 210, stunDuration: 2.2, cooldown: 3.0, pitch: 1.18, hanging: true, chainTopY: 50 },
+    bouncePads: [
+      { id: 'bp_esc_1', x: 640, y: 1041, w: 110, power: 810, kind: 'lunarWire' },
+      { id: 'bp_esc_2', x: 470, y: 766, w: 92, power: 770, kind: 'lunarWire' },
+      { id: 'bp_esc_shortcut', x: 2015, y: 1166, w: 100, power: 940, kind: 'lunarWire' },
+    ],
+    pogoNodes: [
+      // Lower & middle climbing resonators
+      { id: 'ln_vig_low_1', x: 1180, y: 840, radius: 20, moveAxis: 'y', moveRange: 26, moveSpeed: 1.5, pitch: 0.96 },
+      { id: 'ln_vig_mid_1', x: 820, y: 735, radius: 20, pitch: 1.04 },
+      // Mandatory 3-node Harmonic Circuit: pogo all 3 across the great chasm to unseal gate_vigilia_pogo!
+      { id: 'ln_vig_circuit_1', x: 945, y: 595, radius: 22, moveAxis: 'x', moveRange: 42, moveSpeed: 1.5, circuitId: 'vigilia_circuit', pitch: 0.92 },
+      { id: 'ln_vig_circuit_2', x: 1185, y: 530, radius: 22, moveAxis: 'y', moveRange: 30, moveSpeed: 1.75, circuitId: 'vigilia_circuit', pitch: 1.12 },
+      { id: 'ln_vig_circuit_3', x: 1445, y: 465, radius: 22, moveAxis: 'x', moveRange: 38, moveSpeed: 1.6, phaseOffset: 1.4, circuitId: 'vigilia_circuit', pitch: 1.36 },
     ],
     breakableWalls: [],
-    spikes: [],
+    spikes: [
+      // Pogoable high-voltage porcelain-and-copper insulator coils below parkour gaps
+      { x: 430, y: 1162, w: 800, h: 18, orientation: 'up', pogoable: true },
+      { x: 772, y: 792, w: 96, h: 18, orientation: 'up', pogoable: true },
+      { x: 1142, y: 690, w: 96, h: 18, orientation: 'up', pogoable: true },
+    ],
     exits: [
       {
         id: 'exit_escalera_to_cuerdas',
@@ -349,7 +445,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       },
       {
         id: 'exit_escalera_to_ocular',
-        x: 1725,
+        x: 2125,
         y: 260,
         w: 45,
         h: 200,
@@ -362,7 +458,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     doors: [
       {
         id: 'door_escalera_to_celda',
-        x: 340,
+        x: 280,
         y: 650,
         w: 84,
         h: 130,
@@ -375,42 +471,69 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     loreTablets: [
       {
         id: 'lore_escalera_27',
-        x: 1180,
+        x: 1745,
         y: 460,
         title: 'Peldaño Vigésimo Séptimo',
         subtitle: 'Sin número grabado',
-        kind: 'mesoStele',
+        kind: 'lunarLectern',
         lines: [
           '«Cada paso cuenta una sílaba de la nana. El veintisiete no tiene marca porque ahí termina la mitad que conocemos.»',
-          '«Quien cruce el arco hacia el Ocular oirá la respuesta antes de ver la cuna.»',
+          '«Los tres diapasones del abismo cierran el arco: solo quien salta sobre su propio filo afina el paso hasta el Ocular.»',
         ],
       },
     ],
     braziers: [
-      { id: 'brazier_escalera_top', x: 1460, y: 460, name: 'Brasero del Peldaño 27' },
+      { id: 'brazier_escalera_top', x: 2035, y: 460, name: 'Brasero del Peldaño 27' },
     ],
     pickups: [
-      coin('coin_escalera_mid', 1040, 668, 10),
-      coin('coin_escalera_low', 480, 1028, 8),
+      coin('coin_escalera_low', 480, 1030, 8),
+      coin('coin_escalera_mid', 1510, 898, 12),
+      coin('coin_escalera_high', 265, 378, 22),
     ],
-    gates: [],
+    gates: [
+      {
+        id: 'gate_vigilia_pogo',
+        x: 1640,
+        y: 260,
+        w: 36,
+        h: 200,
+        leverX: 1640,
+        leverY: 460,
+        label: 'Sello Armónico del Ocular',
+        variant: 'harmonicSeal',
+        circuitId: 'vigilia_circuit',
+      },
+      {
+        id: 'gate_vigilia_shortcut',
+        x: 1960,
+        y: 488,
+        w: 36,
+        h: 692,
+        leverX: 1900,
+        leverY: 460,
+        label: 'Compuerta de poleas',
+      },
+    ],
     enemies: [
-      { id: 'e_esc_acolyte_1', kind: 'moonAcolyte', x: 960, y: 867, patrolMinX: 840, patrolMaxX: 1140 },
-      { id: 'e_esc_acolyte_2', kind: 'moonAcolyte', x: 610, y: 502, patrolMinX: 480, patrolMaxX: 760 },
+      { id: 'e_esc_acolyte_1', kind: 'moonAcolyte', x: 1460, y: 862, patrolMinX: 1345, patrolMaxX: 1660 },
+      { id: 'e_esc_moth_1', kind: 'tuningMoth', x: 1030, y: 740, patrolMinX: 840, patrolMaxX: 1240 },
+      { id: 'e_esc_acolyte_2', kind: 'moonAcolyte', x: 240, y: 1122, patrolMinX: 120, patrolMaxX: 380 },
+      { id: 'e_esc_moth_2', kind: 'tuningMoth', x: 1320, y: 375, patrolMinX: 1110, patrolMaxX: 1490 },
     ],
     props: [
       { x: 220, y: 1180, kind: 'watchStepChime', scale: 1.0 },
-      { x: 770, y: 1180, kind: 'condenserColumn', scale: 1.0 },
-      { x: 1380, y: 1180, kind: 'condenserColumn', scale: 1.08, flip: true },
-      { x: 1000, y: 925, kind: 'watchStepChime', scale: 0.95 },
-      { x: 1130, y: 925, kind: 'tubeLamp', scale: 0.92 },
+      { x: 1660, y: 1180, kind: 'condenserColumn', scale: 1.0 },
+      { x: 1880, y: 1180, kind: 'condenserColumn', scale: 1.08, flip: true },
+      { x: 1420, y: 920, kind: 'watchStepChime', scale: 0.95 },
+      { x: 1620, y: 920, kind: 'tubeLamp', scale: 0.92 },
       { x: 560, y: 780, kind: 'moonBanner', scale: 0.95 },
-      { x: 950, y: 690, kind: 'relayDish', scale: 0.92 },
-      { x: 1080, y: 460, kind: 'brassAstrolabe', scale: 1.0 },
-      { x: 1320, y: 460, kind: 'watchStepChime', scale: 1.1 },
-      { x: 1620, y: 460, kind: 'moonBanner', scale: 1.15 },
+      { x: 210, y: 400, kind: 'relayDish', scale: 0.92 },
+      { x: 1815, y: 460, kind: 'brassAstrolabe', scale: 1.0 },
+      { x: 1700, y: 460, kind: 'watchStepChime', scale: 1.05 },
+      { x: 2090, y: 460, kind: 'moonBanner', scale: 1.15 },
       { x: 380, y: 50, kind: 'hangingLantern', scale: 1.05 },
-      { x: 1200, y: 50, kind: 'hangingLantern', scale: 1.1 },
+      { x: 1150, y: 50, kind: 'hangingLantern', scale: 1.1 },
+      { x: 1860, y: 50, kind: 'hangingLantern', scale: 1.08 },
     ],
   },
 
@@ -434,7 +557,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       { x: 1380, y: 0, w: 60, h: 820, kind: 'moonashlar' },
       { x: -40, y: -40, w: 1480, h: 90, kind: 'moonashlar' },
       { x: -40, y: 740, w: 1480, h: 120, kind: 'moonashlar' },
-      { x: 420, y: 590, w: 460, h: 22, kind: 'silverledge', oneWay: true },
+      { x: 420, y: 590, w: 460, h: 22, kind: 'moonWalkway', oneWay: true },
     ],
     breakableWalls: [],
     spikes: [],
@@ -448,7 +571,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         h: 130,
         label: 'Salir · Escalera de Vigilia',
         targetRoom: 'escalera_vigilia',
-        targetX: 380,
+        targetX: 315,
         targetY: 725,
       },
     ],
@@ -459,7 +582,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         y: 740,
         title: 'Cuaderno de los Oyentes',
         subtitle: 'Costumbres de la vigilia',
-        kind: 'mesoStele',
+        kind: 'lunarLectern',
         lines: [
           '«Uno: no mires directamente los ojos de arriba mientras el espejo gira.»',
           '«Dos: si una canción empieza a mecerte, corta el aire antes de cerrar los párpados.»',
@@ -544,11 +667,11 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
       // Arena floor
       { x: -40, y: 750, w: 2000, h: 190, kind: 'moonashlar' },
       // Side rope scaffolds where Melchor climbs during Phase 2 ("Coda")
-      { x: 240, y: 495, w: 220, h: 20, kind: 'silverledge', oneWay: true },
-      { x: 1460, y: 495, w: 220, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 240, y: 495, w: 220, h: 20, kind: 'moonWalkway', oneWay: true },
+      { x: 1460, y: 495, w: 220, h: 20, kind: 'moonWalkway', oneWay: true },
       // Flanking aerial reach ledges framing the Moon Child stasis dome (clear view of all Song Rings!)
-      { x: 590, y: 610, w: 195, h: 20, kind: 'silverledge', oneWay: true },
-      { x: 1135, y: 610, w: 195, h: 20, kind: 'silverledge', oneWay: true },
+      { x: 590, y: 610, w: 195, h: 20, kind: 'moonWalkway', oneWay: true },
+      { x: 1135, y: 610, w: 195, h: 20, kind: 'moonWalkway', oneWay: true },
     ],
     breakableWalls: [],
     spikes: [],
@@ -560,7 +683,7 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         w: 45,
         h: 200,
         targetRoom: 'escalera_vigilia',
-        targetX: 1650,
+        targetX: 2050,
         targetY: 405,
         direction: 'left',
       },
@@ -701,6 +824,17 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         targetX: 690,
         targetY: 725,
       },
+      {
+        id: 'door_embarcadero_to_cuerdas',
+        x: 1490,
+        y: 530,
+        w: 84,
+        h: 130,
+        label: 'Subir · Barrio de las Cuerdas',
+        targetRoom: 'barrio_cuerdas',
+        targetX: 2250,
+        targetY: 705,
+      },
     ],
     loreTablets: [
       {
@@ -736,7 +870,10 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
     ],
     props: [
       { x: 222, y: 660, kind: 'circularArch', scale: 1.0 },
+      { x: 1410, y: 660, kind: 'lunarCableDrain', scale: 1.05 },
       { x: 1580, y: 660, kind: 'sunkenBoat', scale: 1.15 },
+      { x: 1690, y: 660, kind: 'tubeLamp', scale: 0.92 },
+      { x: 1465, y: 660, kind: 'lunarChalkMark', scale: 1.0 },
       { x: 820, y: 660, kind: 'cenoteReed', scale: 1.1 },
       { x: 1380, y: 660, kind: 'cenoteReed', scale: 1.05, flip: true },
       { x: 590, y: 55, kind: 'hangingRoots', scale: 1.25 },

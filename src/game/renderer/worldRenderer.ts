@@ -20,7 +20,9 @@ export function drawProp(
   drawGlow: DrawGlowFn,
   playerLook?: WatchTarget,
   crimsonGateExploded = false,
-  moonChoirDefeated = false
+  moonChoirDefeated = false,
+  npcFlags?: Set<string>,
+  collectedPickups?: Set<string>
 ): void {
   const s = prop.scale ?? 1;
   ctx.save();
@@ -161,7 +163,7 @@ export function drawProp(
     // rendered by towerRenderer
   } else if (drawAct2Prop(ctx, prop, time, drawGlow, crimsonGateExploded)) {
     // rendered by act2Renderer
-  } else if (drawLunarEastProp(ctx, prop, time, { moonChoirDefeated })) {
+  } else if (drawLunarEastProp(ctx, prop, time, { moonChoirDefeated, npcFlags, collectedPickups }, drawGlow)) {
     // rendered by lunarEastRenderer
   } else if (drawBambooProp(ctx, prop, time, drawGlow)) {
     // rendered by bambooRenderer
@@ -639,6 +641,149 @@ export function drawPlatforms(
         ctx.restore();
       }
       ctx.restore();
+    } else if (p.kind === 'moonWalkway') {
+      // Ornate 2.5D copper & ivory ceramic lunar catwalk: X-truss girder underside, beveled tiles,
+      // diagonal tension guy-wires with turnbuckles, counterweight pulley & chain, engraved brass step plaque
+      const crumbleStage = p.id ? state.crumbleStates?.[p.id]?.stage : undefined;
+      const shakeX = p.crumble && crumbleStage === 'shaking' ? Math.sin(state.time * 42 + p.x) * 2.5 : 0;
+      const alpha = p.crumble && crumbleStage === 'gone' ? 0.14 : 1;
+      const isCounter = Boolean(p.isCounterweight);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(shakeX, 0);
+
+      // Taut lateral & diagonal silver suspension guy-wires with turnbuckle clasps
+      const topAnchorY = Math.max(40, p.y - 210);
+      ctx.strokeStyle = isCounter ? 'rgba(255, 214, 132, 0.56)' : 'rgba(155, 214, 248, 0.36)';
+      ctx.lineWidth = isCounter ? 2 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 12, p.y + 4);
+      ctx.lineTo(p.x - 10, topAnchorY);
+      ctx.moveTo(p.x + p.w - 12, p.y + 4);
+      ctx.lineTo(p.x + p.w + 10, topAnchorY);
+      ctx.stroke();
+      // Turnbuckle sleeves mid-wire
+      ctx.fillStyle = '#c98c52';
+      ctx.fillRect(p.x + 2, p.y - 46, 5, 11);
+      ctx.fillRect(p.x + p.w - 7, p.y - 46, 5, 11);
+
+      // Brass-and-iron pulley wheel & hanging counterbalance chain/weight for counterweight steps
+      if (isCounter) {
+        const pxL = p.x + 12;
+        const pulleyY = p.y - 42;
+        ctx.fillStyle = '#1b2232';
+        ctx.strokeStyle = '#ffd97a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(pxL, pulleyY, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Hanging weighted brass pendulum below the deck
+        const chainBob = Math.sin(state.time * 1.4 + p.x) * 2.5;
+        ctx.strokeStyle = '#df9e5a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pxL, p.y + 16);
+        ctx.lineTo(pxL + chainBob * 0.4, p.y + 52);
+        ctx.stroke();
+        ctx.fillStyle = '#252c3f';
+        ctx.strokeStyle = '#ffd97a';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(pxL - 7 + chainBob * 0.4, p.y + 52, 14, 18);
+        ctx.strokeRect(pxL - 7 + chainBob * 0.4, p.y + 52, 14, 18);
+      }
+
+      // Open riveted X-truss lattice girder underside (depth shadow instead of flat solid box!)
+      ctx.fillStyle = 'rgba(14, 18, 28, 0.72)';
+      ctx.fillRect(p.x + 6, p.y + 8, p.w - 12, 11);
+      ctx.strokeStyle = isCounter ? 'rgba(223, 158, 90, 0.65)' : 'rgba(128, 152, 184, 0.52)';
+      ctx.lineWidth = 1.4;
+      const bayW = 24;
+      for (let bx = p.x + 6; bx < p.x + p.w - 12; bx += bayW) {
+        const bw = Math.min(bayW, p.x + p.w - 6 - bx);
+        ctx.beginPath();
+        ctx.moveTo(bx, p.y + 8);
+        ctx.lineTo(bx + bw, p.y + 19);
+        ctx.moveTo(bx + bw, p.y + 8);
+        ctx.lineTo(bx, p.y + 19);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#1b2232';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 4, p.y + 19);
+      ctx.lineTo(p.x + p.w - 4, p.y + 19);
+      ctx.stroke();
+
+      // Ceramic ivory & brushed copper walkway deck with individual stone/ceramic slab bevels
+      const deckG = ctx.createLinearGradient(0, p.y, 0, p.y + 9);
+      deckG.addColorStop(0, p.crumble ? '#d2dae8' : '#f4efe6');
+      deckG.addColorStop(0.55, isCounter ? '#e3b06b' : '#b8b1a4');
+      deckG.addColorStop(1, '#4c4640');
+      ctx.fillStyle = deckG;
+      ctx.fillRect(p.x, p.y, p.w, 8);
+
+      // Ceramic tile joint seams & top specular highlight
+      ctx.strokeStyle = 'rgba(28, 34, 48, 0.45)';
+      ctx.lineWidth = 1.1;
+      for (let tx = p.x + 22; tx < p.x + p.w - 8; tx += 22) {
+        ctx.beginPath();
+        ctx.moveTo(tx, p.y);
+        ctx.lineTo(tx, p.y + 8);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = isCounter ? '#ffd97a' : '#df9e5a';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(p.x, p.y, p.w, 8);
+
+      // Corner brass isolator brackets with glowing cyan node pips
+      for (const endX of [p.x - 4, p.x + p.w - 4]) {
+        ctx.fillStyle = '#242b3d';
+        ctx.strokeStyle = isCounter ? '#ffd97a' : '#b5794a';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(endX, p.y - 3, 8, 16);
+        ctx.strokeRect(endX, p.y - 3, 8, 16);
+        ctx.fillStyle = p.crumble ? '#ffae6e' : '#94dcff';
+        ctx.beginPath();
+        ctx.arc(endX + 4, p.y - 4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Fracture cracks & falling dust specks if crumbling vigil step
+      if (p.crumble) {
+        ctx.strokeStyle = 'rgba(20, 26, 38, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x + p.w * 0.28, p.y);
+        ctx.lineTo(p.x + p.w * 0.35, p.y + 10);
+        ctx.moveTo(p.x + p.w * 0.68, p.y);
+        ctx.lineTo(p.x + p.w * 0.61, p.y + 12);
+        ctx.stroke();
+        if (crumbleStage === 'shaking') {
+          const dOff = (state.time * 42) % 18;
+          ctx.fillStyle = 'rgba(220, 232, 248, 0.65)';
+          ctx.fillRect(p.x + p.w * 0.35, p.y + 10 + dOff, 2.2, 2.2);
+          ctx.fillRect(p.x + p.w * 0.62, p.y + 12 + dOff * 0.8, 2, 2);
+        }
+      }
+
+      // Engraved brass vigil step numeral plaque riveted below the truss center (e.g., 9, 18, 27)
+      if (typeof p.stepMark === 'number') {
+        const mx = p.x + p.w * 0.5;
+        const my = p.y + 19;
+        ctx.fillStyle = '#181e2c';
+        ctx.strokeStyle = p.stepMark % 9 === 0 ? '#ffd97a' : '#9c6a42';
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(mx - 12, my, 24, 13);
+        ctx.strokeRect(mx - 12, my, 24, 13);
+        ctx.fillStyle = p.stepMark % 9 === 0 ? '#ffd97a' : 'rgba(220, 236, 255, 0.86)';
+        ctx.font = '700 10px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(p.stepMark), mx, my + 6.5);
+      }
+
+      ctx.restore();
     } else if (drawAct2Platform(ctx, p, state)) {
       // rendered by act2Renderer
     } else {
@@ -674,15 +819,25 @@ export function drawBreakableWalls(ctx: CanvasRenderingContext2D, state: RenderS
     const pulse = 0.22 + Math.sin(state.time * 2.4 + wall.x * 0.03) * 0.08 + dmgRatio * 0.2;
     ctx.save();
 
+    const hasDiapason = state.collectedPickups.has('pickup_relic_diapason');
+    const isLunar = state.room.biome === 'moonCommune' || state.room.biome === 'moonObservatory';
     // Subtle cool-ash/scarlet depth crevice glow peeking from between collapsed stones
     drawGlow(
       ctx,
-      dmgRatio > 0.3 ? 'crimson' : 'ivory',
+      isLunar && hasDiapason ? 'silver' : dmgRatio > 0.3 ? 'crimson' : 'ivory',
       wall.x + wall.w / 2,
       wall.y + wall.h / 2,
-      Math.max(wall.w, wall.h) * 0.58,
-      pulse * 0.45
+      Math.max(wall.w, wall.h) * (isLunar && hasDiapason ? 0.78 : 0.58),
+      isLunar && hasDiapason ? 0.42 + Math.sin(state.time * 4.5) * 0.14 : pulse * 0.45
     );
+    if (isLunar && hasDiapason) {
+      const rr = 18 + ((state.time * 36) % 36);
+      ctx.strokeStyle = `rgba(155, 224, 255, ${Math.max(0, 1 - rr / 54) * 0.75})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(wall.x + wall.w * 0.5, wall.y + wall.h * 0.5, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Recessed dark gap cavity behind the rubble pile
     ctx.fillStyle = '#090a10';
@@ -841,6 +996,56 @@ export function drawGates(ctx: CanvasRenderingContext2D, state: RenderState): vo
     const opened = state.openedGates.has(gate.id);
     if (gate.variant === 'seedDoor') {
       drawSeedDoor(ctx, gate, opened, state.time);
+    } else if (gate.variant === 'harmonicSeal') {
+      const circuitNodes = (state.room.pogoNodes ?? []).filter((n) => n.circuitId === gate.circuitId);
+      ctx.save();
+      // Fluted bronze arch jambs left & right
+      ctx.fillStyle = '#252c3d';
+      ctx.strokeStyle = '#c98c52';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(gate.x - 4, gate.y, gate.w + 8, 10);
+      ctx.strokeRect(gate.x - 4, gate.y, gate.w + 8, 10);
+      ctx.fillRect(gate.x - 4, gate.y + gate.h - 10, gate.w + 8, 10);
+      ctx.strokeRect(gate.x - 4, gate.y + gate.h - 10, gate.w + 8, 10);
+
+      if (!opened) {
+        // Shimmering silver-crystal harmonic barrier veil + vertical resonant strings
+        const veilG = ctx.createLinearGradient(gate.x, gate.y, gate.x + gate.w, gate.y);
+        veilG.addColorStop(0, 'rgba(30, 48, 76, 0.88)');
+        veilG.addColorStop(0.5, 'rgba(130, 206, 248, 0.42)');
+        veilG.addColorStop(1, 'rgba(30, 48, 76, 0.88)');
+        ctx.fillStyle = veilG;
+        ctx.fillRect(gate.x + 2, gate.y + 10, gate.w - 4, gate.h - 20);
+
+        ctx.strokeStyle = '#b8e6ff';
+        ctx.lineWidth = 1.8;
+        for (let i = 0; i < 3; i++) {
+          const sx = gate.x + 8 + i * ((gate.w - 16) / 2);
+          const vib = Math.sin(state.time * 12 + i * 2) * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(sx, gate.y + 10);
+          ctx.quadraticCurveTo(sx + vib, gate.y + gate.h * 0.5, sx, gate.y + gate.h - 10);
+          ctx.stroke();
+        }
+      }
+
+      // Vertical Harmonic Socket emblems corresponding 1:1 to each linked pogoNode in the circuit
+      const count = Math.max(1, circuitNodes.length);
+      for (let i = 0; i < count; i++) {
+        const node = circuitNodes[i];
+        const lit = opened || (node && (state.pogoNodeStates?.[node.id]?.activeTimer ?? 0) > 0);
+        const sy = gate.y + gate.h * (0.28 + (count > 1 ? (i / (count - 1)) * 0.44 : 0.22));
+        const sx = gate.x + gate.w * 0.5;
+        ctx.fillStyle = lit ? '#ffe696' : '#182032';
+        ctx.strokeStyle = lit ? '#ffffff' : '#789cc8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
     } else if (!opened) {
       ctx.fillStyle = '#332c31';
       ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
@@ -1064,9 +1269,63 @@ export function drawSeedDoor(
 }
 
 export function drawSpikes(ctx: CanvasRenderingContext2D, state: RenderState): void {
+  const isLunar = state.room.biome === 'moonCommune' || state.room.biome === 'moonObservatory';
   for (const sp of state.room.spikes) {
     const step = 16;
     const count = Math.max(1, Math.floor(sp.w / step));
+    if (isLunar) {
+      // Ribbed high-voltage porcelain-and-copper insulator coils with crackling electric arcs (clearly pogoable!)
+      const baseG = ctx.createLinearGradient(0, sp.y + sp.h - 7, 0, sp.y + sp.h + 2);
+      baseG.addColorStop(0, '#2a3346');
+      baseG.addColorStop(1, '#121722');
+      ctx.fillStyle = baseG;
+      ctx.fillRect(sp.x - 3, sp.y + sp.h - 7, sp.w + 6, 9);
+      ctx.strokeStyle = '#df9e5a';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(sp.x - 3, sp.y + sp.h - 7, sp.w + 6, 9);
+
+      for (let i = 0; i < count; i++) {
+        const bx = sp.x + i * step;
+        const tipX = bx + step * 0.5;
+        const tipY = sp.y - 4;
+        const baseTop = sp.y + sp.h - 5;
+
+        // Tapered porcelain insulator cone with ribbed skirt discs
+        ctx.fillStyle = '#e6e1d6';
+        ctx.strokeStyle = '#1b2232';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(bx + 2.5, baseTop);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(bx + step - 2.5, baseTop);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Twin ceramic shed ribs + brass needle tip
+        ctx.fillStyle = '#b5794a';
+        ctx.fillRect(tipX - 5, baseTop - 7, 10, 2.5);
+        ctx.fillRect(tipX - 3.5, baseTop - 13, 7, 2.2);
+        ctx.fillStyle = '#9fe4ff';
+        ctx.beginPath();
+        ctx.arc(tipX, tipY + 1, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crackling electric zigzag arc jumping to next insulator tip!
+        if (i < count - 1) {
+          const jitter = Math.sin(state.time * 28 + i * 2.3) * 3.5;
+          const arcA = 0.42 + 0.36 * Math.sin(state.time * 16 + i * 1.7);
+          ctx.strokeStyle = `rgba(168, 232, 255, ${arcA})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(tipX, tipY + 2);
+          ctx.lineTo(tipX + step * 0.5, tipY + 2 + jitter);
+          ctx.lineTo(tipX + step, tipY + 2);
+          ctx.stroke();
+        }
+      }
+      continue;
+    }
     for (let i = 0; i < count; i++) {
       const bx = sp.x + i * step;
       ctx.fillStyle = '#191a24';
@@ -1097,13 +1356,103 @@ export function drawLoreTablets(
     const read = state.readTablets.has(tab.id);
     const isBellAltar = tab.kind === 'bellAltar';
     const isBambooScroll = tab.kind === 'bambooScroll';
+    const isLunarLectern = tab.kind === 'lunarLectern';
     const isStarmakerArtifact =
       tab.kind === 'reliquary' || tab.kind === 'brassLog' || tab.kind === 'starLoom' || isBellAltar;
     ctx.save();
     ctx.translate(tab.x, tab.y);
     const glowAlpha = read ? 0.16 : 0.36 + Math.sin(state.time * 2.4 + tab.x) * 0.1;
-    const glowY = tab.kind === 'starLoom' ? -72 : tab.kind === 'reliquary' || isBellAltar ? -70 : isBambooScroll ? -58 : -52;
-    drawGlow(ctx, read || isBellAltar ? 'silver' : isStarmakerArtifact ? 'ivory' : 'amber', 0, glowY, 76, glowAlpha);
+    const glowY =
+      tab.kind === 'starLoom' ? -72 : tab.kind === 'reliquary' || isBellAltar ? -70 : isBambooScroll ? -58 : isLunarLectern ? -64 : -52;
+    drawGlow(ctx, read || isBellAltar || isLunarLectern ? 'silver' : isStarmakerArtifact ? 'ivory' : 'amber', 0, glowY, 76, glowAlpha);
+
+    if (tab.kind === 'lunarLectern') {
+      // Turned bronze tripod music lectern with perforated brass score, note pips & hooded lamp light cone
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 24, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clawed tripod base & turned pedestal column
+      ctx.strokeStyle = '#c98c52';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-20, 0);
+      ctx.quadraticCurveTo(-8, -10, 0, -14);
+      ctx.lineTo(0, -58);
+      ctx.moveTo(20, 0);
+      ctx.quadraticCurveTo(8, -10, 0, -14);
+      ctx.stroke();
+      ctx.fillStyle = '#df9e5a';
+      ctx.beginPath();
+      ctx.ellipse(0, -28, 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -44, 5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Downward light cone from hooded optical lamp over score
+      if (!read) {
+        const coneG = ctx.createLinearGradient(0, -84, 0, -52);
+        coneG.addColorStop(0, 'rgba(155, 228, 255, 0.44)');
+        coneG.addColorStop(1, 'rgba(155, 228, 255, 0)');
+        ctx.fillStyle = coneG;
+        ctx.beginPath();
+        ctx.moveTo(-7, -82);
+        ctx.lineTo(7, -82);
+        ctx.lineTo(28, -50);
+        ctx.lineTo(-28, -50);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Angled slate & ivory score desk with brass corner scrolls
+      ctx.fillStyle = '#182233';
+      ctx.strokeStyle = read ? '#8aa2be' : '#df9e5a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-28, -54);
+      ctx.lineTo(-20, -80);
+      ctx.lineTo(20, -80);
+      ctx.lineTo(28, -54);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Perforated brass/ivory sheet lines + punched harmonic note dots
+      ctx.strokeStyle = read ? 'rgba(182, 206, 224, 0.36)' : 'rgba(220, 240, 255, 0.85)';
+      ctx.lineWidth = 1.1;
+      for (let sy = -74; sy <= -60; sy += 4.5) {
+        ctx.beginPath();
+        ctx.moveTo(-17, sy);
+        ctx.lineTo(17, sy);
+        ctx.stroke();
+      }
+      ctx.fillStyle = read ? 'rgba(182, 206, 224, 0.4)' : '#ffe49e';
+      for (const [nx, ny] of [[-11, -72], [-3, -67], [5, -74], [12, -63]]) {
+        ctx.beginPath();
+        ctx.arc(nx, ny, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Curved swan-neck brass lamp bracket & hooded shade
+      ctx.strokeStyle = '#df9e5a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -80);
+      ctx.quadraticCurveTo(0, -90, -4, -90);
+      ctx.stroke();
+      ctx.fillStyle = '#b5794a';
+      ctx.beginPath();
+      ctx.moveTo(-10, -84);
+      ctx.quadraticCurveTo(0, -92, 10, -84);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = read ? '#789cb8' : '#b8ecff';
+      ctx.beginPath();
+      ctx.arc(0, -83, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
 
     if (tab.kind === 'bambooScroll') {
       // Carved Japanese cedar stand + hanging bamboo/washi scroll plaque with vermilion hanko seal!

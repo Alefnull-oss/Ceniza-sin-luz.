@@ -29,6 +29,13 @@ export const COMPANION_ROOMS = new Set<RoomId>([
   'bosque_bambu',
   'puertas_bambu',
   'ciudad_bambu',
+  'comun_lunar',
+  'barrio_cuerdas',
+  'taller_hilos',
+  'escalera_vigilia',
+  'celda_oyentes',
+  'ocular_mayor',
+  'embarcadero_hundido',
 ]);
 
 const COMPANION_GRAVITY = 1520;

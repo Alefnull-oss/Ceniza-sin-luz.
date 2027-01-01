@@ -19,12 +19,14 @@ import {
   triggerChildWard,
   updateMoonChoirBoss,
 } from './controller/moonChoirBossSystem';
+import { updateEnemies, updateProjectiles } from './controller/enemySystem';
+import { resolveSlashHits } from './controller/playerSystem';
 import type { ControllerContext } from './controller/types';
-import { buildNpcDialoguePayload } from './controller/worldInteractions';
-import { createBossState, parseSaveData, serializeSaveData } from './physics/bossAndSave';
+import { buildNpcDialoguePayload, updateInteractables } from './controller/worldInteractions';
+import { createBossState, createInitialPlayer, getSolidRectsForRoom, parseSaveData, serializeSaveData } from './physics';
 import { WORLD_ROOMS } from './world';
 import { CHOIR_INTRO_LORE, NINO_CLIMB_LINES } from './world/choirLore';
-import type { BossState, SaveData } from './types';
+import type { BossState, EnemyState, SaveData } from './types';
 
 function makeStubCtx(overrides: Partial<ControllerContext> = {}): ControllerContext {
   const audioStub = {
@@ -35,6 +37,7 @@ function makeStubCtx(overrides: Partial<ControllerContext> = {}): ControllerCont
     playPlayerHurt: () => {},
     playDiscovery: () => {},
     playHit: () => {},
+    playHammerClang: () => {},
     setBossPhase: () => {},
     setMood: () => {},
     setDialogueDuck: () => {},
@@ -110,6 +113,7 @@ function makeStubCtx(overrides: Partial<ControllerContext> = {}): ControllerCont
     activeDomeScene: false,
     activeGateIntro: false,
     bellStates: {},
+    pogoNodeStates: {},
     crumbleStates: {},
     bounceStates: {},
     endingReached: false,
@@ -400,10 +404,11 @@ test('El Coro assembles only over the sleeping Moon Child, and every verse begin
   assert.equal(introCalls, 1);
   assert.equal(boss.active, false);
 
-  // Panel closed: the fight begins and rests until the next downbeat
+  // Panel closed: the fight begins with entry intro and rests until the next downbeat
   startMoonChoirFight(ctx, true);
   assert.equal(boss.active, true);
-  assert.equal(boss.choirStatusBanner?.text, 'Golpea los aros cuando brillen');
+  assert.ok((boss.choirIntroTimer ?? 0) > 0, 'entry intro lights the rings over ~3.2s');
+  assert.equal(boss.choirStatusBanner, undefined, 'no tutorial banner crowds the cradle at start');
   const tick = (p: number) => {
     pos = p;
     updateMoonChoirBoss(ctx, boss, 1 / 60);
@@ -426,27 +431,32 @@ test('El Coro assembles only over the sleeping Moon Child, and every verse begin
   assert.equal(boss.expandingCuts?.length, 2, 'no third ring in the verse');
   tick(0.2);
   assert.equal(boss.move, 'mcChordPillars', 'verse 2: the lances, on the downbeat');
-  assert.equal(ctx.projectiles.length, 3, 'three hazard lanes');
+  const hazardLanes = ctx.projectiles.filter((pr) => pr.style !== 'goldenNote');
+  assert.ok(ctx.projectiles.some((pr) => pr.style === 'goldenNote'), 'deflectable golden note fires in verse 1');
+  assert.equal(hazardLanes.length, 3, 'three hazard lanes');
   assert.equal(boss.choirSafeZones?.length, 3, 'three amber refuges');
-  assert.equal(boss.choirStatusBanner?.text, 'Refúgiate en la luz ámbar');
   tick(4.5);
-  assert.equal(ctx.projectiles.length, 3, 'the lances strike once per verse');
+  assert.equal(ctx.projectiles.filter((pr) => pr.style !== 'goldenNote').length, 3, 'the lances strike once per verse');
   tick(15.7);
   tick(0.2);
   assert.equal(boss.move, 'mcBerceuse', 'verse 3: the lullaby pulls, on the downbeat');
   assert.equal(boss.choirBerceuseActive, false);
   tick(4.5);
   assert.equal(boss.choirBerceuseActive, true);
-  assert.equal(boss.choirStatusBanner?.text, 'Corta el hilo');
+  assert.ok(boss.choirBerceuseKnot, 'Berceuse thread draws a glowing knot midpoint');
   assert.equal(interruptBerceuse(ctx, boss), false);
   assert.equal(interruptBerceuse(ctx, boss), true);
   assert.equal(boss.choirBerceuseActive, false);
   assert.equal(boss.choirShieldOpen, true, 'a snapped thread leaves the rings soft');
-  assert.equal(boss.choirStatusBanner?.text, 'Hilo cortado');
 
-  // No gamey labels anywhere in the fight's own cues
-  const cues = ['Golpea los aros cuando brillen', boss.choirStatusBanner!.text];
-  for (const c of cues) assert.ok(!/FASE|×|CODA/.test(c));
+  // First child-ward hit warns once; second hit stays silent and diegetic
+  triggerChildWard(ctx, boss);
+  assert.equal(boss.choirChildWarnedOnce, true);
+  const wardBanner = (boss as BossState).choirStatusBanner;
+  assert.equal(wardBanner?.text, 'Al niño no. A los aros.');
+  boss.choirStatusBanner = undefined;
+  triggerChildWard(ctx, boss);
+  assert.equal(boss.choirStatusBanner, undefined, 'child warning only shows once');
 });
 
 test('The Moon Child: two scenes gate the Coro, Melchor guards the empty cradle, and the boy wakes after', () => {
@@ -572,11 +582,11 @@ test('Coro renderer: balanced canvas state in every phase, an empty cradle is dr
   // Sleeping: the boy in his dome
   const sleeping = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
   assert.ok(render(sleeping).counts.ellipse! >= 2);
-  // Verse and coda: every hazard and ally drawn, still balanced, no gamey label
+  // Verse and coda: every hazard and ally drawn, still balanced, no tutorial clutter or gamey label
   ctx.boss = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
   startMoonChoirFight(ctx, true);
   const verse = render(ctx.boss!);
-  assert.ok(verse.texts.includes('Golpea los aros cuando brillen'));
+  assert.ok(!verse.texts.some((t) => /FASE|CODA|ATACA|Golpea los aros/.test(t)), `clean diegetic verse: ${verse.texts.join(' | ')}`);
   const coda = ctx.boss!;
   coda.phase = 2;
   coda.move = 'mcCodaRings';
@@ -584,6 +594,13 @@ test('Coro renderer: balanced canvas state in every phase, an empty cradle is dr
   coda.choirBerceuseActive = true;
   coda.choirBerceuseProgress = 0.4;
   coda.choirBerceuseRing = { x: 700, y: 690 };
+  coda.choirBerceuseKnot = { x: 830, y: 620 };
+  coda.choirPentagram = { active: true, timer: 1, telegraph: 0.4, ys: [640, 690, 740, 790, 840], gaps: [{ x: 400, w: 140 }, { x: 1200, w: 140 }] };
+  coda.choirLensBeam = { active: true, x: 960, dir: 1, speed: 320, telegraph: 0.2, timer: 1.5 };
+  coda.choirMelchorAnchor = { x: 320, y: 540, active: true };
+  coda.choirEchoes = ['voice', 'step', 'silence'];
+  coda.choirEchoFlashTimer = 0.8;
+  coda.choirBrokenCables = 2;
   coda.choirShieldOpen = true;
   coda.choirMelchor!.cutting = true;
   coda.choirTelegraphLanes = [{ x: 300, w: 58, timer: 0.5, maxTimer: 1 }];
@@ -593,14 +610,53 @@ test('Coro renderer: balanced canvas state in every phase, an empty cradle is dr
   spawnCutForTest(coda);
   const c = render(coda);
   assert.ok(!c.texts.some((t) => /FASE|CODA|ATACA|CORTANDO/.test(t)), `no gamey label in the coda: ${c.texts.join(' | ')}`);
-  coda.choirStatusBanner = { text: 'Cable cortado', timer: 1 };
-  assert.deepEqual(render(coda).texts, ['Cable cortado'], 'the coda carries its cue, in the world voice');
+  // Single first-time ward cue renders cleanly in the world voice
+  coda.choirStatusBanner = { text: 'Al niño no. A los aros.', timer: 1 };
+  assert.deepEqual(render(coda).texts, ['Al niño no. A los aros.']);
   // Broken and gone
   coda.move = 'mcBroken';
+  coda.choirCradleDropY = 85;
   render(coda);
   coda.defeated = true;
   const gone = render(coda);
   assert.equal(gone.counts.ellipse, 1, 'the cradle is empty once the boy has woken');
+});
+
+test('Lunar East rework: Echo HP payoff, Diapasón Berceuse synergy, progressive cables, new enemies & shortcuts', () => {
+  const b = createBossState(WORLD_ROOMS.ocular_mayor, false)!;
+  const fullHp = b.maxHp;
+  const ctx = makeStubCtx({
+    boss: b,
+    echoVoice: true,
+    echoStep: true,
+    echoSilence: true,
+    collectedPickups: new Set(['pickup_relic_diapason']),
+  });
+  startMoonChoirFight(ctx, true);
+  assert.deepEqual(b.choirEchoes, ['voice', 'step', 'silence']);
+  assert.equal(b.choirHasDiapason, true);
+  assert.ok(b.hp < fullHp, '3 gathered Echoes weaken the Coro opening hold');
+  assert.equal(b.hp, fullHp - Math.round(fullHp * 0.18));
+
+  // Diapasón snaps the Berceuse thread in 1 hit
+  b.choirBerceuseActive = true;
+  b.choirBerceuseHits = 0;
+  b.choirBerceuseOriginId = b.choirNodes![0].id;
+  assert.equal(interruptBerceuse(ctx, b), true, 'Diapasón breaks Berceuse in one strike');
+
+  // Progressive cable breaking every 25% HP lost
+  damageMoonChoirNode(ctx, b, b.choirNodes![0].id, Math.round(fullHp * 0.35));
+  assert.ok((b.choirBrokenCables ?? 0) >= 2, 'snaps master tension cables as HP drops');
+
+  // New Lunar East rooms have themed enemies, moonWalkways, lunarLecterns, and shortcuts
+  assert.ok(WORLD_ROOMS.barrio_cuerdas.enemies.some((e) => e.kind === 'loomAutomaton'));
+  assert.ok(WORLD_ROOMS.barrio_cuerdas.enemies.some((e) => e.kind === 'prismaticSentinel'));
+  assert.ok(WORLD_ROOMS.escalera_vigilia.enemies.some((e) => e.kind === 'tuningMoth'));
+  assert.ok(WORLD_ROOMS.escalera_vigilia.gates.some((g) => g.id === 'gate_vigilia_shortcut'));
+  assert.ok(WORLD_ROOMS.barrio_cuerdas.doors?.some((d) => d.id === 'door_cuerdas_to_embarcadero'));
+  assert.ok(WORLD_ROOMS.embarcadero_hundido.doors?.some((d) => d.id === 'door_embarcadero_to_cuerdas'));
+  assert.ok(WORLD_ROOMS.barrio_cuerdas.platforms.some((p) => p.kind === 'moonWalkway'));
+  assert.ok(WORLD_ROOMS.taller_hilos.loreTablets.some((t) => t.kind === 'lunarLectern'));
 });
 
 function spawnCutForTest(boss: BossState): void {
@@ -609,3 +665,261 @@ function spawnCutForTest(boss: BossState): void {
     { id: 'cut2', x: 960, y: 555, radius: 40, maxRadius: 960, speed: 310, telegraphTimer: 0.2, maxTelegraph: 0.35, seedAngle: 0, bandHalfWidth: 16 },
   ];
 }
+
+test('Lunar enemies: loomAutomaton cuttable tripwire, tuningMoth sonicCrescent deflection, prismaticSentinel mirror counter & pogo shatter', () => {
+  // 1. loomAutomaton stretches a cuttable silver tripwire that snaps cleanly when slashed
+  {
+    const player = createInitialPlayer(640, 700);
+    const loom: EnemyState = {
+      id: 'loom_test',
+      kind: 'loomAutomaton',
+      x: 520,
+      y: 720,
+      w: 42,
+      h: 34,
+      vx: 0,
+      vy: 0,
+      originX: 520,
+      originY: 720,
+      patrolMinX: 300,
+      patrolMaxX: 800,
+      facing: 1,
+      hp: 50,
+      maxHp: 50,
+      state: 'patrol',
+      stateTimer: 0,
+      hitFlashTimer: 0,
+      animTime: 0,
+      knockVx: 0,
+      knockVy: 0,
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+    };
+    const ctx = makeStubCtx({ room: WORLD_ROOMS.barrio_cuerdas, player, enemies: [loom] });
+    updateEnemies(ctx, 0.02);
+    assert.equal(loom.state, 'telegraph');
+    assert.equal(loom.tetherActive, true);
+    // Advance telegraph so the automaton backs away (~60px) and stretches the wire
+    for (let i = 0; i < 28; i++) updateEnemies(ctx, 0.02);
+    // Stand just left of the anchor stake and slash right across the wire clear of the body
+    player.x = (loom.tetherX ?? 541) - player.w - 4;
+    player.y = loom.y - 8;
+    player.slashTimer = 0.1;
+    player.slashDir = 'right';
+    player.slashHitIds = new Set();
+    resolveSlashHits(ctx);
+    assert.equal(loom.tetherActive, false, 'slashing the tripwire severs it');
+    assert.equal(loom.hp, 36, 'snapping the wire deals 14 recoil damage');
+    assert.ok((loom.stunTimer ?? 0) > 1.0, 'severing the thread stuns the automaton');
+  }
+
+  // 2. tuningMoth fires twin parryable sonicCrescent blades that deflect toward the moth
+  {
+    const player = createInitialPlayer(800, 560);
+    const moth: EnemyState = {
+      id: 'moth_test',
+      kind: 'tuningMoth',
+      x: 560,
+      y: 520,
+      w: 40,
+      h: 32,
+      vx: 0,
+      vy: 0,
+      originX: 560,
+      originY: 520,
+      patrolMinX: 350,
+      patrolMaxX: 850,
+      facing: 1,
+      hp: 38,
+      maxHp: 38,
+      state: 'patrol',
+      stateTimer: 0,
+      hitFlashTimer: 0,
+      animTime: 0,
+      knockVx: 0,
+      knockVy: 0,
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+      subStep: 0,
+    };
+    const ctx = makeStubCtx({ room: WORLD_ROOMS.escalera_vigilia, player, enemies: [moth] });
+    updateEnemies(ctx, 0.02);
+    assert.equal(moth.state, 'telegraph');
+    for (let i = 0; i < 30; i++) updateEnemies(ctx, 0.02);
+    const crescents = ctx.projectiles.filter((pr) => pr.style === 'sonicCrescent');
+    assert.equal(crescents.length, 2, 'tuningMoth fires twin sonicCrescent blades');
+    assert.equal(crescents[0].parryable, true);
+    assert.equal(crescents[0].ownerId, 'moth_test');
+
+    // Parry one crescent back toward the moth
+    crescents[0].x = player.x + player.w + 18;
+    crescents[0].y = player.y + 18;
+    player.slashTimer = 0.1;
+    player.slashDir = 'right';
+    player.slashHitIds = new Set();
+    resolveSlashHits(ctx);
+    assert.equal(crescents[0].deflected, true);
+    assert.equal(crescents[0].fromPlayer, true);
+    assert.equal(crescents[0].damage, 28);
+  }
+
+  // 3. prismaticSentinel charges mirror on frontal hit, shoots prismOrbs, and takes pogo crit/stun
+  {
+    const player = createInitialPlayer(640, 686);
+    const sentinel: EnemyState = {
+      id: 'prism_test',
+      kind: 'prismaticSentinel',
+      x: 580,
+      y: 694,
+      w: 48,
+      h: 46,
+      vx: 0,
+      vy: 0,
+      originX: 580,
+      originY: 694,
+      patrolMinX: 400,
+      patrolMaxX: 800,
+      facing: 1,
+      hp: 64,
+      maxHp: 64,
+      state: 'patrol',
+      stateTimer: 1.0,
+      hitFlashTimer: 0,
+      animTime: 0,
+      knockVx: 0,
+      knockVy: 0,
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+    };
+    const ctx = makeStubCtx({ room: WORLD_ROOMS.barrio_cuerdas, player, enemies: [sentinel] });
+    player.slashTimer = 0.1;
+    player.slashDir = 'left';
+    player.slashHitIds = new Set();
+    resolveSlashHits(ctx);
+    assert.equal(sentinel.hp, 64, 'frontal lunar-glass shield blocks slash damage');
+    assert.equal(sentinel.mirrorCharge, 1, 'blocking charges the concave prism');
+    assert.equal(sentinel.state, 'telegraph', 'blocked hit cues prismatic counter-volley');
+
+    for (let i = 0; i < 24; i++) updateEnemies(ctx, 0.02);
+    const orbs = ctx.projectiles.filter((pr) => pr.style === 'prismOrb');
+    assert.equal(orbs.length, 3, 'fires 3 refracted prismOrbs');
+    const centerOrb = orbs.find((o) => o.parryable)!;
+    assert.ok(centerOrb, 'center prismOrb is parryable');
+
+    // Deflect center orb cleanly into the sentinel via updateProjectiles
+    centerOrb.deflected = true;
+    centerOrb.fromPlayer = true;
+    centerOrb.damage = 28;
+    centerOrb.x = sentinel.x + sentinel.w * 0.5;
+    centerOrb.y = sentinel.y + sentinel.h * 0.5;
+    centerOrb.vx = 0;
+    centerOrb.vy = 0;
+    updateProjectiles(ctx, 1 / 60);
+    assert.equal(sentinel.hp, 64 - Math.round(28 * 1.45), 'reflected prismOrb shatters for 1.45x damage');
+    assert.ok((sentinel.stunTimer ?? 0) >= 0.9, 'reflected prismOrb stuns the sentinel');
+
+    // Pogo slash from above deals 1.4x crit and cracks dorsal prism
+    sentinel.stunTimer = 0;
+    const hpBeforePogo = sentinel.hp;
+    player.x = sentinel.x + 8;
+    player.y = sentinel.y - player.h - 4;
+    player.slashTimer = 0.1;
+    player.slashDir = 'down';
+    player.slashHitIds = new Set();
+    resolveSlashHits(ctx);
+    assert.equal(sentinel.hp, hpBeforePogo - Math.round(player.nailDamage * 1.4));
+    assert.ok((sentinel.stunTimer ?? 0) >= 0.8);
+  }
+});
+
+test('Lunar East removes Atalaya bells, adds parkour routes, and gates Escalera de Vigilia behind 3-node harmonic pogo', () => {
+  const lunarEastIds = [
+    'barrio_cuerdas',
+    'taller_hilos',
+    'escalera_vigilia',
+    'celda_oyentes',
+    'ocular_mayor',
+    'embarcadero_hundido',
+  ] as const;
+
+  for (const id of lunarEastIds) {
+    assert.equal(WORLD_ROOMS[id].bells?.length ?? 0, 0, `${id} must not contain Sacred Bells from La Atalaya`);
+  }
+
+  // Parkour courses in Barrio de las Cuerdas and Escalera de Vigilia
+  assert.ok((WORLD_ROOMS.barrio_cuerdas.pogoNodes?.length ?? 0) >= 3, 'barrio_cuerdas has suspended pogo parkour nodes');
+  assert.ok(WORLD_ROOMS.barrio_cuerdas.platforms.some((p) => p.crumble), 'barrio_cuerdas includes crumbling cable spans');
+  assert.ok((WORLD_ROOMS.barrio_cuerdas.bouncePads?.length ?? 0) >= 1, 'barrio_cuerdas includes lunar wire spring pads');
+
+  const escalera = WORLD_ROOMS.escalera_vigilia;
+  const circuitNodes = (escalera.pogoNodes ?? []).filter((n) => n.circuitId === 'vigilia_circuit');
+  assert.equal(circuitNodes.length, 3, 'escalera_vigilia requires 3 harmonic circuit pogo nodes');
+  const sealGate = escalera.gates.find((g) => g.id === 'gate_vigilia_pogo');
+  assert.ok(sealGate && sealGate.variant === 'harmonicSeal' && sealGate.circuitId === 'vigilia_circuit');
+
+  const openedGates = new Set<string>();
+  assert.ok(
+    getSolidRectsForRoom(escalera, new Set(), openedGates).some((r) => r.x === sealGate.x && r.y === sealGate.y),
+    'harmonicSeal gate is solid before harmonizing its pogo circuit'
+  );
+
+  // Standing directly next to the harmonicSeal gate must NOT expose a manual [E] lever prompt
+  const player = createInitialPlayer(sealGate.x - 16, sealGate.y + sealGate.h - 54);
+  const pogoNodeStates: ControllerContext['pogoNodeStates'] = {};
+  for (const node of escalera.pogoNodes ?? []) {
+    pogoNodeStates[node.id] = { x: node.x, y: node.y, bounce: 0, activeTimer: 0 };
+  }
+  const ctx = makeStubCtx({
+    room: escalera,
+    player,
+    openedGates,
+    pogoNodeStates,
+  });
+  updateInteractables(ctx);
+  assert.equal(ctx.nearbyInteractable, null, 'harmonicSeal gate cannot be opened by lever interaction');
+
+  // Sideways slash on a Diapasón only clinks copper — no vertical launch and no circuit activation
+  const firstNode = circuitNodes[0];
+  player.x = firstNode.x - player.w - 18;
+  player.y = firstNode.y - player.h * 0.5;
+  player.vy = 120;
+  player.doubleJumpUsed = true;
+  player.airDashesUsed = 1;
+  player.slashTimer = 0.1;
+  player.slashDir = 'right';
+  player.slashHitIds = new Set();
+  resolveSlashHits(ctx);
+  assert.equal(player.vy, 120, 'non-downward slash must not pogo-launch the player');
+  assert.equal(pogoNodeStates[firstNode.id].activeTimer, 0, 'non-downward slash must not ignite the harmonic circuit');
+
+  // Down-slash pogo over each of the 3 circuit nodes restores air mobility and opens gate_vigilia_pogo on the 3rd
+  circuitNodes.forEach((node, idx) => {
+    player.x = node.x - player.w * 0.5;
+    player.y = node.y - player.h - 8;
+    player.vy = 200;
+    player.doubleJumpUsed = true;
+    player.airDashesUsed = 1;
+    player.slashTimer = 0.1;
+    player.slashDir = 'down';
+    player.slashHitIds = new Set();
+    resolveSlashHits(ctx);
+    assert.ok(player.vy <= -670, `down-slash on ${node.id} launches player upward`);
+    assert.equal(player.doubleJumpUsed, false, 'pogo refreshes double jump');
+    assert.equal(player.airDashesUsed, 0, 'pogo refreshes air dash');
+    assert.ok(pogoNodeStates[node.id].activeTimer > 0, `${node.id} activates when pogoed`);
+    if (idx < circuitNodes.length - 1) {
+      assert.equal(openedGates.has('gate_vigilia_pogo'), false, 'gate remains sealed until all 3 nodes are lit');
+    }
+  });
+
+  assert.equal(openedGates.has('gate_vigilia_pogo'), true, 'harmonizing all 3 pogo nodes opens gate_vigilia_pogo');
+  assert.equal(
+    getSolidRectsForRoom(escalera, new Set(), openedGates).some((r) => r.x === sealGate.x && r.y === sealGate.y),
+    false,
+    'gate_vigilia_pogo stops blocking once its pogo circuit is complete'
+  );
+});
+

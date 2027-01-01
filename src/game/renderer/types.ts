@@ -8,6 +8,7 @@ import type {
   NpcAnimState,
   Particle,
   PlayerState,
+  PogoNodeRuntimeState,
   ProjectileState,
   RoomDef,
   StarmakerChoice,
@@ -97,6 +98,7 @@ export interface RenderState {
   bellStates?: Record<string, BellRuntimeState>;
   crumbleStates?: Record<string, CrumbleRuntimeState>;
   bounceStates?: Record<string, BouncePadRuntimeState>;
+  pogoNodeStates?: Record<string, PogoNodeRuntimeState>;
   /** Persisted flags (talkedNpcs); gates NPCs with `requiresFlag` */
   npcFlags?: Set<string>;
   /** True while the merchant's shop panel is open */

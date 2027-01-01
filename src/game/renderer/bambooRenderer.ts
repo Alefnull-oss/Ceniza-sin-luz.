@@ -534,6 +534,93 @@ export function drawBambooBouncePads(
     const baseY = pad.y + 22;
 
     ctx.save();
+    if (pad.kind === 'lunarWire') {
+      // Ornate bolted stone-and-brass tension bollards, coiled copper dampers, and vibrating standing-wave harmonic wire
+      const vib = compress > 0.01 ? Math.sin(state.time * 58) * compress * 12 : Math.sin(state.time * 5.2 + pad.x) * 1.4;
+      const wireY = pad.y + 8 + bounceDip;
+      drawGlow(ctx, 'silver', cx, wireY, 72 + compress * 40, 0.32 + compress * 0.36);
+
+      // Left & right bolted basalt & riveted brass tension bollards + coiled springs
+      for (const side of [-1, 1] as const) {
+        const bx = side < 0 ? pad.x - 5 : pad.x + pad.w - 9;
+        const springX = side < 0 ? pad.x + 9 : pad.x + pad.w - 15;
+        ctx.fillStyle = '#1b2232';
+        ctx.strokeStyle = '#df9e5a';
+        ctx.lineWidth = 2;
+        ctx.fillRect(bx, pad.y - 1, 14, 22);
+        ctx.strokeRect(bx, pad.y - 1, 14, 22);
+        // Brass top acorn finial & mounting flange
+        ctx.fillStyle = '#c98c52';
+        ctx.beginPath();
+        ctx.arc(bx + 7, pad.y - 2, 4.2, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(bx - 2, pad.y + 18, 18, 4);
+
+        // Coiled copper damper spring
+        ctx.strokeStyle = '#e3b06b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let k = 0; k <= 3; k++) {
+          const sx = springX + k * 2;
+          const sy = pad.y + 6 + (k % 2 === 0 ? 0 : 7);
+          if (k === 0) ctx.moveTo(sx, pad.y + 9);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+
+      // Outer luminous harmonic standing-wave aura (3-node sine shimmer)
+      ctx.strokeStyle = 'rgba(138, 224, 255, 0.45)';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(pad.x + 12, pad.y + 10);
+      ctx.quadraticCurveTo(cx, wireY + vib, pad.x + pad.w - 12, pad.y + 10);
+      ctx.stroke();
+
+      // Secondary braided silver filament + core taut cord
+      ctx.strokeStyle = 'rgba(182, 236, 255, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const segs = 10;
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const sx = pad.x + 12 + u * (pad.w - 24);
+        const sag = 4 * u * (1 - u) * (wireY + vib - (pad.y + 10));
+        const wave = Math.sin(u * Math.PI * 3) * (1.8 + compress * 6) * Math.sin(state.time * 24);
+        if (i === 0) ctx.moveTo(sx, pad.y + 10);
+        else ctx.lineTo(sx, pad.y + 10 + sag + wave);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f2f9ff';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(pad.x + 12, pad.y + 10);
+      ctx.quadraticCurveTo(cx, wireY + vib, pad.x + pad.w - 12, pad.y + 10);
+      ctx.stroke();
+
+      // Harmonic glowing pitch nodes + central brass fret clasp & upward chevron cue
+      for (const u of [0.25, 0.5, 0.75]) {
+        const nx = pad.x + 12 + u * (pad.w - 24);
+        const ny = (1 - u) * (1 - u) * (pad.y + 10) + 2 * (1 - u) * u * (wireY + vib) + u * u * (pad.y + 10);
+        ctx.fillStyle = u === 0.5 ? '#df9e5a' : '#bfeaff';
+        ctx.beginPath();
+        ctx.arc(nx, ny, u === 0.5 ? 4.4 : 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const glowA = 0.65 + Math.sin(state.time * 4.5 + pad.x) * 0.25;
+      ctx.strokeStyle = `rgba(218, 244, 255, ${glowA})`;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, wireY - 9);
+      ctx.lineTo(cx, wireY - 15);
+      ctx.lineTo(cx + 8, wireY - 9);
+      ctx.stroke();
+
+      ctx.restore();
+      continue;
+    }
+
     drawGlow(ctx, 'silver', cx, pad.y + 4, 48 + compress * 26, 0.24 + compress * 0.28);
 
     // Side coiled hemp tension anchors

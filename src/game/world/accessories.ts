@@ -224,9 +224,13 @@ export function naureisDroppedFor(kind: string): number {
       return 2 + Math.floor(Math.random() * 3);
     case 'shieldAnt':
     case 'moonAcolyte':
+    case 'loomAutomaton':
       return 3 + Math.floor(Math.random() * 3);
+    case 'tuningMoth':
+      return 2 + Math.floor(Math.random() * 3);
     case 'crimsonBrute':
     case 'crystalScarab':
+    case 'prismaticSentinel':
       return 5 + Math.floor(Math.random() * 4);
     default:
       return 0;

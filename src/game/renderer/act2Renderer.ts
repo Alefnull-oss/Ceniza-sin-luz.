@@ -1652,6 +1652,480 @@ export function drawAct2Enemy(
     return true;
   }
 
+  if (e.kind === 'loomAutomaton') {
+    // Expressive articulated brass-and-ivory weaver automaton with 2-jointed legs,
+    // snapping shuttle pincers, ratcheted bobbin abdomen & vibrating cuttable silver tripwire (`w: 42, h: 34`)
+    const whip = e.state === 'attack';
+    const pull = telegraph;
+    const stun = (e.stunTimer ?? 0) > 0;
+    const crouch = pull ? 4.5 : stun ? 6.5 : 0;
+    const bodyPitch = pull ? -0.22 : whip ? 0.16 : stun ? 0.24 : Math.sin(e.animTime * 4.5) * 0.03;
+
+    // World-space stretched silver tripwire & anchored floor stake (visually legible & cuttable!)
+    if (e.tetherActive && e.tetherX !== undefined && e.tetherY !== undefined) {
+      const rx = e.tetherX - (e.x + e.w * 0.5);
+      const ry = e.tetherY - (e.y + e.h * 0.5);
+      const snareHot = (e.snareTimer ?? 0) > 0;
+      const strum = Math.sin(e.animTime * 46) * (pull ? 2.6 : snareHot ? 3.4 : 1.2);
+      const midX = rx * 0.5;
+      const midY = ry * 0.5 + strum;
+
+      // Outer filament glow + taut core + warning tension beads
+      ctx.strokeStyle = snareHot ? 'rgba(255, 214, 110, 0.42)' : 'rgba(143, 212, 250, 0.38)';
+      ctx.lineWidth = snareHot ? 7 : 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(midX, midY, rx, ry);
+      ctx.stroke();
+
+      ctx.strokeStyle = snareHot ? '#ffe89e' : '#e6f6ff';
+      ctx.lineWidth = snareHot ? 2.8 : 2.1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(midX, midY, rx, ry);
+      ctx.stroke();
+
+      for (const u of [0.33, 0.67]) {
+        const bx = 2 * (1 - u) * u * midX + u * u * rx;
+        const by = 2 * (1 - u) * u * midY + u * u * ry;
+        ctx.fillStyle = snareHot ? '#ffd97a' : '#8fd4fa';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Anchored copper piton stake hammered into ground
+      ctx.fillStyle = '#242b3c';
+      ctx.strokeStyle = '#df9e5a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(rx - 5, ry - 8);
+      ctx.lineTo(rx + 5, ry - 8);
+      ctx.lineTo(rx, ry + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.scale(e.facing, 1);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.beginPath();
+    ctx.ellipse(0, 17, 20, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!flash) drawGlow(ctx, pull ? 'amber' : 'silver', 0, -2, pull ? 46 : 30, pull ? 0.56 : 0.25);
+
+    // 4 multi-jointed 2-bone brass arachnid legs (femur up -> riveted brass knee -> needle foot on ground)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const side of [-1, 1] as const) {
+      for (let li = 0; li < 2; li++) {
+        const phase = e.animTime * (whip ? 24 : pull ? 16 : 9) + li * 2.2 + (side < 0 ? 0 : Math.PI * 0.7);
+        const stride = stun ? 0 : Math.sin(phase) * (whip ? 7 : 4.5);
+        const lift = stun ? 0 : Math.max(0, -Math.cos(phase)) * (whip ? 5 : 3);
+        const hipX = side * (8 + li * 4);
+        const hipY = 1 + crouch * 0.5;
+        const kneeX = side * (19 + li * 5) + stride * 0.3;
+        const kneeY = -10 + crouch * 0.7 - li * 2 - lift * 0.5;
+        const footX = side * (22 + li * 5) + stride;
+        const footY = 17 - lift;
+
+        ctx.strokeStyle = flash ? '#fff' : '#1b2231';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(hipX, hipY);
+        ctx.lineTo(kneeX, kneeY);
+        ctx.lineTo(footX, footY);
+        ctx.stroke();
+
+        ctx.strokeStyle = flash ? '#fff' : '#c98c52';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Brass knee hinge rivet
+        if (!flash) {
+          ctx.fillStyle = '#ffe2ab';
+          ctx.beginPath();
+          ctx.arc(kneeX, kneeY, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Pitch & squash chassis rig
+    ctx.translate(0, crouch);
+    ctx.rotate(bodyPitch);
+    if (pull) ctx.scale(1.1, 0.9);
+    else if (whip) ctx.scale(1.15, 0.87);
+
+    // Segmented armored copper & ivory rear abdomen housing filament spool
+    ctx.fillStyle = flash ? '#fff' : '#252d3f';
+    ctx.strokeStyle = '#df9e5a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(-9, -3, 12, 10, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Geared silver bobbin spinning atop abdomen
+    ctx.save();
+    ctx.translate(-9, -14);
+    ctx.rotate(stun ? 0 : e.animTime * (pull ? 15 : whip ? 22 : 4.2));
+    ctx.fillStyle = flash ? '#fff' : '#1b2232';
+    ctx.strokeStyle = '#df9e5a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = pull ? '#ffe49e' : '#9fe2ff';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * -6.5, Math.sin(a) * -6.5);
+      ctx.lineTo(Math.cos(a) * 6.5, Math.sin(a) * 6.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Ivory porcelain thorax shield
+    const bodyG = ctx.createLinearGradient(-4, -12, 14, 10);
+    bodyG.addColorStop(0, flash ? '#fff' : '#f0ebe1');
+    bodyG.addColorStop(1, flash ? '#fff' : '#aba496');
+    ctx.fillStyle = bodyG;
+    ctx.strokeStyle = '#181e2c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(5, -1, 13, 10.5, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Articulated copper shuttle pincers snapping in front!
+    const snap = stun ? 0.35 : pull ? 0.45 : whip ? -0.15 : Math.sin(e.animTime * 8) * 0.1;
+    if (!flash) {
+      for (const s of [-1, 1] as const) {
+        ctx.save();
+        ctx.translate(15, 2);
+        ctx.rotate(s * (0.3 + snap));
+        ctx.fillStyle = '#c98c52';
+        ctx.strokeStyle = '#181e2c';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.quadraticCurveTo(10, -s * 5, 13, 0);
+        ctx.lineTo(0, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Glowing optical visor eye + crimson fuel vial accent
+    ctx.fillStyle = flash ? '#fff' : stun ? '#5f738e' : pull ? '#ffd97a' : '#8ad6ff';
+    ctx.beginPath();
+    ctx.arc(11, -3, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    if (!flash) {
+      ctx.fillStyle = '#ff4b5e';
+      ctx.fillRect(-3, -6, 3.5, 8);
+    }
+
+    // Dizzy stars when thread is cut & automaton stunned
+    if (stun && !flash) {
+      for (let k = 0; k < 3; k++) {
+        const a = e.animTime * 5.2 + (k * Math.PI * 2) / 3;
+        ctx.fillStyle = '#ffe89c';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 14, -22 + Math.sin(a) * 4, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return true;
+  }
+
+  if (e.kind === 'tuningMoth') {
+    // Expressive banking lunar resonance moth with split-prong tuning-fork wings,
+    // holographic wing membranes, segmented silk tail & feathered antennae (`w: 40, h: 32`)
+    const stun = (e.stunTimer ?? 0) > 0;
+    const dive = e.state === 'attack';
+    const flapSpeed = stun ? 3.5 : telegraph ? 38 : dive ? 28 : 16;
+    const flap = Math.sin(e.animTime * flapSpeed);
+    const tilt = stun ? Math.sin(e.animTime * 8) * 0.25 : (e.tiltAngle ?? 0);
+
+    ctx.save();
+    ctx.scale(e.facing, 1);
+    ctx.rotate(tilt * e.facing);
+
+    if (!flash) drawGlow(ctx, telegraph ? 'amber' : 'silver', 0, 0, telegraph ? 52 : 34, telegraph ? 0.58 : 0.3);
+
+    // Expanding standing-wave acoustic ring during telegraph charge
+    if (telegraph && !flash) {
+      const waveR = 18 + ((e.animTime * 48) % 24);
+      ctx.strokeStyle = `rgba(255, 224, 152, ${Math.max(0.15, 1 - (waveR - 18) / 24)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Twin vibrating split-prong steel tuning-fork wings with translucent iridescent membranes & afterimage trails
+    for (const side of [-1, 1] as const) {
+      ctx.save();
+      ctx.rotate(side * (0.26 + flap * 0.48));
+      // Translucent shimmering resonance membrane
+      ctx.fillStyle = flash ? '#fff' : telegraph ? 'rgba(255, 222, 138, 0.32)' : 'rgba(155, 226, 255, 0.28)';
+      ctx.strokeStyle = flash ? '#fff' : 'rgba(218, 244, 255, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -2);
+      ctx.quadraticCurveTo(side * 16, -24, side * 26, -16);
+      ctx.quadraticCurveTo(side * 22, -4, 0, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Split tuning-fork metallic tines
+      ctx.strokeStyle = flash ? '#fff' : stun ? '#7f93ad' : '#e4f3ff';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(side * 10, -16, side * 19, -22);
+      ctx.moveTo(side * 7, -9);
+      ctx.quadraticCurveTo(side * 18, -11, side * 25, -14);
+      ctx.stroke();
+
+      // Brass wing-node jewel
+      if (!flash) {
+        ctx.fillStyle = telegraph ? '#ffd97a' : '#df9e5a';
+        ctx.beginPath();
+        ctx.arc(side * 15, -12, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Articulated 3-segment curved silk abdomen trailing smoothly with flutter
+    const tailWag = Math.sin(e.animTime * 9) * 2.4;
+    if (!flash) {
+      for (let seg = 2; seg >= 0; seg--) {
+        const sx = -7 - seg * 4.5;
+        const sy = 3 + seg * 1.6 + tailWag * (seg * 0.35);
+        ctx.fillStyle = seg % 2 === 0 ? '#243044' : '#d8d2c6';
+        ctx.strokeStyle = '#181e2c';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 5.2 - seg * 0.8, 4 - seg * 0.6, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Slender ivory & brushed-copper thorax
+    const bodyG = ctx.createRadialGradient(2, -1, 2, 0, 1, 11);
+    bodyG.addColorStop(0, flash ? '#fff' : '#f4efe6');
+    bodyG.addColorStop(1, flash ? '#fff' : '#a8a296');
+    ctx.fillStyle = bodyG;
+    ctx.strokeStyle = '#1c2232';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(2, 1, 9.5, 6.8, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#df9e5a';
+    ctx.fillRect(-1, -5, 5, 11);
+
+    // Feathered crescent antennae reacting to airflow
+    if (!flash) {
+      const antFlutter = Math.sin(e.animTime * 12) * 2;
+      ctx.strokeStyle = '#cfe4f8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(8, -4);
+      ctx.quadraticCurveTo(15, -13 + antFlutter, 20, -14 + antFlutter);
+      ctx.moveTo(9, -1);
+      ctx.quadraticCurveTo(16, -7 - antFlutter, 21, -7 - antFlutter);
+      ctx.stroke();
+    }
+
+    // Large faceted optic eye
+    ctx.fillStyle = stun ? '#6c809e' : telegraph ? '#ffd97a' : '#8ad6ff';
+    ctx.beginPath();
+    ctx.arc(8, 0, 3.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dizzy stars orbiting head when grounded/stunned by sacred bell
+    if (stun && !flash) {
+      for (let k = 0; k < 3; k++) {
+        const a = e.animTime * 5.5 + (k * Math.PI * 2) / 3;
+        ctx.fillStyle = '#ffe89c';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 14, -14 + Math.sin(a) * 4, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return true;
+  }
+
+  if (e.kind === 'prismaticSentinel') {
+    // Articulated hydraulic beetle-golem with rotating dorsal crystal prism core and
+    // swivel-arm concave lunar-glass counter-mirror shield (`w: 48, h: 46`)
+    const lunge = e.state === 'attack';
+    const stun = (e.stunTimer ?? 0) > 0;
+    const vuln = e.state === 'recover' || stun;
+    const charge = e.mirrorCharge ?? 0;
+    const shieldLit = telegraph || charge > 0;
+    const braceCrouch = telegraph ? 3.5 : vuln ? 4.5 : 0;
+
+    ctx.save();
+    ctx.scale(e.facing, 1);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.44)';
+    ctx.beginPath();
+    ctx.ellipse(0, 22, 24, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!flash) {
+      drawGlow(ctx, shieldLit ? 'amber' : 'silver', 6, -2, shieldLit ? 58 : 36, shieldLit ? 0.62 : 0.28);
+    }
+
+    // 4 heavy hydraulic brass piston legs (2-segment articulated struts)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const lx of [-15, -5, 7]) {
+      const phase = e.animTime * (lunge ? 20 : 7) + lx * 0.4;
+      const step = stun || telegraph ? 0 : Math.sin(phase) * 4.5;
+      const lift = stun || telegraph ? 0 : Math.max(0, -Math.cos(phase)) * 3.5;
+      const kneeX = lx - 2 + step * 0.4;
+      const kneeY = 14 + braceCrouch * 0.4 - lift * 0.5;
+      const footX = lx + step;
+      const footY = 22 - lift;
+      ctx.strokeStyle = flash ? '#fff' : '#181e2c';
+      ctx.lineWidth = 4.8;
+      ctx.beginPath();
+      ctx.moveTo(lx, 7 + braceCrouch);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, footY);
+      ctx.stroke();
+      ctx.strokeStyle = flash ? '#fff' : '#b5794a';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+
+    ctx.translate(0, braceCrouch);
+
+    // Exposed glowing faceted dorsal prism core perched atop the spine (critical weakpoint for Pogo!)
+    const crystalColor = flash ? '#fff' : stun ? '#ff7c88' : charge > 0 ? '#ffe49e' : '#8ce4ff';
+    ctx.save();
+    ctx.translate(-3, -18);
+    ctx.rotate(stun ? -0.35 : Math.sin(e.animTime * 3.2) * 0.14);
+    ctx.fillStyle = crystalColor;
+    ctx.strokeStyle = '#eef8ff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(9, -2);
+    ctx.lineTo(0, 7);
+    ctx.lineTo(-9, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Heavy armored graphite carapace with exposed rear power cell
+    const hullG = ctx.createRadialGradient(-2, -4, 4, -4, 0, 20);
+    hullG.addColorStop(0, flash ? '#fff' : '#323d56');
+    hullG.addColorStop(1, flash ? '#fff' : '#141926');
+    ctx.fillStyle = hullG;
+    ctx.strokeStyle = '#df9e5a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(-4, 0, 18, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing vulnerable rear power cell (critical weakpoint when flanking behind!)
+    ctx.fillStyle = flash ? '#fff' : vuln || !telegraph ? '#ffd97a' : '#8ad6ff';
+    ctx.strokeStyle = '#181e2c';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-19, -2, 5.5, 9.5, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Articulated brass boom arm supporting the concave lunar-glass counter-mirror shield
+    ctx.strokeStyle = flash ? '#fff' : '#c98c52';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(6, -4);
+    ctx.lineTo(vuln ? 10 : 17, vuln ? 4 : -1);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(vuln ? 11 : 18, vuln ? 5 : -1);
+    ctx.rotate(vuln ? 0.42 : telegraph ? -0.06 : 0);
+    const sg = ctx.createLinearGradient(-4, -22, 12, 22);
+    sg.addColorStop(0, '#f4faff');
+    sg.addColorStop(0.45, charge > 0 ? '#ffe5a8' : '#a4deff');
+    sg.addColorStop(1, '#3b5878');
+    ctx.fillStyle = flash ? '#fff' : sg;
+    ctx.strokeStyle = shieldLit ? '#ffd97a' : '#e9e4da';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, -Math.PI * 0.46, Math.PI * 0.46);
+    ctx.quadraticCurveTo(6, 0, Math.cos(-Math.PI * 0.46) * 21, Math.sin(-Math.PI * 0.46) * 21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rainbow prismatic caustic shimmer streaks inside mirror when charged!
+    if (!flash && (charge > 0 || telegraph)) {
+      ctx.strokeStyle = 'rgba(255, 228, 148, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(6, -11);
+      ctx.lineTo(13, -3);
+      ctx.moveTo(7, 4);
+      ctx.lineTo(14, 11);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Refractive prismatic cone telegraph right before firing tri-beam orbs
+    if (telegraph && !flash) {
+      const coneG = ctx.createLinearGradient(18, 0, 92, 0);
+      coneG.addColorStop(0, charge > 0 ? 'rgba(255, 224, 132, 0.44)' : 'rgba(182, 234, 255, 0.34)');
+      coneG.addColorStop(1, 'rgba(155, 224, 255, 0)');
+      ctx.fillStyle = coneG;
+      ctx.beginPath();
+      ctx.moveTo(20, 0);
+      ctx.lineTo(92, -32);
+      ctx.lineTo(92, 32);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (stun && !flash) {
+      for (let k = 0; k < 3; k++) {
+        const a = e.animTime * 5.2 + (k * Math.PI * 2) / 3;
+        ctx.fillStyle = '#a8e6ff';
+        ctx.beginPath();
+        ctx.arc(-3 + Math.cos(a) * 14, -34 + Math.sin(a) * 4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+    return true;
+  }
+
   if (e.kind === 'moonAcolyte') {
     // Lunar convert: silver-tabarded ant bearing a pale moon-disc staff (`w: 40, h: 58`)
     const breath = Math.sin(e.animTime * 4) * 1.4;
@@ -2630,7 +3104,7 @@ function drawStagBeetle(
  * under-suit, a rounded helmet with three lit horizontal slits and a crest fin, copper tubing feeding
  * two vials (crimson veta fuel + pale moon dust), and a copper staff crowned by a small moon lantern.
  */
-function drawMelchor(
+export function drawMelchor(
   ctx: CanvasRenderingContext2D,
   time: number,
   breath: number,

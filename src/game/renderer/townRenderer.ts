@@ -23,7 +23,7 @@ export function drawRuinedHouse(
 
   if (
     drawAct2House(ctx, house, time, drawGlow) ||
-    drawLunarEastHouse(ctx, house, time) ||
+    drawLunarEastHouse(ctx, house, time, drawGlow) ||
     drawJapaneseHouse(ctx, house, time, drawGlow)
   ) {
     ctx.restore();

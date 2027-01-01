@@ -41,7 +41,13 @@ export function spawnEnemiesForRoom(room: RoomDef, crimsonGateExploded = false):
                                 ? { w: 46, h: 44, hp: 60 }
                                 : sp.kind === 'moonAcolyte'
                                   ? { w: 40, h: 58, hp: 48 }
-                                  : { w: 32, h: 32, hp: 26 };
+                                  : sp.kind === 'loomAutomaton'
+                                    ? { w: 42, h: 34, hp: 50 }
+                                    : sp.kind === 'tuningMoth'
+                                      ? { w: 40, h: 32, hp: 38 }
+                                      : sp.kind === 'prismaticSentinel'
+                                        ? { w: 48, h: 46, hp: 64 }
+                                        : { w: 32, h: 32, hp: 26 };
       return {
         id: sp.id,
         kind: sp.kind,
@@ -142,6 +148,10 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
     if ((e.stunTimer ?? 0) > 0) {
       e.stunTimer = Math.max(0, (e.stunTimer ?? 0) - dt);
       e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + e.knockVx * dt));
+      if (e.kind === 'tuningMoth') {
+        // Stunned tuning moths drop heavily onto the lower walkway so the player can punish them!
+        e.y = Math.min(e.originY + 125, e.y + 165 * dt);
+      }
       if (Math.random() < 0.16) {
         ctx.spawnParticle(
           e.x + e.w * 0.5 + (Math.random() - 0.5) * e.w,
@@ -720,6 +730,219 @@ export function updateEnemies(ctx: ControllerContext, dt: number): void {
           e.stateTimer = 1.2;
         }
       }
+    } else if (e.kind === 'loomAutomaton') {
+      // Mechanical weaver spider: plants an anchor stake, vaults backward stretching a taut cuttable
+      // silver tripwire across the floor, slingshots across, and leaves a live ankle-snare unless slashed!
+      e.cutTetherCooldown = Math.max(0, (e.cutTetherCooldown ?? 0) - dt);
+      if ((e.snareTimer ?? 0) > 0) {
+        e.snareTimer = Math.max(0, (e.snareTimer ?? 0) - dt);
+        if (e.tetherActive && e.tetherX !== undefined && e.tetherY !== undefined) {
+          // Check ankle proximity along the stretched wire segment between anchor stake & automaton
+          const ax = e.tetherX;
+          const ay = e.tetherY;
+          const bx = ecx;
+          const by = ecy;
+          const abx = bx - ax;
+          const aby = by - ay;
+          const abLenSq = Math.max(1, abx * abx + aby * aby);
+          const u = Math.max(0, Math.min(1, ((pcx - ax) * abx + (p.y + p.h - 6 - ay) * aby) / abLenSq));
+          const cx = ax + abx * u;
+          const cy = ay + aby * u;
+          if (Math.hypot(pcx - cx, p.y + p.h - 6 - cy) < 20) {
+            p.vx *= 0.72;
+          }
+        }
+      }
+      if (e.state === 'patrol') {
+        e.tetherActive = false;
+        e.vx = e.facing * 64;
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx) * dt));
+        if (e.x <= e.patrolMinX) e.facing = 1;
+        if (e.x >= e.patrolMaxX) e.facing = -1;
+        e.stateTimer -= dt;
+        if (Math.abs(dx) < 310 && Math.abs(dy) < 82 && e.stateTimer <= 0 && (e.cutTetherCooldown ?? 0) <= 0) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.tetherX = ecx;
+          e.tetherY = e.y + e.h - 7;
+          e.tetherActive = true;
+          e.state = 'telegraph';
+          e.stateTimer = 0.64;
+          ctx.audio.playSilverChordSfx(0.95);
+        }
+      } else if (e.state === 'telegraph') {
+        // Spring backward while paying out glowing silver tripwire
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x - e.facing * 115 * dt));
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'attack';
+          e.stateTimer = 0.32;
+          e.snareTimer = 1.65;
+          ctx.audio.playSilverChordSfx(1.28);
+          ctx.burstParticles(ecx, ecy, 6, '#b8e8ff', 140, -30, 'spark');
+        }
+      } else if (e.state === 'attack') {
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + e.facing * 355 * dt));
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = 1.05;
+        }
+      } else {
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.tetherActive = false;
+          e.state = 'patrol';
+          e.stateTimer = 1.15;
+        }
+      }
+    } else if (e.kind === 'tuningMoth') {
+      // Agile acoustic resonance moth: weaves in Lissajous figure-eights with natural banking tilt,
+      // firing twin converging sonic crescent blades or executing a curved aerial swoop.
+      e.facing = dx >= 0 ? 1 : -1;
+      const prevX = e.x;
+      if (e.state === 'patrol') {
+        const hoverX = Math.sin(e.animTime * 1.45 + e.originX * 0.015) * 115;
+        const hoverY = Math.sin(e.animTime * 2.9 + e.originX * 0.02) * 28;
+        const tx = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.originX + hoverX));
+        const ty = e.originY + hoverY;
+        e.x += (tx - e.x) * Math.min(1, dt * 2.6) + e.knockVx * dt;
+        e.y += (ty - e.y) * Math.min(1, dt * 3.0);
+        const velX = (e.x - prevX) / Math.max(0.001, dt);
+        const targetTilt = Math.max(-0.34, Math.min(0.34, velX * 0.0018));
+        e.tiltAngle = (e.tiltAngle ?? 0) + (targetTilt - (e.tiltAngle ?? 0)) * Math.min(1, dt * 6);
+        e.stateTimer -= dt;
+        if (dist < 420 && e.stateTimer <= 0) {
+          e.state = 'telegraph';
+          e.stateTimer = 0.54;
+        }
+      } else if (e.state === 'telegraph') {
+        e.y -= 16 * dt;
+        e.tiltAngle = (e.tiltAngle ?? 0) * (1 - Math.min(1, dt * 8));
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          const step = e.subStep ?? 0;
+          e.subStep = (step + 1) % 2;
+          if (step === 1 && Math.abs(dx) < 210 && dy > 22) {
+            // Curved dive swoop
+            const len = Math.max(1, Math.hypot(dx, dy));
+            e.swoopVx = (dx / len) * 295;
+            e.swoopVy = (dy / len) * 255;
+            e.state = 'attack';
+            e.stateTimer = 0.56;
+            ctx.audio.playSilverChordSfx(1.48);
+          } else {
+            // Twin curving parryable sonic crescent blades fanning symmetrically inward!
+            const base = Math.atan2(dy, dx);
+            for (const spread of [-0.42, 0.42]) {
+              ctx.projectiles.push({
+                id: `tm_${++ctx.projCounter}`,
+                x: ecx,
+                y: ecy,
+                vx: Math.cos(base + spread) * 235,
+                vy: Math.sin(base + spread) * 235,
+                radius: 8,
+                fromBoss: false,
+                parryable: true,
+                life: 2.3,
+                maxLife: 2.3,
+                color: 'silver',
+                style: 'sonicCrescent',
+                homing: 175,
+                ownerId: e.id,
+              });
+            }
+            ctx.audio.playSilverChordSfx(1.32);
+            ctx.burstParticles(ecx, ecy, 8, '#c6ecff', 150, 0, 'spark');
+            e.state = 'recover';
+            e.stateTimer = 1.35;
+          }
+        }
+      } else if (e.state === 'attack') {
+        const progress = Math.max(0, 1 - e.stateTimer / 0.56);
+        const pullUp = progress > 0.6 ? -180 * (progress - 0.6) * 2.5 : 0;
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.swoopVx ?? 0) * dt));
+        e.y = Math.min(e.originY + 115, Math.max(40, e.y + ((e.swoopVy ?? 0) + pullUp) * dt));
+        e.tiltAngle = Math.atan2((e.swoopVy ?? 0) + pullUp, Math.abs(e.swoopVx ?? 1)) * 0.45 * e.facing;
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = 0.95;
+        }
+      } else {
+        e.y += (e.originY - e.y) * Math.min(1, dt * 2.2);
+        e.tiltAngle = (e.tiltAngle ?? 0) * (1 - Math.min(1, dt * 5));
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'patrol';
+          e.stateTimer = 1.45;
+        }
+      }
+    } else if (e.kind === 'prismaticSentinel') {
+      // Lunar-glass counter-mirror sentinel: blocking frontal hits charges its concave prism!
+      // Telegraphs and unleashes a refracted 3-orb prismatic volley (center parryable) + shield bash,
+      // then lowers its mirror in recovery. Pogoing dorsal crystal or flaking behind deals crits!
+      if (e.state === 'patrol') {
+        e.facing = Math.abs(dx) < 360 ? (dx >= 0 ? 1 : -1) : e.facing;
+        e.vx = e.facing * 46;
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + (e.vx + e.knockVx * 0.45) * dt));
+        if (e.x <= e.patrolMinX) e.facing = 1;
+        if (e.x >= e.patrolMaxX) e.facing = -1;
+        e.stateTimer -= dt;
+        if (((e.mirrorCharge ?? 0) > 0 || (Math.abs(dx) < 280 && Math.abs(dy) < 76)) && e.stateTimer <= 0) {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.state = 'telegraph';
+          e.stateTimer = (e.mirrorCharge ?? 0) > 0 ? 0.38 : 0.58;
+        }
+      } else if (e.state === 'telegraph') {
+        e.vx = 0;
+        e.facing = dx >= 0 ? 1 : -1;
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          const charged = (e.mirrorCharge ?? 0) > 0;
+          const base = e.facing === 1 ? 0 : Math.PI;
+          const spd = charged ? 275 : 230;
+          for (const off of [-0.26, 0, 0.26]) {
+            ctx.projectiles.push({
+              id: `ps_${++ctx.projCounter}`,
+              x: ecx + e.facing * 20,
+              y: ecy - 2,
+              vx: Math.cos(base + off) * spd,
+              vy: Math.sin(base + off) * spd,
+              radius: off === 0 ? 8.5 : 6.5,
+              fromBoss: false,
+              parryable: off === 0,
+              life: 2.1,
+              maxLife: 2.1,
+              color: off === 0 ? 'amber' : 'silver',
+              style: 'prismOrb',
+              ownerId: e.id,
+            });
+          }
+          e.mirrorCharge = 0;
+          ctx.audio.playSilverChordSfx(charged ? 1.44 : 1.05);
+          ctx.burstParticles(ecx + e.facing * 22, ecy, 10, '#ffe49e', 180, 0, 'spark');
+          e.state = 'attack';
+          e.stateTimer = 0.36;
+        }
+      } else if (e.state === 'attack') {
+        e.vx = e.facing * 235;
+        e.x = Math.max(e.patrolMinX, Math.min(e.patrolMaxX, e.x + e.vx * dt));
+        if (Math.random() < 0.42) {
+          ctx.spawnParticle(ecx + e.facing * 20, ecy, -e.facing * 40, -30 + Math.random() * 60, 2.4, 0.25, '#c8eeff', 0, 'spark');
+        }
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = 1.25;
+        }
+      } else {
+        e.vx = 0;
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'patrol';
+          e.stateTimer = 1.2;
+        }
+      }
     }
 
     if (e.kind !== 'crimsonGate' && rectsOverlap(p, e) && applyDamageToPlayer(p, 1)) {
@@ -1244,10 +1467,45 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
       }
     }
 
-    if (pr.style === 'arrow' || pr.style === 'arrowRain' || pr.style === 'spearWave') {
+    // Curving sonicCrescent blades: steer inward during early flight when un-deflected
+    if (pr.style === 'sonicCrescent' && pr.homing && !pr.fromPlayer && pr.life > 1.35) {
+      const dx = p.x + p.w / 2 - pr.x;
+      const dy = p.y + p.h / 2 - pr.y;
+      const len = Math.hypot(dx, dy) || 1;
+      pr.vx += (dx / len) * pr.homing * dt;
+      pr.vy += (dy / len) * pr.homing * dt;
+      const spd = Math.hypot(pr.vx, pr.vy);
+      const cap = 250;
+      if (spd > cap) {
+        pr.vx = (pr.vx / spd) * cap;
+        pr.vy = (pr.vy / spd) * cap;
+      }
+    }
+
+    if (
+      pr.style === 'arrow' ||
+      pr.style === 'arrowRain' ||
+      pr.style === 'spearWave' ||
+      pr.style === 'goldenNote' ||
+      pr.style === 'sonicCrescent' ||
+      pr.style === 'prismOrb'
+    ) {
       const trail = pr.trail ?? (pr.trail = []);
       trail.push({ x: pr.x, y: pr.y });
       if (trail.length > 9) trail.shift();
+    }
+
+    // Deflected goldenNote homes swiftly back to its origin Song Ring
+    if (pr.style === 'goldenNote' && pr.deflected && ctx.boss?.kind === 'moonChoir' && ctx.boss.choirNodes) {
+      const target = ctx.boss.choirNodes.find((n) => n.id === pr.originNodeId && n.shatteredTimer <= 0)
+        ?? ctx.boss.choirNodes.find((n) => n.shatteredTimer <= 0);
+      if (target) {
+        const dxn = target.x - pr.x;
+        const dyn = target.y - pr.y;
+        const len = Math.max(1, Math.hypot(dxn, dyn));
+        pr.vx = (dxn / len) * 620;
+        pr.vy = (dyn / len) * 620;
+      }
     }
 
     pr.x += pr.vx * dt;
@@ -1321,9 +1579,15 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
             applyHarkenbellFactionEffect(ctx, e, false);
             continue;
           }
-          e.hp -= dmg;
+          const prismCrit = pr.style === 'prismOrb' && e.kind === 'prismaticSentinel' ? 1.45 : 1;
+          e.hp -= Math.round(dmg * prismCrit);
           e.hitFlashTimer = 0.08;
           e.knockVx = Math.sign(e.x + e.w * 0.5 - pr.x || 1) * 180;
+          if (pr.style === 'prismOrb' && e.kind === 'prismaticSentinel') {
+            e.stunTimer = Math.max(e.stunTimer ?? 0, 1.0);
+            e.mirrorCharge = 0;
+            ctx.spawnParticle(e.x + e.w / 2, e.y + e.h / 2, 0, 0, 52, 0.34, '#a8e6ff', 0, 'ring');
+          }
           const killed = e.hp <= 0;
           ctx.audio.playHit(killed);
           ctx.burstParticles(e.x + e.w / 2, e.y + e.h / 2, killed ? 16 : 8, '#eef4ff', killed ? 220 : 150, 180, 'spark');
@@ -1343,17 +1607,33 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
         ctx.boss.move !== 'mcBroken' &&
         ctx.boss.choirNodes
       ) {
+        let hitRing = false;
         for (const node of ctx.boss.choirNodes) {
           if (node.shatteredTimer > 0 || hits.includes(node.id)) continue;
-          const nodeRect = { x: node.x - node.radius, y: node.y - node.radius, w: node.radius * 2, h: node.radius * 2 };
+          const nodeRect = { x: node.x - node.radius - 8, y: node.y - node.radius - 8, w: (node.radius + 8) * 2, h: (node.radius + 8) * 2 };
           if (rectsOverlap(prRect, nodeRect)) {
             hits.push(node.id);
-            const res = damageMoonChoirNode(ctx, ctx.boss, node.id, dmg, { isBell: true });
+            hitRing = true;
+            const ringDmg = pr.style === 'goldenNote' && pr.deflected ? 58 : dmg;
+            const res = damageMoonChoirNode(ctx, ctx.boss, node.id, ringDmg, { isBell: true });
+            if (pr.style === 'goldenNote' && pr.deflected) {
+              ctx.boss.choirShieldOpen = true;
+              if (ctx.boss.choirMelchor) {
+                ctx.boss.choirMelchor.vulnTimer = Math.max(ctx.boss.choirMelchor.vulnTimer, 2.8);
+              }
+              ctx.burstParticles(node.x, node.y, 20, '#ffe49e', 260, 120, 'spark');
+              ctx.spawnParticle(node.x, node.y, 0, 0, 74, 0.4, '#ffd97a', 0, 'ring');
+              ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.48);
+              ctx.hitstopTimer = 0.08;
+            }
             if (res.hit) {
               ctx.audio.playHit(res.defeatedNow || res.phaseChanged);
               ctx.emitHud();
             }
           }
+        }
+        if (hitRing && pr.style === 'goldenNote' && pr.deflected) {
+          ctx.projectiles.splice(i, 1);
         }
         continue;
       }
@@ -1425,12 +1705,16 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
       ctx.audio.playPlayerHurt();
       ctx.shakeTrauma = 0.52;
       ctx.hitstopTimer = 0.045;
-      if (pr.style === 'orb' || pr.style === undefined) ctx.projectiles.splice(i, 1);
+      if (pr.style === 'orb' || pr.style === 'sonicCrescent' || pr.style === 'prismOrb' || pr.style === undefined) {
+        ctx.projectiles.splice(i, 1);
+      }
       ctx.handlePlayerPostHit();
     } else if (ctx.companion && ctx.companion.active) {
       const compRect = { x: ctx.companion.x - 16, y: ctx.companion.y - 54, w: 32, h: 54 };
       if (rectsOverlap(compRect, prRect) && damageCompanion(ctx, 1, pr.x)) {
-        if (pr.style === 'orb' || pr.style === undefined) ctx.projectiles.splice(i, 1);
+        if (pr.style === 'orb' || pr.style === 'sonicCrescent' || pr.style === 'prismOrb' || pr.style === undefined) {
+          ctx.projectiles.splice(i, 1);
+        }
       }
     }
   }

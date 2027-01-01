@@ -55,6 +55,7 @@ import type {
   MistCloudState,
   NpcAnimState,
   PlayerState,
+  PogoNodeRuntimeState,
   ProjectileState,
   RoomDef,
   RoomId,
@@ -143,6 +144,7 @@ export class GameController implements ControllerContext {
   public bellStates: Record<string, BellRuntimeState> = {};
   public crumbleStates: Record<string, CrumbleRuntimeState> = {};
   public bounceStates: Record<string, BouncePadRuntimeState> = {};
+  public pogoNodeStates: Record<string, PogoNodeRuntimeState> = {};
   public endingReached = false;
 
   public elapsedSeconds = 0;
@@ -899,6 +901,7 @@ export class GameController implements ControllerContext {
     this.bellStates = {};
     this.crumbleStates = {};
     this.bounceStates = {};
+    this.pogoNodeStates = {};
     this.shopOpen = false;
     this.hotSpringReturn = null;
     this.player.soaking = false;
@@ -919,6 +922,18 @@ export class GameController implements ControllerContext {
     }
     for (const pad of this.room.bouncePads ?? []) {
       this.bounceStates[pad.id] = { compress: 0 };
+    }
+    for (const node of this.room.pogoNodes ?? []) {
+      const circuitAlreadyOpen = Boolean(
+        node.circuitId &&
+          this.room.gates.some((g) => g.circuitId === node.circuitId && this.openedGates.has(g.id))
+      );
+      this.pogoNodeStates[node.id] = {
+        x: node.x,
+        y: node.y,
+        bounce: 0,
+        activeTimer: circuitAlreadyOpen ? 1 : 0,
+      };
     }
     this.enemies = spawnEnemiesForRoom(this.room, this.crimsonGateExploded);
     this.mistClouds = [];
@@ -1175,6 +1190,7 @@ export class GameController implements ControllerContext {
       bellStates: this.bellStates,
       crumbleStates: this.crumbleStates,
       bounceStates: this.bounceStates,
+      pogoNodeStates: this.pogoNodeStates,
       starmakerChoice: this.starmakerChoice,
       npcAnims: this.npcAnims,
       nearbyInteractable: this.nearbyInteractable
@@ -1252,6 +1268,24 @@ export class GameController implements ControllerContext {
       const accel = -22 * rt.swingAngle - 3.1 * rt.swingVel;
       rt.swingVel += accel * dt;
       rt.swingAngle += rt.swingVel * dt;
+    }
+    for (const node of this.room.pogoNodes ?? []) {
+      const st =
+        this.pogoNodeStates[node.id] ??
+        (this.pogoNodeStates[node.id] = { x: node.x, y: node.y, bounce: 0, activeTimer: 0 });
+      const phase = (node.phaseOffset ?? 0) + this.elapsedSeconds * (node.moveSpeed ?? 1.4);
+      const offset = node.moveRange ? Math.sin(phase) * node.moveRange : 0;
+      st.x = node.x + (node.moveAxis === 'x' ? offset : 0);
+      st.y = node.y + (node.moveAxis === 'y' ? offset : 0);
+      st.bounce = Math.max(0, st.bounce - dt * 3.8);
+      const gateOpened = Boolean(
+        node.circuitId && this.room.gates.some((g) => g.circuitId === node.circuitId && this.openedGates.has(g.id))
+      );
+      if (gateOpened) {
+        st.activeTimer = Math.max(st.activeTimer, 1);
+      } else if (st.activeTimer > 0) {
+        st.activeTimer = Math.max(0, st.activeTimer - dt);
+      }
     }
     updatePlayerState(this, dt);
     updateCompanion(this, dt);

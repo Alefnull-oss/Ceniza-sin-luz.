@@ -130,7 +130,7 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     gateSceneMode: ctx.gateSceneMode,
     crimsonGateExploded: ctx.crimsonGateExploded,
     bossHud: {
-      visible: Boolean(ctx.boss && ctx.boss.active && !ctx.boss.defeated && ctx.room.isBossRoom),
+      visible: Boolean(ctx.boss && ctx.boss.active && !ctx.boss.defeated && ctx.boss.move !== 'mcBroken' && ctx.room.isBossRoom),
       name: ctx.boss?.name ?? '',
       title: ctx.boss?.title ?? '',
       hp: Math.round(ctx.boss?.hp ?? 0),

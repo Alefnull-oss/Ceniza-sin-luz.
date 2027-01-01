@@ -48,20 +48,28 @@ function clearWave(b: BossState): void {
   b.choirBerceuseProgress = 0;
   b.choirBerceuseHits = 0;
   b.choirBerceuseRing = null;
+  b.choirBerceuseOriginId = undefined;
+  b.choirBerceuseKnot = undefined;
+  b.choirPentagram = undefined;
+  b.choirLensBeam = undefined;
+  if (b.choirMelchorAnchor) b.choirMelchorAnchor.active = false;
 }
 
 /**
  * The pilgrim swung at the sleeping Moon Child: the ward ripples, nothing bleeds. The song is in
- * the rings, never in the boy — the cue says so once, in the world's voice.
+ * the rings, never in the boy — the cue says so strictly once per encounter.
  */
 export function triggerChildWard(ctx: ControllerContext, boss: BossState): void {
   if (boss.defeated || boss.move === 'mcBroken') return;
   boss.choirChildGuardFlash = 1.0;
   boss.choirHintTimer = Math.max(boss.choirHintTimer ?? 0, 1.6);
-  if (!boss.choirBerceuseActive) cue(boss, 'Al niño no. A los aros.', 4);
+  if (!boss.choirChildWarnedOnce && !boss.choirBerceuseActive) {
+    boss.choirChildWarnedOnce = true;
+    cue(boss, 'Al niño no. A los aros.', 5);
+  }
   ctx.audio.playSilverChordSfx(1.48);
   const cx = boss.x + boss.w * 0.5;
-  const cy = boss.choirCradleY ?? boss.floorY - 195;
+  const cy = (boss.choirCradleY ?? boss.floorY - 195) + (boss.choirCradleDropY ?? 0);
   ctx.burstParticles(cx, cy, 8, '#9fdcff', 150, -10, 'spark');
   ctx.spawnParticle(cx, cy, 0, 0, 62, 0.34, '#b8e6ff', 0, 'ring');
 }
@@ -81,6 +89,25 @@ export function startMoonChoirFight(ctx: ControllerContext, skipIntro = false): 
   b.move = 'mcIdle';
   b.moveStage = 'windup';
   b.moveTimer = 0;
+  b.choirIntroTimer = 3.2;
+  b.choirBrokenCables = 0;
+  b.choirCradleTilt = 0;
+  b.choirCradleDropY = 0;
+  b.choirChildWarnedOnce = false;
+  b.choirHasDiapason = Boolean(ctx.collectedPickups?.has('pickup_relic_diapason'));
+  b.choirGoldenNoteFired = false;
+  const echoes: ('voice' | 'step' | 'silence')[] = [];
+  if (ctx.echoVoice) echoes.push('voice');
+  if (ctx.echoStep) echoes.push('step');
+  if (ctx.echoSilence) echoes.push('silence');
+  b.choirEchoes = echoes;
+  b.choirEchoFlashTimer = echoes.length > 0 ? 1.4 : 0;
+  if (echoes.length > 0 && b.hp === b.maxHp) {
+    // Each gathered Echo slightly weakens the Coro's opening hold (6% per echo)
+    const reduction = Math.round(b.maxHp * 0.06 * echoes.length);
+    b.hp = Math.max(1, b.hp - reduction);
+    b.displayHp = b.hp;
+  }
   b.choirBeatTimer = 0;
   b.choirBeatPhase = 0;
   b.choirBeatCount = 0;
@@ -98,6 +125,8 @@ export function startMoonChoirFight(ctx: ControllerContext, skipIntro = false): 
   b.choirTelegraphLanes = [];
   b.choirSafeZones = [];
   b.expandingCuts = [];
+  b.choirStatusBanner = undefined;
+  b.choirMelchorAnchor = { x: b.arenaMinX + 250, y: b.floorY - 220, active: false };
   clearWave(b);
   const cx = b.x + b.w * 0.5;
   const cy = b.floorY - 195;
@@ -112,7 +141,6 @@ export function startMoonChoirFight(ctx: ControllerContext, skipIntro = false): 
     cutsDone: 0,
     vulnTimer: 0,
   };
-  cue(b, 'Golpea los aros cuando brillen', 10);
   ctx.audio.setMood('moonChoirBoss');
   ctx.audio.setBossPhase(1);
   ctx.audio.playLullabyMotif(3);
@@ -163,6 +191,17 @@ export function damageMoonChoirNode(
   ctx.spawnParticle(node.x, node.y, 0, 0, node.radius * 1.5, 0.26, boss.choirShieldOpen ? '#ffe7aa' : '#e8f4ff', 0, 'ring');
 
   const { phaseChanged, defeatedNow } = damageBoss(boss, dmg);
+  // Progressive physical wear: every 25% HP lost snaps a master tension cable and tilts the cradle
+  const hpLostFrac = 1 - Math.max(0, boss.hp) / Math.max(1, boss.maxHp);
+  const targetBroken = Math.min(4, Math.floor(hpLostFrac * 4));
+  if (targetBroken > (boss.choirBrokenCables ?? 0)) {
+    boss.choirBrokenCables = targetBroken;
+    boss.choirCradleTilt = (targetBroken % 2 === 0 ? -1 : 1) * (0.04 + targetBroken * 0.025);
+    const cxW = boss.x + boss.w * 0.5;
+    const cyW = boss.choirCradleY ?? boss.floorY - 195;
+    ctx.burstParticles(cxW, cyW - 34, 18, '#ffd97a', 240, 180, 'spark');
+    ctx.audio.playHammerClang(0.75);
+  }
   if (phaseChanged) {
     boss.move = 'mcCodaTransition';
     boss.moveStage = 'windup';
@@ -170,7 +209,6 @@ export function damageMoonChoirNode(
     boss.choirWaveIndex = 0;
     clearWave(boss);
     boss.choirChargeRing = 0;
-    cue(boss, 'Coda: la nana se apresura', 8);
     ctx.audio.setBossPhase(2);
     ctx.audio.playFrostCrackSfx();
     ctx.audio.playLullabyMotif(3);
@@ -178,8 +216,9 @@ export function damageMoonChoirNode(
   } else if (defeatedNow) {
     boss.move = 'mcBroken';
     boss.moveStage = 'active';
-    boss.koTimer = 2.6;
+    boss.koTimer = 2.8;
     boss.choirBrokenFlash = 1.0;
+    boss.choirBrokenCables = 4;
     clearWave(boss);
     boss.choirFrostPools = [];
     boss.expandingCuts = [];
@@ -200,20 +239,32 @@ export function damageMoonChoirNode(
   return { hit: true, phaseChanged, defeatedNow, damageApplied: dmg };
 }
 
-/** Break out of the Berceuse lullaby snare by slashing twice. Leaves the rings soft for a while. */
-export function interruptBerceuse(ctx: ControllerContext, boss: BossState): boolean {
+/**
+ * Break out of the Berceuse lullaby snare by slashing twice (or once when hitting the glowing
+ * midpoint knot, dashing through it, or carrying the Diapasón de Plata).
+ * Snapping it opens the Song Rings and damages the origin ring slightly.
+ */
+export function interruptBerceuse(
+  ctx: ControllerContext,
+  boss: BossState,
+  options?: { hitKnot?: boolean }
+): boolean {
   if (!boss.choirBerceuseActive) return false;
-  boss.choirBerceuseHits = (boss.choirBerceuseHits ?? 0) + 1;
-  ctx.audio.playSilverChordSfx(1.32);
+  const instantSnap = Boolean(options?.hitKnot || boss.choirHasDiapason);
+  boss.choirBerceuseHits = (boss.choirBerceuseHits ?? 0) + (instantSnap ? 2 : 1);
+  ctx.audio.playSilverChordSfx(instantSnap ? 1.54 : 1.32);
   ctx.burstParticles(ctx.player.x + ctx.player.w * 0.5, ctx.player.y + ctx.player.h * 0.5, 10, '#dcebff', 190, 40, 'spark');
   if (boss.choirBerceuseHits < 2) return false;
 
+  const originId = boss.choirBerceuseOriginId;
   boss.choirBerceuseActive = false;
   boss.choirBerceuseProgress = 0;
   boss.choirBerceuseHits = 0;
   boss.choirBerceuseRing = null;
+  boss.choirBerceuseOriginId = undefined;
+  boss.choirBerceuseKnot = undefined;
   boss.choirShieldOpen = true;
-  const open = 2.2;
+  const open = instantSnap ? 2.8 : 2.2;
   if (boss.choirMelchor) {
     boss.choirMelchor.vulnTimer = Math.max(boss.choirMelchor.vulnTimer, open);
   } else {
@@ -227,7 +278,9 @@ export function interruptBerceuse(ctx: ControllerContext, boss: BossState): bool
       vulnTimer: open,
     };
   }
-  cue(boss, 'Hilo cortado', 4);
+  if (originId && instantSnap) {
+    damageMoonChoirNode(ctx, boss, originId, 24, { isBell: true });
+  }
   ctx.spawnParticle(
     ctx.player.x + ctx.player.w * 0.5,
     ctx.player.y + ctx.player.h * 0.5,
@@ -305,9 +358,76 @@ function spawnChordPillarPattern(ctx: ControllerContext, boss: BossState, stepSe
 
   boss.choirTelegraphLanes = telegraphLanes;
   boss.choirSafeZones = safeZones;
-  // The amber floor teaches itself: only the first two waves get a cue
   boss.choirPillarWaves = (boss.choirPillarWaves ?? 0) + 1;
-  if (boss.choirPillarWaves <= 2) cue(boss, 'Refúgiate en la luz ámbar', 5);
+}
+
+/** Fires a golden deflectable acoustic note from an active Song Ring toward the player. */
+function spawnGoldenNote(ctx: ControllerContext, boss: BossState): void {
+  const liveNodes = (boss.choirNodes ?? []).filter((n) => n.shatteredTimer <= 0);
+  if (liveNodes.length === 0) return;
+  const origin = liveNodes[(boss.choirWaveIndex ?? 0) % liveNodes.length];
+  const px = ctx.player.x + ctx.player.w * 0.5;
+  const py = ctx.player.y + ctx.player.h * 0.5;
+  const dx = px - origin.x;
+  const dy = py - origin.y;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const spd = boss.phase === 2 ? 275 : 235;
+  ctx.projectiles.push({
+    id: `choir_gn_${++ctx.projCounter}`,
+    x: origin.x,
+    y: origin.y,
+    vx: (dx / len) * spd,
+    vy: (dy / len) * spd,
+    radius: 13,
+    fromBoss: true,
+    parryable: true,
+    life: 4.5,
+    maxLife: 4.5,
+    color: 'amber',
+    style: 'goldenNote',
+    originNodeId: origin.id,
+    deflected: false,
+  });
+  ctx.audio.playSilverChordSfx(1.38);
+  ctx.burstParticles(origin.x, origin.y, 10, '#ffe49e', 140, 0, 'spark');
+}
+
+/** Phase 2 Pentagrama Cortante: 5 horizontal staff lines with 2 safe vertical corridors. */
+function spawnPentagramAttack(boss: BossState, stepSec: number): void {
+  const span = boss.arenaMaxX - boss.arenaMinX;
+  const gapW = 148;
+  const g1 = boss.arenaMinX + span * 0.24;
+  const g2 = boss.arenaMinX + span * 0.68;
+  const ys = [
+    boss.floorY - 38,
+    boss.floorY - 88,
+    boss.floorY - 138,
+    boss.floorY - 188,
+    boss.floorY - 238,
+  ];
+  boss.choirPentagram = {
+    active: true,
+    timer: 5.5 * stepSec,
+    telegraph: 4.5 * stepSec,
+    ys,
+    gaps: [
+      { x: g1, w: gapW },
+      { x: g2, w: gapW },
+    ],
+  };
+}
+
+/** Phase 2 Lens Beam: narrow sweeping cold beam from the central projector mirror. */
+function spawnLensBeam(boss: BossState, stepSec: number): void {
+  const dir: 1 | -1 = (boss.choirWaveIndex ?? 0) % 2 === 0 ? 1 : -1;
+  boss.choirLensBeam = {
+    active: true,
+    x: dir === 1 ? boss.arenaMinX + 180 : boss.arenaMaxX - 180,
+    dir,
+    speed: 360,
+    telegraph: 3.2 * stepSec,
+    timer: 8.5 * stepSec,
+  };
 }
 
 function spawnFrostPool(boss: BossState, x: number, width: number, life: number, windup: number): void {
@@ -328,10 +448,11 @@ function spawnFrostPool(boss: BossState, x: number, width: number, life: number,
 function beginNextAttack(ctx: ControllerContext, b: BossState, cx: number, stepSec: number): void {
   const wave = b.choirWaveIndex ?? 0;
   b.choirWaveIndex = wave + 1;
-  const cycle = wave % 3;
   b.moveTimer = 0;
   b.choirRingsFired = 0;
+  b.choirGoldenNoteFired = false;
   if (b.phase === 1) {
+    const cycle = wave % 3;
     if (cycle === 0) {
       b.move = 'mcHalfLullaby';
       b.moveStage = 'windup';
@@ -345,8 +466,9 @@ function beginNextAttack(ctx: ControllerContext, b: BossState, cx: number, stepS
     }
     return;
   }
+  const cycle = wave % 4;
   if (cycle === 0) {
-    // Frost only one side so the opposite floor and the aerial ledges stay clear
+    // Frost one side + sound rings
     b.move = 'mcCodaRings';
     b.moveStage = 'windup';
     const side = wave % 2 === 0 ? cx - 410 : cx + 410;
@@ -355,6 +477,11 @@ function beginNextAttack(ctx: ControllerContext, b: BossState, cx: number, stepS
     b.move = 'mcChordPillars';
     b.moveStage = 'active';
     spawnChordPillarPattern(ctx, b, stepSec);
+    spawnLensBeam(b, stepSec);
+  } else if (cycle === 2) {
+    b.move = 'mcCodaRings';
+    b.moveStage = 'windup';
+    spawnPentagramAttack(b, stepSec);
   } else {
     b.move = 'mcBerceuse';
     b.moveStage = 'windup';
@@ -362,7 +489,9 @@ function beginNextAttack(ctx: ControllerContext, b: BossState, cx: number, stepS
     if (m && !m.cutting && !b.choirShieldOpen) {
       m.targetY = b.floorY - 255;
       m.cutting = true;
-      m.cutTimer = 6 * stepSec;
+      m.cutTimer = 7.5 * stepSec;
+      const sideX = m.cutsDone % 2 === 0 ? b.arenaMinX + 265 : b.arenaMaxX - 265;
+      b.choirMelchorAnchor = { x: sideX, y: b.floorY - 220, active: true };
     }
   }
 }
@@ -375,6 +504,10 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
   b.choirBrokenFlash = Math.max(0, (b.choirBrokenFlash ?? 0) - dt * 1.4);
   b.choirChildGuardFlash = Math.max(0, (b.choirChildGuardFlash ?? 0) - dt * 2.2);
   b.choirHintTimer = Math.max(0, (b.choirHintTimer ?? 0) - dt);
+  b.choirEchoFlashTimer = Math.max(0, (b.choirEchoFlashTimer ?? 0) - dt);
+  if ((b.choirIntroTimer ?? 0) > 0) {
+    b.choirIntroTimer = Math.max(0, (b.choirIntroTimer ?? 0) - dt);
+  }
   if (b.choirStatusBanner) {
     b.choirStatusBanner.timer -= dt;
     if (b.choirStatusBanner.timer <= 0) b.choirStatusBanner = undefined;
@@ -397,12 +530,13 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
   b.choirCradleY = baseCradleY + bob;
 
   // Song Rings orbit even before the fight (a soft preview of the lullaby), dormant while the
-  // cradle is empty
+  // cradle is empty; differentiated orbits for 'silver' (low dipping arcs) vs 'chord' (flanking / bridge)
   if (!b.choirNodes || b.choirNodes.length === 0) {
     b.choirNodes = createInitialChoirNodes(cx, b.choirCradleY, 5, 152);
   }
   const childPresent = b.choirChildPresent !== false;
   const orbitSpeed = b.defeated || !childPresent ? 0 : b.choirShieldOpen ? 0.36 : b.phase === 2 ? 0.92 : 0.56;
+  const lowBridgeWave = (b.choirWaveIndex ?? 0) % 2 === 1;
   for (let i = 0; i < b.choirNodes.length; i++) {
     const node = b.choirNodes[i];
     node.angle += orbitSpeed * dt;
@@ -412,13 +546,30 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
     }
     const radiusPulse = b.active ? Math.sin(b.animTime * 2.1 + node.wobble) * 12 : 0;
     const r = node.orbitRadius + radiusPulse + (b.choirShieldOpen ? 26 : 0);
-    node.x = cx + Math.cos(node.angle) * r;
-    node.y = b.choirCradleY + Math.sin(node.angle) * r * 0.72;
+    if (node.kind === 'silver' && b.active && !b.defeated) {
+      // Silver rings periodically dip lower into slash/pogo reach
+      const dip = Math.max(0, Math.sin(b.animTime * 1.45 + node.wobble)) * 54;
+      node.x = cx + Math.cos(node.angle) * r;
+      node.y = b.choirCradleY + Math.sin(node.angle) * r * 0.72 + dip;
+    } else if (node.kind === 'chord' && b.active && !b.defeated && lowBridgeWave) {
+      // Chord rings form flanking lower pogo bridges on alternating verses
+      const side = i % 4 === 1 ? -1 : 1;
+      const targetX = cx + side * 190 + Math.sin(b.animTime * 1.8 + i) * 32;
+      const targetY = b.floorY - 120 + Math.cos(b.animTime * 2.1 + i) * 20;
+      node.x += (targetX - node.x) * Math.min(1, dt * 3.0);
+      node.y += (targetY - node.y) * Math.min(1, dt * 3.0);
+    } else {
+      node.x = cx + Math.cos(node.angle) * r;
+      node.y = b.choirCradleY + Math.sin(node.angle) * r * 0.72;
+    }
   }
 
-  // Broken lullaby: the flash settles and the Nota is left behind
+  // Broken lullaby: the cradle gently descends toward the floor before the Nota is left behind
   if (b.move === 'mcBroken') {
     b.koTimer = Math.max(0, b.koTimer - dt);
+    const maxDrop = Math.max(0, b.floorY - 36 - baseCradleY);
+    const frac = 1 - b.koTimer / 2.8;
+    b.choirCradleDropY = Math.min(maxDrop, maxDrop * Math.max(0, Math.min(1, frac * 1.15)));
     if (b.koTimer <= 0 && !b.choirEnded) {
       b.choirEnded = true;
       b.defeated = true;
@@ -473,7 +624,6 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
         b.moveStage = 'windup';
         b.moveTimer = 1.65;
         clearWave(b);
-        cue(b, 'Coda: la nana se apresura', 8);
         ctx.audio.setBossPhase(2);
         ctx.audio.playFrostCrackSfx();
       } else if (defeatedNow) {
@@ -539,6 +689,51 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
     }
   }
 
+  // Pentagrama Cortante hazard update (Phase 2)
+  if (b.choirPentagram && b.choirPentagram.active) {
+    const pg = b.choirPentagram;
+    if (pg.telegraph > 0) {
+      pg.telegraph = Math.max(0, pg.telegraph - dt);
+    } else {
+      pg.timer -= dt;
+      const inGap = pg.gaps.some((g) => pcx >= g.x && pcx <= g.x + g.w);
+      if (!inGap && !p.dashTimer) {
+        for (const ly of pg.ys) {
+          if (Math.abs(pcy - ly) <= 14 && applyDamageToPlayer(p, 1)) {
+            ctx.damageTaken++;
+            ctx.audio.playPlayerHurt();
+            ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.4);
+            ctx.handlePlayerPostHit();
+            break;
+          }
+        }
+      }
+      if (pg.timer <= 0) b.choirPentagram = undefined;
+    }
+  }
+
+  // Sweeping Lens Beam update (Phase 2)
+  if (b.choirLensBeam && b.choirLensBeam.active) {
+    const lb = b.choirLensBeam;
+    if (lb.telegraph > 0) {
+      lb.telegraph = Math.max(0, lb.telegraph - dt);
+    } else {
+      lb.x += lb.dir * lb.speed * dt;
+      lb.timer -= dt;
+      if (p.y + p.h >= b.floorY - 70 && !p.dashTimer && Math.abs(pcx - lb.x) <= 28) {
+        if (applyDamageToPlayer(p, 1)) {
+          ctx.damageTaken++;
+          ctx.audio.playPlayerHurt();
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.38);
+          ctx.handlePlayerPostHit();
+        }
+      }
+      if (lb.timer <= 0 || lb.x < b.arenaMinX + 60 || lb.x > b.arenaMaxX - 60) {
+        b.choirLensBeam = undefined;
+      }
+    }
+  }
+
   // Melchor on the rope scaffold: between coda waves he cuts a cable and the rings go soft
   if (b.choirMelchor) {
     const m = b.choirMelchor;
@@ -556,9 +751,9 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
       if (m.cutTimer <= 0) {
         m.cutting = false;
         m.cutsDone += 1;
-        m.vulnTimer = 4.5;
+        m.vulnTimer = 5.2;
         b.choirShieldOpen = true;
-        if (!b.choirBerceuseActive) cue(b, 'Cable cortado', 6);
+        if (b.choirMelchorAnchor) b.choirMelchorAnchor.active = false;
         ctx.audio.playFrostCrackSfx();
         ctx.burstParticles(m.x, m.y - 28, 22, '#ffe5a0', 240, 110, 'spark');
         ctx.emitHud();
@@ -566,27 +761,43 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
     }
   }
 
-  // The Berceuse: the lullaby rocks the pilgrim toward the cradle until two cuts snap the thread
+  // Tactical Berceuse: anchored to origin Song Ring with glowing midpoint knot (slash or dash through knot to snap!)
   if (b.choirBerceuseActive) {
     b.choirBerceuseProgress = (b.choirBerceuseProgress ?? 0) + dt * (b.phase === 2 ? 0.46 : 0.36);
     b.choirBerceuseRing = { x: pcx, y: pcy - 6 };
-    const pullDir = Math.sign(cx - pcx);
-    p.vx += pullDir * 195 * dt;
-    if ((b.choirBerceuseProgress ?? 0) >= 1) {
-      b.choirBerceuseActive = false;
-      b.choirBerceuseProgress = 0;
-      b.choirBerceuseHits = 0;
-      b.choirBerceuseRing = null;
-      if (applyDamageToPlayer(p, 1)) {
-        ctx.damageTaken++;
-        ctx.audio.playPlayerHurt();
-        ctx.audio.playLullabyMotif(2);
-        ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.55);
-        ctx.handlePlayerPostHit();
+    const originNode = b.choirBerceuseOriginId
+      ? b.choirNodes?.find((n) => n.id === b.choirBerceuseOriginId && n.shatteredTimer <= 0)
+      : undefined;
+    const ax = originNode ? originNode.x : cx;
+    const ay = originNode ? originNode.y : b.choirCradleY;
+    const knotX = (ax + pcx) * 0.5;
+    const knotY = (ay + pcy) * 0.5;
+    b.choirBerceuseKnot = { x: knotX, y: knotY };
+    // Dashing straight through the midpoint knot snaps the thread immediately!
+    if (p.dashTimer && Math.hypot(pcx - knotX, pcy - knotY) < 42) {
+      interruptBerceuse(ctx, b, { hitKnot: true });
+    } else {
+      const pullDir = Math.sign(ax - pcx);
+      p.vx += pullDir * 195 * dt;
+      if ((b.choirBerceuseProgress ?? 0) >= 1) {
+        b.choirBerceuseActive = false;
+        b.choirBerceuseProgress = 0;
+        b.choirBerceuseHits = 0;
+        b.choirBerceuseRing = null;
+        b.choirBerceuseOriginId = undefined;
+        b.choirBerceuseKnot = undefined;
+        if (applyDamageToPlayer(p, 1)) {
+          ctx.damageTaken++;
+          ctx.audio.playPlayerHurt();
+          ctx.audio.playLullabyMotif(2);
+          ctx.shakeTrauma = Math.max(ctx.shakeTrauma, 0.55);
+          ctx.handlePlayerPostHit();
+        }
       }
     }
   } else {
     b.choirBerceuseRing = null;
+    b.choirBerceuseKnot = undefined;
   }
 
   // ── The sequencer: one verse per bar
@@ -610,12 +821,20 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
         b.choirRingsFired = 2;
         spawnSoundRing(b, cx, b.choirCradleY, 295, 0.35);
         ctx.audio.playSilverChordSfx(0.92);
+        if (!b.choirGoldenNoteFired) {
+          b.choirGoldenNoteFired = true;
+          spawnGoldenNote(ctx, b);
+        }
       }
       if (wrapped) beginNextAttack(ctx, b, cx, stepSec);
       break;
     }
     case 'mcChordPillars': {
       b.choirChargeRing = 0;
+      if (!b.choirGoldenNoteFired && crossed(8)) {
+        b.choirGoldenNoteFired = true;
+        spawnGoldenNote(ctx, b);
+      }
       if (wrapped) beginNextAttack(ctx, b, cx, stepSec);
       break;
     }
@@ -625,9 +844,14 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
           b.choirBerceuseActive = true;
           b.choirBerceuseProgress = 0;
           b.choirBerceuseHits = 0;
+          const liveNodes = (b.choirNodes ?? []).filter((n) => n.shatteredTimer <= 0);
+          const originNode = liveNodes.length > 0 ? liveNodes[(b.choirWaveIndex ?? 0) % liveNodes.length] : undefined;
+          b.choirBerceuseOriginId = originNode?.id;
           b.choirBerceuseRing = { x: pcx, y: pcy - 6 };
+          if (originNode) {
+            b.choirBerceuseKnot = { x: (originNode.x + pcx) * 0.5, y: (originNode.y + pcy) * 0.5 };
+          }
           ctx.audio.playLullabyMotif(2);
-          cue(b, 'Corta el hilo', 5);
           b.moveStage = 'recover';
         } else if (wrapped) {
           beginNextAttack(ctx, b, cx, stepSec);
@@ -640,6 +864,8 @@ export function updateMoonChoirBoss(ctx: ControllerContext, b: BossState, dt: nu
         b.choirBerceuseProgress = 0;
         b.choirBerceuseHits = 0;
         b.choirBerceuseRing = null;
+        b.choirBerceuseOriginId = undefined;
+        b.choirBerceuseKnot = undefined;
         beginNextAttack(ctx, b, cx, stepSec);
       }
       break;

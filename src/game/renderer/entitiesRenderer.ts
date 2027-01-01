@@ -1091,6 +1091,117 @@ export function drawProjectiles(
       continue;
     }
 
+    if (pr.style === 'sonicCrescent') {
+      const ang = Math.atan2(pr.vy, pr.vx);
+      const deflected = Boolean(pr.deflected);
+      if (pr.trail && pr.trail.length > 1) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let k = 1; k < pr.trail.length; k++) {
+          const u = k / pr.trail.length;
+          ctx.globalAlpha = u * 0.55;
+          ctx.strokeStyle = deflected ? '#ffd97a' : '#8ad6ff';
+          ctx.lineWidth = 1.6 + u * 5;
+          ctx.beginPath();
+          ctx.moveTo(pr.trail[k - 1].x, pr.trail[k - 1].y);
+          ctx.lineTo(pr.trail[k].x, pr.trail[k].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(ang);
+      drawGlow(ctx, deflected ? 'amber' : 'silver', 0, 0, pr.radius * 3.4, 0.85);
+      ctx.fillStyle = deflected ? '#ffe9a8' : '#e8f7ff';
+      ctx.strokeStyle = deflected ? '#f59e0b' : '#7ac8f8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr.radius + 4, -1.05, 1.05);
+      ctx.quadraticCurveTo(3, 0, Math.cos(-1.05) * (pr.radius + 4), Math.sin(-1.05) * (pr.radius + 4));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'prismOrb') {
+      const deflected = Boolean(pr.deflected);
+      if (pr.trail && pr.trail.length > 1) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let k = 1; k < pr.trail.length; k++) {
+          const u = k / pr.trail.length;
+          ctx.globalAlpha = u * 0.52;
+          ctx.strokeStyle = pr.parryable ? '#ffe28a' : '#7cd8ff';
+          ctx.lineWidth = 1.4 + u * 4.5;
+          ctx.beginPath();
+          ctx.moveTo(pr.trail[k - 1].x, pr.trail[k - 1].y);
+          ctx.lineTo(pr.trail[k].x, pr.trail[k].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(time * 7 + pr.x * 0.02);
+      drawGlow(ctx, pr.parryable || deflected ? 'amber' : 'silver', 0, 0, pr.radius * 3.5, 0.88);
+      const r = pr.radius + 1.5;
+      ctx.fillStyle = deflected ? '#fff0b8' : pr.parryable ? '#ffe696' : '#d6f0ff';
+      ctx.strokeStyle = pr.parryable ? '#ff9f40' : '#4faee8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.85, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.85, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+
+    if (pr.style === 'goldenNote') {
+      const deflected = Boolean(pr.deflected);
+      if (pr.trail && pr.trail.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = deflected ? 'rgba(155, 232, 255, 0.72)' : 'rgba(255, 214, 110, 0.65)';
+        ctx.lineWidth = deflected ? 6 : 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let k = 0; k < pr.trail.length; k++) {
+          const pt = pr.trail[k];
+          if (k === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      drawGlow(ctx, deflected ? 'silver' : 'amber', 0, 0, pr.radius * 3.8, 0.92);
+      ctx.fillStyle = deflected ? '#e8f7ff' : '#ffe696';
+      ctx.strokeStyle = deflected ? '#66caff' : '#ffae3d';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr.radius + Math.sin(time * 18) * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Small engraved eighth-note diamond inside
+      ctx.fillStyle = deflected ? '#21486b' : '#4a2b06';
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(-5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
     ctx.save();
     ctx.translate(pr.x, pr.y);
     const color =

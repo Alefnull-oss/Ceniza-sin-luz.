@@ -165,6 +165,20 @@ export interface EnemyState {
   /** Brief green venom mist DoT applied by 毒雾子母刀 */
   poisonTimer?: number;
   poisonTickTimer?: number;
+  /** loomAutomaton: anchor point of stretched silver thread */
+  tetherX?: number;
+  tetherY?: number;
+  tetherActive?: boolean;
+  cutTetherCooldown?: number;
+  /** loomAutomaton: remaining seconds of slowing snare thread on ground */
+  snareTimer?: number;
+  /** tuningMoth: swoop target vector & banking tilt */
+  swoopVx?: number;
+  swoopVy?: number;
+  tiltAngle?: number;
+  /** prismaticSentinel: mirror reflection charge & sub-step counter */
+  mirrorCharge?: number;
+  subStep?: number;
 }
 
 export type BossMove =
@@ -469,6 +483,49 @@ export interface BossState {
   choirTelegraphLanes?: { x: number; w: number; timer: number; maxTimer: number }[];
   /** Warm safe-zone floor gap highlight during Lanzas de Frecuencia */
   choirSafeZones?: { x: number; w: number; timer: number }[];
+  /** Entry cinematic timer (3.4s) lighting the 5 rings one by one */
+  choirIntroTimer?: number;
+  /** Progressive damage state: 0..4 master cables snapped (one every 25% HP) */
+  choirBrokenCables?: number;
+  /** Subtle cradle tilt angle (rad) as master cables snap */
+  choirCradleTilt?: number;
+  /** Phase 2 Pentagram sweep: 5 horizontal silver staff lines with 2 vertical safe gaps */
+  choirPentagram?: {
+    active: boolean;
+    timer: number;
+    telegraph: number;
+    ys: number[];
+    gaps: { x: number; w: number }[];
+  } | null;
+  /** Phase 2 sweeping lens cone from the broken moon projector */
+  choirLensBeam?: {
+    active: boolean;
+    x: number;
+    dir: 1 | -1;
+    speed: number;
+    telegraph: number;
+    timer: number;
+  } | null;
+  /** Phase 2 interactive tension anchor beside Melchor's scaffold */
+  choirMelchorAnchor?: {
+    x: number;
+    y: number;
+    active: boolean;
+  } | null;
+  /** Origin ring ID for the tactical Berceuse thread & glowing knot midpoint */
+  choirBerceuseOriginId?: string | null;
+  choirBerceuseKnot?: { x: number; y: number } | null;
+  /** Ensures the child-ward hint fires at most once per encounter */
+  choirChildWarnedOnce?: boolean;
+  /** Echoes manifested visually at fight start (crimson, jade, silver) */
+  choirEchoes?: ('voice' | 'step' | 'silence')[];
+  choirEchoFlashTimer?: number;
+  /** True when the player carries Diapasón de Plata into the Ocular */
+  choirHasDiapason?: boolean;
+  /** Tracked counter for golden deflectable note verses */
+  choirGoldenNoteFired?: boolean;
+  /** Smoothly descends the cradle to floor during mcBroken */
+  choirCradleDropY?: number;
 }
 
 export interface MistCloudState {
@@ -562,7 +619,7 @@ export interface ProjectileState {
   life: number;
   maxLife: number;
   color: 'ivory' | 'amber' | 'silver' | 'scarlet' | 'pale';
-  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail' | 'seedWave' | 'fungalTentacle' | 'arrow' | 'arrowRain' | 'spearWave';
+  style?: 'orb' | 'wave' | 'pillar' | 'seedRing' | 'spore' | 'wail' | 'seedWave' | 'fungalTentacle' | 'arrow' | 'arrowRain' | 'spearWave' | 'goldenNote' | 'sonicCrescent' | 'prismOrb';
   tell?: number;
   size?: number;
   homing?: number;
@@ -571,6 +628,11 @@ export interface ProjectileState {
   angle?: number;
   /** Recent world positions used to render flowing motion ribbons / comet trails */
   trail?: { x: number; y: number }[];
+  /** For moonChoir goldenNote: ring that fired it, and whether the player deflected it back */
+  originNodeId?: string;
+  deflected?: boolean;
+  /** Enemy ID that fired this projectile (allows clean counter-deflection targeting) */
+  ownerId?: string;
 }
 
 export interface Particle {

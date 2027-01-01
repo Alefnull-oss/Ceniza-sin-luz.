@@ -1380,7 +1380,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     starDensity: 0.02,
     music: 'moonCommune',
     houses: [
-      { id: 'h_comun_rot', x: 560, y: 760, w: 420, h: 200, variant: 'antCircular', hasWarmLight: false },
+      { id: 'h_comun_rot', x: 560, y: 760, w: 230, h: 290, variant: 'moonWindingTower', hasWarmLight: true, doorX: 675 },
     ],
     platforms: [
       // Left wall opening y=415..615 back to the Barrio de los Canales
@@ -1438,7 +1438,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         y: 700,
         title: 'Acta del Común',
         subtitle: 'Grabada en plata sobre caliza',
-        kind: 'mesoStele',
+        kind: 'lunarLectern',
         lines: [
           '«Nosotros, obreras y soldados de la colmena, fundamos este Común para mirar juntos hacia arriba sin pedir calor a cambio.»',
           '«Melchor de la armadura blanca será nuestro Ingeniero hasta que la Luna se apague o hasta que dejemos de tener preguntas.»',
@@ -1451,7 +1451,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
         y: 470,
         title: 'Pizarra de Melchor',
         subtitle: 'Números de cobre y tiza',
-        kind: 'mesoStele',
+        kind: 'lunarLectern',
         lines: [
           '«Ciclo n.º 29: el disco menguó un sexto. Repite cada 27 pasos de vigilia. No parpadea: responde.»',
           '«Las estrellas cosidas pierden pulso cuando el disco crece. La Luna no fue hecha por manos de Starmaker: es anterior a ellos, y les sobrevivirá.»',
@@ -1476,7 +1476,7 @@ export const ACT2_ROOMS: Pick<Record<Act2RoomId, RoomDef>, Act2RoomId> = {
     ],
     gates: [],
     enemies: [
-      { id: 'e_comun_scarab_1', kind: 'crystalScarab', x: 820, y: 716, patrolMinX: 640, patrolMaxX: 1040 },
+      { id: 'e_comun_sentinel_1', kind: 'prismaticSentinel', x: 820, y: 714, patrolMinX: 640, patrolMaxX: 1040 },
     ],
     npcs: [
       {
