@@ -179,6 +179,8 @@ export class GameController implements ControllerContext {
   public activeDiscovery: HudSnapshot['activeDiscovery'] = null;
   /** Card waiting for the Avatar's speech to be dismissed */
   public queuedDiscovery: HudSnapshot['activeDiscovery'] = null;
+  /** Seconds left before the Oidor's closing panel opens: he kneels first, on screen */
+  public sovereignClosingTimer = 0;
   public mapOpen = false;
   public inventoryOpen = false;
   public nearbyInteractable: { x: number; y: number; label: string; action: () => void } | null = null;
@@ -389,6 +391,7 @@ export class GameController implements ControllerContext {
     this.activeDialogue = null;
     this.activeDiscovery = null;
     this.queuedDiscovery = null;
+    this.sovereignClosingTimer = 0;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -541,6 +544,7 @@ export class GameController implements ControllerContext {
     this.activeDialogue = null;
     this.activeDiscovery = null;
     this.queuedDiscovery = null;
+    this.sovereignClosingTimer = 0;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -561,6 +565,7 @@ export class GameController implements ControllerContext {
     this.activeDialogue = null;
     this.activeDiscovery = null;
     this.queuedDiscovery = null;
+    this.sovereignClosingTimer = 0;
     this.audio.setDialogueDuck(false);
     this.mapOpen = false;
     this.inventoryOpen = false;
@@ -1249,6 +1254,15 @@ export class GameController implements ControllerContext {
   };
 
   private updatePlaying(dt: number): void {
+    if (this.sovereignClosingTimer > 0) {
+      // The Oidor lowers himself to his knees in full view before the salt speaks
+      this.sovereignClosingTimer -= dt;
+      if (this.sovereignClosingTimer <= 0) {
+        this.clearInputs();
+        this.audio.setDialogueDuck(true);
+        this.activeLore = SOVEREIGN_CLOSING_LORE;
+      }
+    }
     if (this.transition) {
       if (this.transition.stage === 'out') {
         this.fadeAlpha += dt * 4.5;
@@ -1566,11 +1580,10 @@ export class GameController implements ControllerContext {
       kind: 'relic',
     };
     if (!this.talkedNpcs.has(SOVEREIGN_HEARD_FLAG)) {
-      // First time in the journey: the answer is heard on screen; the card follows the panel
+      // First time in the journey: the answer is heard on screen, once he has knelt before
+      // the pilgrim's eyes; the card follows the panel
       this.talkedNpcs.add(SOVEREIGN_HEARD_FLAG);
-      this.clearInputs();
-      this.audio.setDialogueDuck(true);
-      this.activeLore = SOVEREIGN_CLOSING_LORE;
+      this.sovereignClosingTimer = 1.6;
       this.queuedDiscovery = discovery;
     } else {
       this.activeDiscovery = discovery;
