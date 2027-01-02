@@ -1543,6 +1543,28 @@ export function updateInteractables(ctx: ControllerContext): void {
       const inX = px >= door.x - 28 && px <= door.x + door.w + 28;
       const inY = py >= door.y - 20 && py <= door.y + door.h + 24;
       if (inX && inY) {
+        if (door.requiresSaltSeaReady && !ctx.saltSeaReady) {
+          // The last boat is tied with pitch until Zazil has readied it
+          found = {
+            x: cx,
+            y: door.y + 42,
+            label: 'Mirar · La última barca',
+            action: () => {
+              ctx.clearInputs();
+              ctx.audio.playTabletOpen();
+              ctx.activeLore = {
+                id: 'lore_salt_boat_shut',
+                x: door.x,
+                y: door.y,
+                title: 'La última barca',
+                subtitle: 'Amarrada con brea',
+                kind: 'monument',
+                lines: door.shutLines ?? [],
+              };
+            },
+          };
+          break;
+        }
         found = {
           x: cx,
           y: door.y + 42,

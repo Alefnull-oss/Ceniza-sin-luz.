@@ -715,6 +715,106 @@ export class SoundEngine {
     src.stop(now + dur + 0.02);
   }
 
+  /** The Oidor's metallic screech: threads of light drawn through a ringing bandpass, and nails. */
+  public playSovereignScreech(phase2 = false, intensity = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.45 + 0.35 * Math.max(0, Math.min(1, intensity));
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 9;
+    bp.frequency.setValueAtTime(phase2 ? 2600 : 2100, now);
+    bp.frequency.exponentialRampToValueAtTime(phase2 ? 6800 : 5400, now + dur * 0.6);
+    bp.frequency.exponentialRampToValueAtTime(3200, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.2 * intensity, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp).connect(g).connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+    // Two bowed edges glissing apart: the chirrido of the shingles under the sphere's light
+    const edges: Array<[number, number, number]> = [
+      [1320, 2280, 7],
+      [1313, 2262, -6],
+    ];
+    for (const [f0, f1, det] of edges) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur * 0.55);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 0.8, now + dur);
+      osc.detune.value = det;
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(0.0001, now);
+      og.gain.linearRampToValueAtTime(0.045 * intensity, now + 0.05);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(og).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+  }
+
+  /** A luminous nail coming down into the salt: a glass tick with a pitch of its own. */
+  public playNailStick(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime + 0.004;
+    const base = 2400 + Math.random() * 1400;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.62, now + 0.07);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.connect(g).connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  /** The four-armed slam on the mirror: a deep crack that runs both ways under the salt. */
+  public playSovereignSlam(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.42;
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.18));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, now);
+    lp.frequency.exponentialRampToValueAtTime(180, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.5, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(lp).connect(g).connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+    for (const [f0, f1, amp, d] of [
+      [96, 30, 0.6, 0.36],
+      [220, 58, 0.22, 0.16],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + d * 0.7);
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(amp, now);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + d);
+      osc.connect(og).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + d + 0.02);
+    }
+  }
+
   /**
    * Live transport of the music director (audio hardware clock). Rhythm-bound gameplay —
    * El Coro de Plata lands every attack on this grid. Null on the fallback sequencer.

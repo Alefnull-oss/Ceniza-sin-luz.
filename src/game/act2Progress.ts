@@ -13,6 +13,8 @@ export interface Act2ProgressState {
   tideReaderReady: boolean;
   aqueductGateOpened: boolean;
   saltSeaReady: boolean;
+  /** The trial on the salt mirrors is heard */
+  sovereignDefeated: boolean;
 }
 
 export interface EchoBannerPayload {
@@ -33,6 +35,7 @@ export const EMPTY_ACT2_PROGRESS: Act2ProgressState = {
   tideReaderReady: false,
   aqueductGateOpened: false,
   saltSeaReady: false,
+  sovereignDefeated: false,
 };
 
 /** How many of the three echoes of the lullaby the player has gathered (0..3). */
@@ -62,6 +65,13 @@ export function isSaltSeaCrossingReady(state: Act2ProgressState): boolean {
 
 /** Human-readable eastern map label for WorldMapModal (always reflects real Act 2 progress). */
 export function getSaltSeaMapLabel(state: Act2ProgressState): { title: string; subtitle: string; ready: boolean } {
+  if (state.sovereignDefeated) {
+    return {
+      title: 'La cuna ↓',
+      subtitle: 'Bajo los espejos',
+      ready: true,
+    };
+  }
   if (isSaltSeaCrossingReady(state)) {
     return {
       title: 'Mar de Sal →',
@@ -174,5 +184,6 @@ export function extractAct2ProgressFromSave(save: Partial<SaveData> | null | und
     tideReaderReady: Boolean(save.tideReaderReady),
     aqueductGateOpened: Boolean(save.aqueductGateOpened),
     saltSeaReady: Boolean(save.saltSeaReady),
+    sovereignDefeated: Boolean(save.sovereignDefeated),
   };
 }

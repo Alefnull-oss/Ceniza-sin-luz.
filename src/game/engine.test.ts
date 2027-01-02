@@ -23,9 +23,9 @@ import {
   serializeSaveData,
 } from './physics';
 
-test('world graph has 42 interconnected rooms all reachable from aldea_ceniza', () => {
+test('world graph has 43 interconnected rooms all reachable from aldea_ceniza', () => {
   const roomIds = Object.keys(WORLD_ROOMS) as RoomId[];
-  assert.equal(roomIds.length, 42);
+  assert.equal(roomIds.length, 43);
 
   const visited = new Set<RoomId>(['aldea_ceniza']);
   const queue: RoomId[] = ['aldea_ceniza'];

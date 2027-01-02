@@ -228,12 +228,24 @@ export type BossMove =
   | 'mcCodaTransition'
   | 'mcCodaRings'
   | 'mcBroken'
+  // Espejos de Sal — El Oidor de la Cuna (final boss of Act 2: the trial for the melody)
+  | 'svIdle'
+  | 'svAudience'
+  | 'svScreech'
+  | 'svStagger'
+  | 'svCharge'
+  | 'svSlapFlurry'
+  | 'svAuraSlam'
+  | 'svTentacles'
+  | 'svMirrorWalk'
+  | 'svSentence'
+  | 'svKneel'
   | 'ko';
 
 export interface BossState {
   active: boolean;
   defeated: boolean;
-  kind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir';
+  kind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir' | 'sovereign';
   name: string;
   title: string;
   x: number;
@@ -541,6 +553,76 @@ export interface BossState {
   choirWhipCount?: number;
   /** The first lash announces itself in the world's voice, strictly once per encounter */
   choirWhipCued?: boolean;
+  // ── El Oidor de la Cuna (sovereign) ──
+  /** Shingles of the silver armour knocked loose (0..4): one more per quarter of his life */
+  sovereignPlates?: number;
+  /** Seconds the grooves between the shingles stay open: the blade bites (full damage) */
+  sovereignGroovesOpen?: number;
+  /** Seconds left of the stagger the broken sphere earns */
+  sovereignStaggerTimer?: number;
+  sovereignStaggerCount?: number;
+  /** 0..1 charge of the metallic screech through its windup */
+  sovereignScreechCharge?: number;
+  /** Blows landed on the crystal sphere during the screech's windup */
+  sovereignSphereHits?: number;
+  /** A sphere already broken once hurries the next screech */
+  sovereignScreechFast?: boolean;
+  /** Luminous nails: hung behind him on threads of light, then rained on where the pilgrim stood */
+  sovereignNails?: {
+    id: string;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    state: 'thread' | 'rain' | 'stuck';
+    life: number;
+    angle: number;
+    targetX: number;
+    hit: boolean;
+    delay: number;
+  }[];
+  /** Seed-shaped marks on the salt where each nail will come down */
+  sovereignMarks?: { x: number; timer: number; max: number }[];
+  /** Ground shockwaves running out from the four-armed slam (jump them) */
+  sovereignWaves?: { id: string; x: number; dir: 1 | -1; life: number; hit: boolean }[];
+  /** White tentacles erupting from telegraphed seed-marks in the salt */
+  sovereignTentacles?: { id: string; x: number; timer: number; erupted: number; hit: boolean }[];
+  /** Salt-mirror walk: where he will come up, and how far along it is */
+  sovereignMirror?: { x: number; timer: number; max: number; phase: 'sink' | 'wait' | 'rise'; facing: 1 | -1 } | null;
+  /** Slap flurry: swipes dealt / owed, the stage of the current swipe, whether it connected */
+  sovereignSlapIndex?: number;
+  sovereignSlapCount?: number;
+  sovereignSlapStage?: 'windup' | 'active' | 'recover';
+  sovereignSlapTimer?: number;
+  sovereignSlapHit?: boolean;
+  sovereignSlapHigh?: boolean;
+  /** 0..1 shimmer of the unbreakable stance before the slam */
+  sovereignAura?: number;
+  /** Charge bookkeeping: whether the running body has connected, and in which direction it runs */
+  sovereignChargeHit?: boolean;
+  sovereignChargeDir?: 1 | -1;
+  sovereignChargeSteps?: number;
+  /** Verses elapsed inside the current phase (the sequencer) */
+  sovereignVerse?: number;
+  /** Brief hint over the arena, in the world's voice */
+  sovereignBanner?: { text: string; timer: number };
+  /** Hints already spoken this encounter */
+  sovereignCued?: Record<string, boolean>;
+  /** Charges read at the hearing: what the pilgrim truly did */
+  sovereignCharges?: ('guard' | 'voice' | 'answer')[];
+  /** Echoes carried into the mirrors (0..3): each one is a counter-chant */
+  sovereignEchoBonus?: number;
+  /** Position inside the current bar of the score (eighth notes, 0..16) and bars elapsed */
+  sovereignStepPos?: number;
+  sovereignBarCount?: number;
+  sovereignBeatTimer?: number;
+  sovereignEnded?: boolean;
+  /** 0..1 blend of the kneel after the sentence falls */
+  sovereignKneel?: number;
+  /** 0..1 forward lean of the long body (the screech lowers the sphere into reach) */
+  sovereignLean?: number;
+  /** Cape hem points carried by the wind between frames */
+  sovereignCapePoints?: { x: number; y: number }[];
 }
 
 export interface MistCloudState {

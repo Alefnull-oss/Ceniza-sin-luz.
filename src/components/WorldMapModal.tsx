@@ -204,6 +204,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
           const isKabutoBoss = r.bossKind === 'kabutoWarden';
           const isFleaBoss = r.bossKind === 'mistFlea';
           const isMoonChoirBoss = r.bossKind === 'moonChoir';
+          const isSovereignBoss = r.bossKind === 'sovereign';
           const defeated = isTowerBoss
             ? hud.towerBossDefeated
             : isKabutoBoss
@@ -212,8 +213,10 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
                 ? hud.fleaBossDefeated
                 : isMoonChoirBoss
                   ? hud.moonChoirDefeated
-                  : hud.bossDefeated;
-          ctx.fillStyle = defeated ? '#a8c7d8' : isFleaBoss ? '#4be38f' : isMoonChoirBoss ? '#d7e7fc' : '#e09a52';
+                  : isSovereignBoss
+                    ? hud.sovereignDefeated
+                    : hud.bossDefeated;
+          ctx.fillStyle = defeated ? '#a8c7d8' : isFleaBoss ? '#4be38f' : isMoonChoirBoss ? '#d7e7fc' : isSovereignBoss ? '#f4f7fc' : '#e09a52';
           ctx.font = 'italic 8.5px "Lora", Georgia, serif';
           ctx.fillText(
             defeated
@@ -223,7 +226,9 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
                   ? 'Sables obtenidos'
                   : isMoonChoirBoss
                     ? 'Nana rota'
-                    : 'Liberada'
+                    : isSovereignBoss
+                      ? 'Oído'
+                      : 'Liberada'
               : isTowerBoss
                 ? 'Jefe · Campanario'
                 : isKabutoBoss
@@ -232,7 +237,9 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
                     ? 'Opcional · Pulga'
                     : isMoonChoirBoss
                       ? 'Jefe · Coro'
-                      : 'Jefe · Nana',
+                      : isSovereignBoss
+                        ? 'Jefe · El Oidor'
+                        : 'Jefe · Nana',
             x + w / 2,
             y + h / 2 + 10
           );
@@ -285,6 +292,7 @@ export function WorldMapModal({ hud, onClose }: WorldMapModalProps) {
     hud.moonChoirDefeated,
     hud.roomId,
     hud.saltSeaReady,
+    hud.sovereignDefeated,
     hud.tideReaderReady,
     hud.towerBossDefeated,
     hud.visitedRooms,

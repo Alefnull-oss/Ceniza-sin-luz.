@@ -32,6 +32,8 @@ export interface MusicInstrumentRack {
   playKickDrum(time: number, velocity: number): void;
   playHum(note: string, duration: number, time: number, velocity: number, panBias?: number): void;
   playRiffGuitar(notes: string[], duration: number, time: number, velocity: number, muted?: boolean, panBias?: number): void;
+  /** One voice of a choir singing a vowel: the court's chant */
+  playChantVoice(note: string, duration: number, time: number, velocity: number, vowel: 'a' | 'o', panBias?: number): void;
 
   dispose(): void;
 }
@@ -1713,6 +1715,92 @@ export function createMusicInstrumentRack(
         o.start(t0);
         o.stop(t0 + dur + 0.05);
       });
+    },
+
+    playChantVoice(note, duration, time, velocity, vowel, panBias = 0) {
+      if (disposed || activeVoices >= MAX_ACTIVE_VOICES) return;
+      const t0 = safeStartTime(rawCtx, time, 0.03);
+      const dur = Math.max(0.3, Math.min(4.2, duration));
+      const freq = resolveNoteFreq(note, 293.66);
+      const vel = Math.max(0.06, Math.min(1, velocity));
+      const peak = 0.11 * vel;
+      // The vowel: two formants that a throat makes; 'a' opens, 'o' rounds
+      const f1 = vowel === 'a' ? 800 : 450;
+      const f2 = vowel === 'a' ? 1150 : 800;
+
+      const oscA = rawCtx.createOscillator();
+      oscA.type = 'sawtooth';
+      oscA.frequency.setValueAtTime(freq, t0);
+      oscA.detune.setValueAtTime(-6, t0);
+      const oscB = rawCtx.createOscillator();
+      oscB.type = 'sawtooth';
+      oscB.frequency.setValueAtTime(freq, t0);
+      oscB.detune.setValueAtTime(6, t0);
+
+      // A late, slow vibrato: many throats never tremble together
+      const lfo = rawCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(4.4 + Math.random() * 0.8, t0);
+      const lfoDepth = rawCtx.createGain();
+      lfoDepth.gain.setValueAtTime(0, t0);
+      lfoDepth.gain.linearRampToValueAtTime(freq * 0.009, t0 + Math.min(0.9, dur * 0.6));
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(oscA.frequency);
+      lfoDepth.connect(oscB.frequency);
+
+      const formant1 = rawCtx.createBiquadFilter();
+      formant1.type = 'bandpass';
+      formant1.frequency.setValueAtTime(f1, t0);
+      formant1.Q.value = 6;
+      const g1 = rawCtx.createGain();
+      g1.gain.value = 1.6;
+      const formant2 = rawCtx.createBiquadFilter();
+      formant2.type = 'bandpass';
+      formant2.frequency.setValueAtTime(f2, t0);
+      formant2.Q.value = 8;
+      const g2 = rawCtx.createGain();
+      g2.gain.value = 0.9;
+      const body = rawCtx.createBiquadFilter();
+      body.type = 'lowpass';
+      body.frequency.setValueAtTime(vowel === 'a' ? 1250 : 900, t0);
+      const gBody = rawCtx.createGain();
+      gBody.gain.value = 0.32;
+
+      const env = rawCtx.createGain();
+      const attack = Math.min(0.16, dur * 0.2);
+      anchorZeroGain(env.gain, rawCtx.currentTime, t0);
+      env.gain.linearRampToValueAtTime(peak * 0.6, t0 + attack);
+      env.gain.linearRampToValueAtTime(peak, t0 + attack + 0.12);
+      env.gain.setValueAtTime(peak * 0.9, t0 + dur * 0.7);
+      env.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+      env.gain.linearRampToValueAtTime(0, t0 + dur + 0.03);
+
+      const pan = createPanNode(rawCtx, panBias);
+      oscA.connect(formant1);
+      oscB.connect(formant1);
+      oscA.connect(formant2);
+      oscB.connect(formant2);
+      oscA.connect(body);
+      oscB.connect(body);
+      formant1.connect(g1);
+      formant2.connect(g2);
+      body.connect(gBody);
+      g1.connect(env);
+      g2.connect(env);
+      gBody.connect(env);
+      env.connect(pan);
+      pan.connect(chorusInput);
+      pan.connect(reverbSend);
+      pan.connect(musicBus);
+
+      trackVoice(oscA, [oscA, oscB, lfo, lfoDepth, formant1, formant2, g1, g2, body, gBody, env, pan]);
+      const end = t0 + dur + 0.05;
+      oscA.start(t0);
+      oscB.start(t0);
+      lfo.start(t0);
+      oscA.stop(end);
+      oscB.stop(end);
+      lfo.stop(end);
     },
 
     dispose() {

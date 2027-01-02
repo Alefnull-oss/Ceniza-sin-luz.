@@ -2,6 +2,7 @@ import type { Platform } from '../types';
 import { drawCircularRingMotif, drawGrecaBand } from './act2Renderer';
 import { drawLunarEastBackdrop } from './lunarBackdrops';
 import { paintMoonAshlarFrieze } from './lunarCraft';
+import { drawSaltMirrorBackdrop } from './saltRenderer';
 import type { RenderState } from './types';
 
 /**
@@ -27,6 +28,7 @@ const ACT2_FLOOR_KINDS: ReadonlySet<string> = new Set([
   'cedarwood',
   'bathstone',
   'sanctuaryStone',
+  'saltcrust',
 ]);
 
 /** Deterministic 0..1 hash for per-block variation (stable across frames). */
@@ -315,6 +317,48 @@ function paintPlatform(
     }
     // The frieze that tells this room from the next: spools, weave, steps, niches or cycles
     paintMoonAshlarFrieze(g, w, h, variant, seed);
+  } else if (kind === 'saltcrust') {
+    // The crust of the Mar de Sal: pale plates of salt with hairline cracks and a wet sheen.
+    // It is a mirror while it is whole: the sky's light sits on top of it.
+    // No ashlar here: the crust is poured in long slabs whose joints are hairline-fine
+    const base = g.createLinearGradient(0, 0, 0, h);
+    base.addColorStop(0, '#c6cbd5');
+    base.addColorStop(0.25, '#b5bbc7');
+    base.addColorStop(1, '#8f95a4');
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    const course = 46;
+    for (let r = 0, y = 7; y < h; r++, y += course) {
+      const rowH = Math.min(course, h - y);
+      g.fillStyle = tint('#b5bbc7', (hash2(r, 2, seed) - 0.5) * 9);
+      g.fillRect(0, y, w, rowH);
+      g.fillStyle = 'rgba(70, 76, 92, 0.24)';
+      g.fillRect(0, y, w, 1);
+      for (let x = -hash2(r, 0, seed) * 260 + 120 * r; x < w; x += 220 + hash2(r, Math.round(x), seed) * 160) {
+        g.fillRect(x, y, 1, rowH);
+      }
+    }
+    // hairline cracks wandering across the plates
+    g.strokeStyle = 'rgba(60, 66, 84, 0.4)';
+    g.lineWidth = 0.9;
+    for (let i = 0, x = 40 + hash2(seed, 61) * 50; x < w - 30; i++, x += 130 + hash2(seed, i, 63) * 90) {
+      const y0 = 12 + hash2(seed, i, 65) * Math.max(1, h - 30);
+      g.beginPath();
+      g.moveTo(x, y0);
+      g.lineTo(x + 12, y0 + 9);
+      g.lineTo(x + 7, y0 + 19);
+      g.lineTo(x + 22, y0 + 30);
+      g.stroke();
+    }
+    // the sheen along the top: this is where the mirror is
+    g.fillStyle = 'rgba(255,255,255,0.3)';
+    g.fillRect(0, 0, w, 3);
+    g.fillStyle = 'rgba(40,46,60,0.28)';
+    g.fillRect(0, 3, w, 2);
+    for (let i = 0, x = 20 + hash2(seed, 67) * 60; x < w - 10; i++, x += 90 + hash2(seed, i, 69) * 110) {
+      g.fillStyle = 'rgba(255,255,255,0.5)';
+      g.fillRect(x, 9 + hash2(seed, i, 71) * Math.max(1, h - 22), 3, 1.5);
+    }
   } else if (kind === 'antbridge') {
     // Woven causeway: twin cables, chitin brackets, individual slats and rope lashings
     g.fillStyle = 'rgba(0,0,0,0.35)';
@@ -543,6 +587,14 @@ export function drawAct2Platform(ctx: Ctx, p: Platform, state: RenderState): boo
       // copper course line under the lip: the cornice that binds the east's ashlar
       ctx.fillStyle = 'rgba(223, 158, 90, 0.6)';
       ctx.fillRect(p.x, p.y + 8, p.w, 1.5);
+    } else if (kind === 'saltcrust') {
+      // The salt's lip: white, with the shadow line the mirror keeps under its sheen
+      ctx.fillStyle = '#e9edf3';
+      ctx.fillRect(p.x, p.y, p.w, 9);
+      ctx.fillStyle = '#8a90a0';
+      ctx.fillRect(p.x, p.y + 7, p.w, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(p.x, p.y, p.w, 2.6);
     } else if (kind === 'cedarwood') {
       ctx.fillStyle = '#6e432b';
       ctx.fillRect(p.x, p.y, p.w, 6);
@@ -621,9 +673,14 @@ export function drawAct2Platform(ctx: Ctx, p: Platform, state: RenderState): boo
   }
 
   // pulsing light inside the seams (crimson veta / moon dust)
-  if (h >= 36 && w >= 40 && (kind === 'crimsonstone' || kind === 'moonashlar')) {
+  if (h >= 36 && w >= 40 && (kind === 'crimsonstone' || kind === 'moonashlar' || kind === 'saltcrust')) {
     const pulse = 0.22 + Math.sin(state.time * 1.7 + p.x * 0.013) * 0.12;
-    ctx.strokeStyle = kind === 'crimsonstone' ? `rgba(255,96,108,${pulse})` : `rgba(226,236,248,${pulse * 0.8})`;
+    ctx.strokeStyle =
+      kind === 'crimsonstone'
+        ? `rgba(255,96,108,${pulse})`
+        : kind === 'saltcrust'
+          ? `rgba(255,255,255,${pulse * 0.5})`
+          : `rgba(226,236,248,${pulse * 0.8})`;
     ctx.lineWidth = 1;
     for (let i = 0, x = p.x + 44 + hash2(seed, 3) * 60; x < p.x + p.w - 30; i++, x += 150 + hash2(seed, i, 9) * 120) {
       ctx.beginPath();
@@ -658,6 +715,7 @@ function archPath(ctx: Ctx, x: number, baseY: number, w: number, h: number): voi
 
 export function drawAct2Backdrop(ctx: Ctx, width: number, height: number, state: RenderState): void {
   if (drawLunarEastBackdrop(ctx, width, height, state)) return;
+  if (drawSaltMirrorBackdrop(ctx, width, height, state)) return;
   const room = state.room;
   const biome = room.biome;
   const camX = state.cameraX;

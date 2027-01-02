@@ -56,6 +56,8 @@ export interface SaveData {
   tideReaderReady?: boolean;
   aqueductGateOpened?: boolean;
   saltSeaReady?: boolean;
+  /** Act 2's trial on the salt mirrors is heard: El Oidor de la Cuna lost his sentence */
+  sovereignDefeated?: boolean;
 }
 
 export interface HudSnapshot {
@@ -165,6 +167,7 @@ export interface HudSnapshot {
   tideReaderReady: boolean;
   aqueductGateOpened: boolean;
   saltSeaReady: boolean;
+  sovereignDefeated: boolean;
   activeEchoBanner: {
     key: number;
     kicker: string;

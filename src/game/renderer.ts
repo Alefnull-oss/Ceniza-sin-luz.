@@ -12,6 +12,7 @@ import {
   drawCenoteCrimsonRays,
 } from './renderer/bambooRenderer';
 import { drawKabutoWardenBoss } from './renderer/kabutoRenderer';
+import { drawSovereignBoss } from './renderer/sovereignRenderer';
 import { drawLunarAmbientCitizens, drawLunarPogoNodes, drawMoonChoirBoss } from './renderer/lunarEastRenderer';
 import { drawMistClouds, drawMistFleaBoss } from './renderer/mistFleaRenderer';
 import { drawDashGhost, drawPlayer } from './renderer/playerRenderer';
@@ -124,6 +125,7 @@ export class GameRenderer {
       state.room.biome === 'moonCommune' ||
       state.room.biome === 'moonObservatory' ||
       state.room.biome === 'bathhouse' ||
+      state.room.biome === 'saltFlats' ||
       isMistSanctuary;
 
     // 4. Multi-Plane Backdrop: 2.5D Glass Observatory, Tower Belfry, Act 2 Caverns/Cenote/City, Fungal Cavern, Bamboo Valley, or Obsidian Dunes
@@ -244,6 +246,8 @@ export class GameRenderer {
         drawMistFleaBoss(ctx, state.boss, state.time, this.drawGlow);
       } else if (state.boss.kind === 'moonChoir') {
         drawMoonChoirBoss(ctx, state.boss, state.time, state.player.x, state.player.y, this.drawGlow);
+      } else if (state.boss.kind === 'sovereign') {
+        drawSovereignBoss(ctx, state.boss, state.time, this.drawGlow);
       } else if (!state.boss.defeated) {
         if (state.boss.kind === 'bellKnight') {
           drawBellKnightBoss(ctx, state.boss, state.time, this.drawGlow);

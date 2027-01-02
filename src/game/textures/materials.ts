@@ -188,6 +188,8 @@ export function bakeSkyWash(noise: NoiseFunction2D, biome: Biome): HTMLCanvasEle
     bambooForest: { top: [10, 26, 26], mid: [20, 52, 46], low: [36, 74, 58], cloud: [110, 178, 146], accent: [226, 186, 122] },
     bambooCity: { top: [16, 30, 36], mid: [34, 62, 58], low: [58, 78, 62], cloud: [148, 192, 164], accent: [242, 190, 114] },
     mistSanctuary: { top: [4, 11, 8], mid: [5, 17, 12], low: [8, 22, 17], cloud: [22, 86, 54], accent: [60, 232, 138] },
+    // The Mar de Sal: the true sky, clearer and paler than the moon's, breathing over white salt
+    saltFlats: { top: [8, 13, 30], mid: [30, 48, 82], low: [104, 126, 164], cloud: [124, 142, 176], accent: [240, 246, 255] },
   };
 
   const p = palette[biome];

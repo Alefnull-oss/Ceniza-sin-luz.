@@ -1,4 +1,5 @@
 import type { PickupItem, RoomDef } from '../types';
+import { SALT_CROSSING_DOOR } from './saltRooms';
 
 const coin = (id: string, x: number, y: number, amount: number): PickupItem => ({
   id,
@@ -820,6 +821,8 @@ export const LUNAR_EAST_ROOMS: Pick<Record<LunarEastRoomId, RoomDef>, LunarEastR
         targetX: 2320,
         targetY: 705,
       },
+      // The crossing to the Mar de Sal: boarded only once Zazil has readied the boat
+      SALT_CROSSING_DOOR,
     ],
     loreTablets: [
       {

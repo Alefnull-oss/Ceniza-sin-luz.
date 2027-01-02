@@ -1,4 +1,5 @@
 import type { RenderState } from './types';
+import { getSovereignSphere } from '../sovereignGeom';
 
 export class DynamicLightingPass {
   private cachedVignette: { w: number; h: number; lowHp: boolean; grad: CanvasGradient } | null = null;
@@ -48,7 +49,9 @@ export class DynamicLightingPass {
                       ? 0.12
                       : state.room.biome === 'mistSanctuary'
                         ? 0.24
-                        : 0.16;
+                        : state.room.biome === 'saltFlats'
+                          ? 0.07
+                          : 0.16;
     const gloom = isDeadDome ? 0.38 : postWatcherDark ? Math.max(baseGloom, 0.31) : baseGloom;
     lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = `rgb(${Math.round(255 - gloom * 160)},${Math.round(255 - gloom * 165)},${Math.round(255 - gloom * 135)})`;
@@ -259,6 +262,12 @@ export class DynamicLightingPass {
           state.boss.choirShieldOpen ? 460 : 390,
           state.boss.choirShieldOpen ? 'rgba(225, 245, 255, 0.72)' : 'rgba(196, 224, 252, 0.54)'
         );
+      } else if (state.boss.kind === 'sovereign') {
+        // The sphere on his head lights the salt: brighter while it charges, hard while he holds
+        const sphere = getSovereignSphere(state.boss);
+        const charge = state.boss.sovereignScreechCharge ?? 0;
+        const aura = state.boss.sovereignAura ?? 0;
+        addLight(sphere.x, sphere.y, 300 + charge * 140 + aura * 90, charge > 0.05 ? 'rgba(240, 248, 255, 0.68)' : aura > 0.05 ? 'rgba(226, 240, 255, 0.6)' : 'rgba(200, 220, 250, 0.5)');
       } else {
         addLight(state.boss.x + state.boss.w / 2, state.boss.y + 44, 300, 'rgba(255,232,208,0.48)');
       }

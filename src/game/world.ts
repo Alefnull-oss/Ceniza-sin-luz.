@@ -5,6 +5,7 @@ import { DESERT_ROOMS } from './world/desertRooms';
 import { FUNGAL_ROOMS } from './world/fungalRooms';
 import { LUNAR_EAST_ROOMS } from './world/lunarEastRooms';
 import { MIST_GROTTO_ROOMS } from './world/mistGrottoRooms';
+import { SALT_ROOMS } from './world/saltRooms';
 import { NEST_ROOMS } from './world/nestRooms';
 import { TOWN_ROOMS } from './world/townRooms';
 import { TOWER_ROOMS } from './world/towerRooms';
@@ -21,6 +22,7 @@ export const WORLD_ROOMS: Record<RoomId, RoomDef> = {
   ...LUNAR_EAST_ROOMS,
   ...BAMBOO_ROOMS,
   ...MIST_GROTTO_ROOMS,
+  ...SALT_ROOMS,
 };
 
 export const TOTAL_ROOMS = Object.keys(WORLD_ROOMS).length;

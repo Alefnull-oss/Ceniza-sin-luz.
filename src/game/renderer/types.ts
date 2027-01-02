@@ -94,6 +94,8 @@ export interface RenderState {
   crimsonGateExploded?: boolean;
   bambooBossDefeated?: boolean;
   moonChoirDefeated?: boolean;
+  /** The trial on the salt mirrors is heard */
+  sovereignDefeated?: boolean;
   questMarkAccepted?: boolean;
   bellStates?: Record<string, BellRuntimeState>;
   crumbleStates?: Record<string, CrumbleRuntimeState>;

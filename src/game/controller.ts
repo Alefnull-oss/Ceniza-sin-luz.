@@ -14,6 +14,7 @@ import { CHOIR_BROKEN_FLAG, CHOIR_INTRO_LORE, CHOIR_WAKE_LORE } from './world/ch
 import { triggerKabutoDuel } from './controller/kabutoBossSystem';
 import { startMistFleaFight } from './controller/mistFleaBossSystem';
 import { startMoonChoirFight } from './controller/moonChoirBossSystem';
+import { getSovereignSentencePanel, startSovereignFight } from './controller/sovereignBossSystem';
 import { InputManager, type TouchAction } from './controller/inputManager';
 import { ParticlePool } from './controller/particlePool';
 import { updateCloak, updatePlayerState } from './controller/playerSystem';
@@ -67,6 +68,13 @@ import { WORLD_ROOMS, getRoom } from './world';
 export type { HudListener } from './controller/types';
 import { ACCESSORIES, FOOD, accessorySoldBy, foodSoldBy, type FoodDef } from './world/accessories';
 import { FLEA_AVATAR_RESPECT_FLAG, FLEA_AVATAR_RESPECT_LORE } from './world/fleaLore';
+import {
+  SOVEREIGN_AUDIENCE_IDS,
+  SOVEREIGN_CLOSING_LORE,
+  SOVEREIGN_DEATH_MESSAGE,
+  SOVEREIGN_DISCOVERY,
+  SOVEREIGN_HEARD_FLAG,
+} from './world/sovereignLore';
 import { endHotSpring } from './controller/services';
 
 export class GameController implements ControllerContext {
@@ -125,6 +133,7 @@ export class GameController implements ControllerContext {
   public tideReaderReady = false;
   public aqueductGateOpened = false;
   public saltSeaReady = false;
+  public sovereignDefeated = false;
   public activeEchoBanner: HudSnapshot['activeEchoBanner'] = null;
   public echoBannerKey = 0;
   private echoBannerTimer = 0;
@@ -347,6 +356,7 @@ export class GameController implements ControllerContext {
     this.tideReaderReady = false;
     this.aqueductGateOpened = false;
     this.saltSeaReady = false;
+    this.sovereignDefeated = false;
     this.activeEchoBanner = null;
     this.echoBannerTimer = 0;
     this.pendingEchoBanner = null;
@@ -477,6 +487,7 @@ export class GameController implements ControllerContext {
     this.tideReaderReady = Boolean(save.tideReaderReady);
     this.aqueductGateOpened = Boolean(save.aqueductGateOpened);
     this.saltSeaReady = Boolean(save.saltSeaReady);
+    this.sovereignDefeated = Boolean(save.sovereignDefeated);
     this.activeEchoBanner = null;
     this.echoBannerTimer = 0;
     this.pendingEchoBanner = null;
@@ -833,6 +844,7 @@ export class GameController implements ControllerContext {
   public dismissOverlays(): void {
     const wasFinalMonument = this.activeLore?.id === 'lore_nido_final';
     const wasChoirIntro = this.activeLore?.id === CHOIR_INTRO_LORE.id;
+    const sovereignPanel = this.activeLore?.id;
     if (this.activeDialogue) {
       const id = this.activeDialogue.npcId;
       const isHostile = this.starmakerChoice === 'yes';
@@ -857,6 +869,18 @@ export class GameController implements ControllerContext {
       // The Coro's panel closes on the first downbeat of the fight
       this.audio.setDialogueDuck(false);
       this.finishMoonChoirIntro();
+      return;
+    }
+    if (sovereignPanel === SOVEREIGN_AUDIENCE_IDS[0]) {
+      // The hearing's second panel: the sentence, read from what the pilgrim truly did
+      this.activeLore = getSovereignSentencePanel(this);
+      this.emitHud();
+      return;
+    }
+    if (sovereignPanel === SOVEREIGN_AUDIENCE_IDS[1]) {
+      // The sentence is read: the trial begins on the salt
+      this.audio.setDialogueDuck(false);
+      startSovereignFight(this);
       return;
     }
     if (this.queuedDiscovery) {
@@ -950,7 +974,9 @@ export class GameController implements ControllerContext {
             ? this.fleaBossDefeated
             : this.room.bossKind === 'moonChoir'
               ? this.moonChoirDefeated
-              : this.bossDefeated;
+              : this.room.bossKind === 'sovereign'
+                ? this.sovereignDefeated
+                : this.bossDefeated;
     this.boss = createBossState(this.room, bossAlreadyDefeated);
     if (this.boss && this.boss.kind === 'moonChoir') {
       // The Coro only assembles over the sleeping boy: he climbs once the pilgrim has heard him
@@ -973,7 +999,9 @@ export class GameController implements ControllerContext {
                   ? 'cenote'
                   : this.room.music === 'moonChoirBoss' && this.moonChoirDefeated
                     ? 'moonStrings'
-                    : this.room.music;
+                    : this.room.music === 'sovereignBoss' && this.sovereignDefeated
+                      ? 'cenote'
+                      : this.room.music;
     this.audio.setMood(resolvedMood);
     if (this.room.biome === 'fungal' && this.phase !== 'title') {
       this.audio.playWatchfulGaze(1.0);
@@ -1030,7 +1058,9 @@ export class GameController implements ControllerContext {
               ? 'La niebla de 毒雾子母刀 te envolvió.'
               : this.boss.kind === 'moonChoir'
                 ? 'La mitad sin cantar te durmió antes del último aro.'
-                : 'Su canción de cuna apagó tu paso.'
+                : this.boss.kind === 'sovereign'
+                  ? SOVEREIGN_DEATH_MESSAGE
+                  : 'Su canción de cuna apagó tu paso.'
           : 'Tu capucha roja se tiñó de sal negra.';
       this.burstParticles(this.player.x + 14, this.player.y + 24, 28, '#efe7d6', 250, 220, 'crack');
     }
@@ -1191,6 +1221,7 @@ export class GameController implements ControllerContext {
       crimsonGateExploded: this.crimsonGateExploded,
       bambooBossDefeated: this.bambooBossDefeated,
       moonChoirDefeated: this.moonChoirDefeated,
+      sovereignDefeated: this.sovereignDefeated,
       questMarkAccepted: this.talkedNpcs.has('quest_mark_accepted'),
       bellStates: this.bellStates,
       crumbleStates: this.crumbleStates,
@@ -1516,6 +1547,30 @@ export class GameController implements ControllerContext {
       this.clearInputs();
       this.audio.setDialogueDuck(true);
       this.activeLore = FLEA_AVATAR_RESPECT_LORE;
+      this.queuedDiscovery = discovery;
+    } else {
+      this.activeDiscovery = discovery;
+    }
+    this.persistSave();
+    this.emitHud();
+  };
+
+  /** The sentence fell: ÉL answered the stolen bell. The Oidor kneels and stays as a witness. */
+  public onSovereignDefeated = (): void => {
+    this.sovereignDefeated = true;
+    this.audio.setMood('cenote');
+    this.audio.playSacredBell(0.82, 0.9);
+    this.audio.playLullabyMotif(3);
+    const discovery: NonNullable<HudSnapshot['activeDiscovery']> = {
+      ...SOVEREIGN_DISCOVERY,
+      kind: 'relic',
+    };
+    if (!this.talkedNpcs.has(SOVEREIGN_HEARD_FLAG)) {
+      // First time in the journey: the answer is heard on screen; the card follows the panel
+      this.talkedNpcs.add(SOVEREIGN_HEARD_FLAG);
+      this.clearInputs();
+      this.audio.setDialogueDuck(true);
+      this.activeLore = SOVEREIGN_CLOSING_LORE;
       this.queuedDiscovery = discovery;
     } else {
       this.activeDiscovery = discovery;

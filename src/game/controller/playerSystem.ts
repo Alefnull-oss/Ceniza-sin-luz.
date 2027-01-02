@@ -11,6 +11,7 @@ import {
   moveAndCollidePlayer,
   rectsOverlap,
 } from '../physics';
+import { getSovereignBodyRect, resolveSovereignSlash, damageSovereign } from './sovereignBossSystem';
 import type { BossState, EnemyState, LoreTablet, PlayerState, WaterZone } from '../types';
 import { naureisDroppedFor } from '../world/accessories';
 import { interruptFleaGrab } from './mistFleaBossSystem';
@@ -1206,6 +1207,18 @@ export function executeDiveImpact(ctx: ControllerContext): void {
       }
     }
   }
+  if (ctx.boss && ctx.boss.kind === 'sovereign' && rectsOverlap(blast, getSovereignBodyRect(ctx.boss))) {
+    // The dive lands on the Oidor as any blade does: what the grooves allow
+    const res = damageSovereign(ctx, ctx.boss, Math.round(p.nailDamage * (isBell ? 1.05 : 1.3)), { isBell });
+    if (res.deflected || res.hit) {
+      p.lucidez = Math.min(p.maxLucidez, p.lucidez + 12);
+      ctx.hitstopTimer = Math.max(ctx.hitstopTimer, res.phaseChanged || res.defeatedNow ? 0.1 : 0.038);
+      ctx.shakeTrauma = Math.max(ctx.shakeTrauma, res.defeatedNow ? 0.95 : res.phaseChanged ? 0.72 : 0.3);
+      ctx.audio.playHit(res.defeatedNow || res.phaseChanged || res.deflected);
+      ctx.emitHud();
+    }
+    return;
+  }
   if (ctx.boss && !ctx.boss.defeated && ctx.boss.move !== 'ko' && rectsOverlap(blast, ctx.boss)) {
     const { phaseChanged, defeatedNow } = damageBoss(ctx.boss, Math.round(p.nailDamage * (isBell ? 1.05 : 1.3)));
     p.lucidez = Math.min(p.maxLucidez, p.lucidez + 12);
@@ -1771,6 +1784,11 @@ export function resolveSlashHits(ctx: ControllerContext): void {
         triggerChildWard(ctx, ctx.boss);
       }
     }
+    return;
+  }
+  if (ctx.boss && ctx.boss.kind === 'sovereign') {
+    // El Oidor: the rain can be pogoed, the sphere can be cracked, the shingles shed the blade
+    resolveSovereignSlash(ctx, box, slashDmg, pogoVel, isBell, saberPoisoned);
     return;
   }
   if (

@@ -441,6 +441,12 @@ export function tickAtmosphericMusic(
     if (bossPhase === 2 || idx % 2 === 0) playCelloPulse(ctx, musicGain, b, bossPhase === 2 ? 0.17 : 0.13, 0.28);
     if (idx % 4 === 0) playWoodDrumNote(ctx, musicGain, 45, 0.14);
     if (idx === 4 || idx === 12) playWoodDrumNote(ctx, musicGain, 57, 0.1);
+  } else if (mood === 'sovereignBoss') {
+    // Reborn-voiced court: the fungal zones' ascending figure in C#, and a bell from the spire
+    const fig = SOVEREIGN_FIGURE[step % SOVEREIGN_FIGURE.length];
+    const accent = step % 3 === 0;
+    playCelloPulse(ctx, musicGain, fig, accent ? 0.16 : 0.1, accent ? 0.5 : 0.34);
+    if (step % 6 === 0) playMusicBoxNote(ctx, musicGain, 85, accent ? 0.06 : 0.04, 2.6);
   } else if (mood === 'crimsonCaves') {
     // Deep echoing Hungarian-minor cavern tension with low wood-drum pulse & clay ocarina echoes
     const motif = [62, null, 65, 68, null, 69, null, 68, 62, null, 69, 70, 68, null, 65, null];
@@ -535,6 +541,12 @@ export const FUNGAL_QUOTE: Record<'tower' | 'towerBoss', number[]> = {
   tower: [52, 55, 59, 64, 59, 56, 52, 59, 52, 56, 59, 64, 67, 64, 59, 56],
   towerBoss: [48, 51, 55, 60, 55, 52, 48, 55, 48, 52, 55, 60, 63, 60, 55, 52],
 };
+
+/**
+ * The court's ostinato: the Distant Star's own ascending figure (the fungal zones' C#–E–G#–C#
+ * "coronation" rise with its mode-mixture third), an octave down where a bow can grind it.
+ */
+export const SOVEREIGN_FIGURE: number[] = [37, 40, 44, 49, 44, 41, 37, 44, 37, 41, 44, 49, 52, 49, 44, 41];
 
 function pickScaleNote(scalePool: string[], degree: number): string {
   const octLen = Math.max(1, Math.floor(scalePool.length / 2));
@@ -681,7 +693,8 @@ export class AtmosphericMusicDirector {
         mood === 'towerBoss' ||
         mood === 'beetleBoss' ||
         mood === 'mistFleaBoss' ||
-        mood === 'moonChoirBoss') &&
+        mood === 'moonChoirBoss' ||
+        mood === 'sovereignBoss') &&
       this.bossPhase === 2 &&
       this.profile.bpmPhase2
         ? this.profile.bpmPhase2
@@ -703,7 +716,8 @@ export class AtmosphericMusicDirector {
             mood === 'towerBoss' ||
             mood === 'beetleBoss' ||
             mood === 'mistFleaBoss' ||
-            mood === 'moonChoirBoss'
+            mood === 'moonChoirBoss' ||
+            mood === 'sovereignBoss'
           ? this.bossPhase === 2
             ? 2080
             : 1460
@@ -744,7 +758,8 @@ export class AtmosphericMusicDirector {
       this.mood === 'towerBoss' ||
       this.mood === 'beetleBoss' ||
       this.mood === 'mistFleaBoss' ||
-      this.mood === 'moonChoirBoss'
+      this.mood === 'moonChoirBoss' ||
+      this.mood === 'sovereignBoss'
     ) {
       this.setMood(this.mood, true);
     }
@@ -854,13 +869,19 @@ export class AtmosphericMusicDirector {
       this.mood === 'towerBoss' ||
       this.mood === 'beetleBoss' ||
       this.mood === 'mistFleaBoss' ||
-      this.mood === 'moonChoirBoss';
+      this.mood === 'moonChoirBoss' ||
+      this.mood === 'sovereignBoss';
     const isPhase2 = isBoss && this.bossPhase === 2;
     const sectionB = Math.floor(bar / 4) % 2 === 1;
     const barDurSec = stepSec * profile.stepsPerBar * 0.92;
     if (this.mood === 'moonChoirBoss') {
       // El Coro de Plata has its own score: a power trio with keyboards playing the lullaby
       this.triggerChoirStep(time, stepSec, step, bar, isPhase2, sectionB);
+      return;
+    }
+    if (this.mood === 'sovereignBoss') {
+      // The court has its own score: the Distant Star's voice under a choir chanting in threes
+      this.triggerSovereignStep(time, stepSec, step, bar, isPhase2, sectionB);
       return;
     }
 
@@ -1405,6 +1426,91 @@ export class AtmosphericMusicDirector {
         const above = Note.transpose(note, '8P');
         if (above) this.rack.playMusicBox(above, stepSec * 2.8, time + 0.01, vel * 0.42);
       }
+    }
+  }
+
+  /**
+   * El Oidor de la Cuna, bar by bar. The Distant Star's voice — the fungal zones' ascending
+   * figure, ground out by a bow on a C# pedal — under a choir chanting in pulses of three over
+   * the four, the way "Reborn" crowns its king. Section B adds the second above the root (the
+   * dome's friction). Phase 2 ("the sentence") is quicker: the choir doubles below, a voice a
+   * step above the top grinds against it, and the strings arrive.
+   */
+  private triggerSovereignStep(
+    time: number,
+    stepSec: number,
+    step: number,
+    bar: number,
+    isPhase2: boolean,
+    sectionB: boolean
+  ): void {
+    const harmony = this.currentHarmony;
+    const hv = (base: number, spread = 0.06): number => humanizeVelocity(base, step, bar, spread);
+    const globalStep = bar * 16 + step;
+    const accent = step % 3 === 0;
+
+    // ── The Star's voice: the ascending figure, every step; the bow leans on the pulse of three
+    const fig = SOVEREIGN_FIGURE[globalStep % SOVEREIGN_FIGURE.length];
+    if (isPhase2 || step % 2 === 0 || accent) {
+      this.rack.playReedPulse(Note.fromMidi(fig) ?? 'C#2', stepSec * (accent ? 1.0 : 0.62), time, hv(accent ? 0.74 : 0.5, 0.05));
+    }
+    // Pedal: the sub-bass holds the root twice a bar, and longer under the B phrase
+    if (step === 0 || step === 8) {
+      this.rack.playSubBass(harmony.bassNote, stepSec * (sectionB ? 9 : 7), time, hv(isPhase2 ? 0.56 : 0.46));
+    }
+
+    // ── The procession: tomb drum on every third eighth (0, 3, 6, 9, 12, 15), a slam each odd
+    //    bar; valve clicks (the fungal zone's own) once the sentence is read
+    if (accent) {
+      const heavy = step === 0 || step === 6 || step === 12;
+      this.rack.playTombDrum(heavy ? 'C#1' : 'G#1', stepSec * (heavy ? 1.1 : 0.6), time, hv(heavy ? (isPhase2 ? 0.86 : 0.72) : 0.4));
+    }
+    if (step === 0 && bar % 2 === 1) {
+      this.rack.playKickDrum(time, hv(0.6));
+    }
+    if (isPhase2 || step % 2 === 1) {
+      this.rack.playSandBrush(0.05, time, hv(isPhase2 ? 0.34 : 0.24, 0.04));
+    }
+
+    // ── The choir: the court chanting on the three great pulses of the bar (0, 6, 12),
+    //    in open fifths and octaves, a vowel that rounds on the B phrase; phase 2 doubles below
+    //    and sets one voice a step above the top (the dome's friction against C#)
+    if (step === 0 || step === 6 || step === 12) {
+      const vowel: 'a' | 'o' = sectionB ? 'o' : 'a';
+      // Open fifths and octaves in the A phrase; on the B phrase the choir sings the chord above the root
+      const voicing = harmony.padVoicing;
+      const voices = !sectionB
+        ? ['C#4', 'G#4', 'C#5']
+        : voicing.length >= 3
+          ? voicing.slice(-3)
+          : [...voicing, Note.transpose(voicing[0] ?? 'C#4', '8P') ?? 'C#5'];
+      const hold = stepSec * (step === 0 ? 5.6 : 5.2);
+      voices.forEach((n, idx) => {
+        this.rack.playChantVoice(n, hold, time + idx * 0.018, hv(isPhase2 ? 0.98 : 0.8, 0.05), vowel, (idx - 1) * 0.32);
+      });
+      this.rack.playChoirChord(voices, hold * 1.25, time, hv(isPhase2 ? 0.5 : 0.36));
+      if (isPhase2) {
+        const low = Note.transpose(voices[0], '-8P');
+        if (low) this.rack.playChantVoice(low, hold, time + 0.03, hv(0.7), vowel, -0.5);
+        this.rack.playChantVoice('D5', hold * 0.8, time + 0.06, hv(0.3, 0.05), 'a', 0.5);
+      }
+    }
+    // Strings arrive with the sentence; the wall of sound only on the B phrase
+    if (step === 0 && (isPhase2 || sectionB)) {
+      this.rack.playStringsChord(harmony.padVoicing.slice(0, 3), stepSec * 15, time, hv(isPhase2 ? 0.42 : 0.3));
+    }
+
+    // ── The Star's own high voice, and the spire's bell: quoted from the fungal zones and the tower
+    if (step === 0 && bar % 4 === 0) {
+      this.rack.playTranscendentLead(sectionB ? 'D6' : 'C#6', stepSec * 7, time, hv(sectionB ? 0.7 : 0.56));
+    }
+    if (step === 12 && bar % 2 === 0) {
+      this.rack.playShimmerBell(sectionB ? 'G#5' : 'C#5', stepSec * 2.6, time, hv(0.5));
+    }
+    // The coronation rise answers at the turn of each phrase, two octaves up
+    if (bar % 4 === 2 && step % 2 === 0) {
+      const rise = SOVEREIGN_FIGURE[step];
+      this.rack.playMusicBox(Note.fromMidi(rise + 36) ?? 'C#6', stepSec * 1.8, time + 0.01, hv(0.3));
     }
   }
 

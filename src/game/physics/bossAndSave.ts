@@ -1,5 +1,10 @@
 import type { AccessoryId, BossState, RoomDef, SaveData } from '../types';
 import { ALL_ACCESSORY_IDS } from '../world/accessories';
+import { SOVEREIGN_NAME, SOVEREIGN_TITLE } from '../world/sovereignLore';
+
+/** El Oidor de la Cuna: a stick insect standing tall on two legs, in silver */
+export const SOVEREIGN_BODY = { w: 110, h: 292 } as const;
+export const SOVEREIGN_MAX_HP = 440;
 
 export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossState | null {
   if (!room.bossSpawn) return null;
@@ -264,6 +269,80 @@ export function createBossState(room: RoomDef, alreadyDefeated: boolean): BossSt
       expandingCuts: [],
     };
   }
+  if (room.bossKind === 'sovereign') {
+    return {
+      active: false,
+      defeated: alreadyDefeated,
+      kind: 'sovereign',
+      name: SOVEREIGN_NAME,
+      title: SOVEREIGN_TITLE,
+      x: s.x - SOVEREIGN_BODY.w * 0.5,
+      y: s.floorY - SOVEREIGN_BODY.h,
+      vx: 0,
+      vy: 0,
+      w: SOVEREIGN_BODY.w,
+      h: SOVEREIGN_BODY.h,
+      facing: -1,
+      hp: alreadyDefeated ? 0 : SOVEREIGN_MAX_HP,
+      maxHp: SOVEREIGN_MAX_HP,
+      displayHp: alreadyDefeated ? 0 : SOVEREIGN_MAX_HP,
+      phase: 1,
+      move: alreadyDefeated ? 'svKneel' : 'svAudience',
+      moveStage: 'windup',
+      moveTimer: 0.9,
+      moveTargetX: s.x,
+      arenaMinX: s.arenaMinX,
+      arenaMaxX: s.arenaMaxX,
+      floorY: s.floorY,
+      hitFlashTimer: 0,
+      animTime: 0,
+      legPhase: 0,
+      eyeGlow: 0.75,
+      mouthOpen: 0,
+      crackLevel: alreadyDefeated ? 2 : 0,
+      lastMove: 'svAudience',
+      koTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+      poisonTimer: 0,
+      poisonTickTimer: 0,
+      invulnerable: false,
+      sovereignPlates: 0,
+      sovereignGroovesOpen: 0,
+      sovereignStaggerTimer: 0,
+      sovereignStaggerCount: 0,
+      sovereignScreechCharge: 0,
+      sovereignSphereHits: 0,
+      sovereignScreechFast: false,
+      sovereignNails: [],
+      sovereignMarks: [],
+      sovereignWaves: [],
+      sovereignTentacles: [],
+      sovereignMirror: null,
+      sovereignSlapIndex: 0,
+      sovereignSlapCount: 0,
+      sovereignSlapStage: 'windup',
+      sovereignSlapTimer: 0,
+      sovereignSlapHit: false,
+      sovereignSlapHigh: false,
+      sovereignAura: 0,
+      sovereignChargeHit: false,
+      sovereignChargeDir: -1,
+      sovereignChargeSteps: 0,
+      sovereignVerse: 0,
+      sovereignCued: {},
+      sovereignCharges: [],
+      sovereignEchoBonus: 0,
+      sovereignStepPos: 0,
+      sovereignBarCount: 0,
+      sovereignBeatTimer: 0,
+      sovereignEnded: alreadyDefeated,
+      sovereignKneel: alreadyDefeated ? 1 : 0,
+      sovereignLean: 0,
+      sovereignCapePoints: [],
+      expandingCuts: [],
+    };
+  }
   return {
     active: false,
     defeated: alreadyDefeated,
@@ -305,7 +384,7 @@ export function damageBoss(boss: BossState, damage: number): {
   phaseChanged: boolean;
   defeatedNow: boolean;
 } {
-  if (boss.defeated || boss.move === 'ko' || boss.move === 'kbYield' || boss.move === 'mcBroken') {
+  if (boss.defeated || boss.move === 'ko' || boss.move === 'kbYield' || boss.move === 'mcBroken' || boss.move === 'svKneel' || boss.move === 'svSentence') {
     return { phaseChanged: false, defeatedNow: false };
   }
   if (boss.invulnerable) {
@@ -345,6 +424,13 @@ export function damageBoss(boss: BossState, damage: number): {
       boss.vx = 0;
       boss.vy = 0;
       boss.respectTimer = 0;
+    } else if (boss.kind === 'sovereign') {
+      // The sentence falls: the Oidor kneels as ÉL answers the stolen bell
+      boss.move = 'svSentence';
+      boss.moveStage = 'active';
+      boss.koTimer = 3.2;
+      boss.crackLevel = 2;
+      boss.invulnerable = true;
     } else if (boss.kind === 'moonChoir') {
       boss.move = 'mcBroken';
       boss.moveStage = 'active';
@@ -437,6 +523,7 @@ export function parseSaveData(raw: string | null): SaveData | null {
       echoSilence: Boolean(parsed.echoSilence),
       moonChoirDefeated: Boolean(parsed.moonChoirDefeated),
       moonChoirIntroSeen: Boolean(parsed.moonChoirIntroSeen),
+      sovereignDefeated: Boolean(parsed.sovereignDefeated),
       laNotaFound: Boolean(parsed.laNotaFound),
       boatRecovered: Boolean(parsed.boatRecovered),
       tideReaderReady: Boolean(parsed.tideReaderReady),

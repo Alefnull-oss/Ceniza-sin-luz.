@@ -78,6 +78,8 @@ export interface ControllerContext {
   tideReaderReady: boolean;
   aqueductGateOpened: boolean;
   saltSeaReady: boolean;
+  /** The trial on the salt mirrors is heard: El Oidor de la Cuna lost his sentence */
+  sovereignDefeated: boolean;
   activeEchoBanner: HudSnapshot['activeEchoBanner'];
   echoBannerKey: number;
   gateSceneMode: 'enter' | 'exit';
@@ -176,6 +178,8 @@ export interface ControllerContext {
   finishMistFleaIntro: () => void;
   grantPoisonSabersRelic: () => void;
   onMoonChoirDefeated: () => void;
+  /** The sentence fell: ÉL answered the stolen bell (shows the closing panel once) */
+  onSovereignDefeated: () => void;
   triggerAct2Event: (
     event: 'echoVoice' | 'echoStep' | 'echoSilence' | 'tideReaderReady' | 'aqueductGateOpened' | 'saltSeaReady' | 'melchorBeat3' | 'ninoClimbed'
   ) => void;

@@ -26,7 +26,9 @@ export type MusicMood =
   | 'bambooForest'
   | 'bambooCity'
   | 'beetleBoss'
-  | 'mistFleaBoss';
+  | 'mistFleaBoss'
+  /** El Oidor de la Cuna — the court's score, Reborn-voiced, with the choir */
+  | 'sovereignBoss';
 
 export type Biome =
   | 'town'
@@ -47,7 +49,9 @@ export type Biome =
   | 'bathhouse'
   | 'bambooForest'
   | 'bambooCity'
-  | 'mistSanctuary';
+  | 'mistSanctuary'
+  /** The Mar de Sal: white salt mirrors under the true sky */
+  | 'saltFlats';
 
 export type RoomId =
   | 'aldea_ceniza'
@@ -91,7 +95,8 @@ export type RoomId =
   | 'ciudad_bambu'
   | 'foso_esmeralda'
   | 'galeria_raices_verdes'
-  | 'camara_niebla_venenosa';
+  | 'camara_niebla_venenosa'
+  | 'espejos_de_sal';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
@@ -168,7 +173,9 @@ export interface Platform extends Rect {
     | 'japanesewood'
     | 'tatamistone'
     | 'sanctuaryStone'
-    | 'moonWalkway';
+    | 'moonWalkway'
+    /** Crusted white salt of the Mar de Sal: a mirror when it is whole */
+    | 'saltcrust';
   oneWay?: boolean;
   /** Optional cracked appearance hinting at hidden paths */
   hintGlow?: boolean;
@@ -262,6 +269,8 @@ export interface RoomExit extends Rect {
   requiresTowerBossDefeated?: boolean;
   requiresCrimsonGateExploded?: boolean;
   requiresBambooBossDefeated?: boolean;
+  /** The Mar de Sal is crossed only once Zazil has readied the boat */
+  requiresSaltSeaReady?: boolean;
   gateId?: string;
 }
 
@@ -272,6 +281,10 @@ export interface RoomDoor extends Rect {
   targetRoom: RoomId;
   targetX: number;
   targetY: number;
+  /** Door that only opens once the boat is readied (the crossing to the Mar de Sal) */
+  requiresSaltSeaReady?: boolean;
+  /** Shown instead of travelling while the door is shut */
+  shutLines?: string[];
 }
 
 export interface LoreTablet {
@@ -381,6 +394,8 @@ export interface DialogueOption {
   startsKabutoDuel?: boolean;
   /** Starts the mandatory El Coro de Plata boss fight in Ocular Mayor */
   startsMoonChoir?: boolean;
+  /** Begins the trial against El Oidor de la Cuna on the salt mirrors */
+  startsSovereign?: boolean;
   /** Grants an Act 2 Echo (voice | step | silence) or toll step; `ninoClimbed` = the Moon Child leaves for the Ocular */
   act2Event?:
     | 'echoVoice'
@@ -698,6 +713,6 @@ export interface RoomDef {
   bouncePads?: BouncePad[];
   /** Suspended Lunar tuning-fork resonators activated strictly by down-slash pogo */
   pogoNodes?: LunarPogoNode[];
-  bossKind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir';
+  bossKind?: 'spider' | 'bellKnight' | 'kabutoWarden' | 'mistFlea' | 'moonChoir' | 'sovereign';
   bossSpawn?: { x: number; y: number; arenaMinX: number; arenaMaxX: number; floorY: number };
 }

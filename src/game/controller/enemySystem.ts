@@ -4,6 +4,7 @@ import { damageCompanion } from './companionSystem';
 import { updateKabutoBoss } from './kabutoBossSystem';
 import { updateMistClouds, updateMistFleaBoss } from './mistFleaBossSystem';
 import { damageMoonChoirNode, updateMoonChoirBoss } from './moonChoirBossSystem';
+import { damageSovereign, getSovereignBodyRect, getSovereignSphere, updateSovereignBoss } from './sovereignBossSystem';
 import { applyHarkenbellFactionEffect, awardNaureisForKill, spawnEnemyDeathBurst } from './playerSystem';
 import type { ControllerContext } from './types';
 
@@ -982,6 +983,10 @@ export function updateBoss(ctx: ControllerContext, dt: number): void {
     updateMoonChoirBoss(ctx, b, dt);
     return;
   }
+  if (b.kind === 'sovereign') {
+    updateSovereignBoss(ctx, b, dt);
+    return;
+  }
   if (b.defeated) return;
   if (b.kind === 'bellKnight') {
     updateBellKnightBoss(ctx, b, dt);
@@ -1634,6 +1639,37 @@ export function updateProjectiles(ctx: ControllerContext, dt: number): void {
         }
         if (hitRing && pr.style === 'goldenNote' && pr.deflected) {
           ctx.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+      if (ctx.boss && ctx.boss.kind === 'sovereign') {
+        // El Oidor: the bell's own wave reaches the sphere (and counts double there); the body takes
+        // what the grooves allow. Never fall through to the generic armour.
+        const b = ctx.boss;
+        const sp = getSovereignSphere(b);
+        const sphereRect = { x: sp.x - sp.r - 6, y: sp.y - sp.r - 6, w: (sp.r + 6) * 2, h: (sp.r + 6) * 2 };
+        const isBell = pr.style === 'seedWave';
+        if (!hits.includes('sovereign_sphere') && b.move === 'svScreech' && b.moveStage === 'windup' && rectsOverlap(prRect, sphereRect)) {
+          hits.push('sovereign_sphere');
+          damageSovereign(ctx, b, Math.round(dmg * 0.6), { isBell, onSphere: true });
+          continue;
+        }
+        if (
+          !b.defeated &&
+          b.active &&
+          b.move !== 'svKneel' &&
+          b.move !== 'svSentence' &&
+          !hits.includes('boss') &&
+          rectsOverlap(prRect, getSovereignBodyRect(b))
+        ) {
+          hits.push('boss');
+          const res = damageSovereign(ctx, b, dmg, { isBell });
+          if (res.hit) {
+            ctx.audio.playHit(res.defeatedNow || res.phaseChanged);
+          } else if (res.deflected) {
+            ctx.burstParticles(b.x + b.w * 0.5, b.y + b.h * 0.42, 10, '#f2c272', 200, 140, 'spark');
+          }
+          ctx.emitHud();
         }
         continue;
       }

@@ -73,6 +73,7 @@ export function persistGameSave(ctx: ControllerContext): boolean {
       tideReaderReady: ctx.tideReaderReady,
       aqueductGateOpened: ctx.aqueductGateOpened,
       saltSeaReady: ctx.saltSeaReady,
+      sovereignDefeated: ctx.sovereignDefeated,
     };
     window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveData(data));
     return true;
@@ -130,7 +131,14 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     gateSceneMode: ctx.gateSceneMode,
     crimsonGateExploded: ctx.crimsonGateExploded,
     bossHud: {
-      visible: Boolean(ctx.boss && ctx.boss.active && !ctx.boss.defeated && ctx.boss.move !== 'mcBroken' && ctx.room.isBossRoom),
+      visible: Boolean(
+        ctx.boss &&
+          ctx.boss.active &&
+          !ctx.boss.defeated &&
+          ctx.boss.move !== 'mcBroken' &&
+          !(ctx.boss.kind === 'sovereign' && ctx.boss.hp <= 0) &&
+          ctx.room.isBossRoom
+      ),
       name: ctx.boss?.name ?? '',
       title: ctx.boss?.title ?? '',
       hp: Math.round(ctx.boss?.hp ?? 0),
@@ -184,6 +192,7 @@ export function buildHudSnapshot(ctx: ControllerContext): HudSnapshot {
     tideReaderReady: ctx.tideReaderReady,
     aqueductGateOpened: ctx.aqueductGateOpened,
     saltSeaReady: ctx.saltSeaReady,
+    sovereignDefeated: ctx.sovereignDefeated,
     activeEchoBanner: ctx.activeEchoBanner,
   };
 }

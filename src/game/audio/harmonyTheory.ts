@@ -575,6 +575,35 @@ export function getMoodScoreProfile(mood: MusicMood): MoodScoreProfile {
         metalPulse: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
       };
 
+    case 'sovereignBoss':
+      // El Oidor de la Cuna — the court's score, with the Distant Star's own voice: Colin Stetson's
+      // "Reborn" (Hereditary) heard through the fungal zones' ascending figure. C# with the
+      // second above it grinding (D over C#): ritual stasis that becomes a coronation. The choir
+      // chants in pulses of three over the four (musicEngine, triggerSovereignStep); phase 2
+      // ("the sentence") hurries from 96 to 108 BPM and adds the dome's cluster.
+      return {
+        bpm: 96,
+        bpmPhase2: 108,
+        stepsPerBar: 16,
+        subdivision: '8n',
+        scaleName: 'C# phrygian',
+        droneMidis: [37, 37, 44],
+        windLevel: 0.03,
+        droneLevel: 0.13,
+        reverbWet: 0.66,
+        delayWet: 0.3,
+        progressionA: ['C#m', 'C#m', 'Amaj7/C#', 'G#7sus4/C#'],
+        progressionB: ['C#m', 'Dmaj7/C#', 'C#m', 'G#7/C#'],
+        // the coronation rise (0-2-4-7-8), then the lament with the second above the root
+        melodyA: [0, null, null, 2, null, null, 4, null, null, 7, null, 8, null, null, null, null],
+        melodyB: [4, null, 3, null, 1, null, 0, null, null, 1, null, 0, null, null, null, null],
+        chimePattern: [7, null, null, null, null, null, null, null, 11, null, null, null, null, null, null, null],
+        harpPulse: getPattern(8, 16),
+        drumPulse: [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+        drumPulsePhase2: Array(16).fill(1),
+        metalPulse: Array(16).fill(1),
+      };
+
     case 'cenoteParkour':
       // Energetic emerald cascade parkour (120 BPM C Lydian + crystalline koto/suikinkutsu drive)
       return {
